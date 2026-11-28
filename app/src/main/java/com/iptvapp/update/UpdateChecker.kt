@@ -160,7 +160,22 @@ class UpdateChecker(
         }
         dialog.setOnShowListener { handler.postDelayed(tick, 1000L) }
         dialog.setOnDismissListener { countdown.cancel(); handler.removeCallbacks(tick) }
-        try { dialog.show() } catch (_: Exception) {}
+        // A remote key or a touch means someone is reading: stop counting, keep it open.
+        fun stop() {
+            if (!countdown.active) return
+            countdown.cancel()
+            handler.removeCallbacks(tick)
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.text = base
+        }
+        dialog.setOnKeyListener { _, _, event ->
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) stop()
+            false
+        }
+        try {
+            dialog.show()
+            dialog.window?.decorView?.setOnTouchListener { _, _ -> stop(); false }
+            dialog.findViewById<android.view.View>(android.R.id.message)?.setOnTouchListener { _, _ -> stop(); false }
+        } catch (_: Exception) {}
     }
 
     private fun canInstallUnknownSources(): Boolean {
