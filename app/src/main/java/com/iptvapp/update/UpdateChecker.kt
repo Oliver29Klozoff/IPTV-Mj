@@ -130,12 +130,52 @@ class UpdateChecker(
     private fun showWhatsNewDialog(versionName: String, notes: String) {
         // The full notes for this version from the bundled changelog; the one-line summary otherwise.
         val activity = context as? android.app.Activity
-        if (activity != null && com.iptvapp.ui.settings.WhatsNew.show(activity, versionName, onlyVersion = versionName)) return
-        AlertDialog.Builder(context)
+        if (activity != null && (activity.isFinishing || activity.isDestroyed)) return
+        val seconds = com.iptvapp.ui.settings.AutoDismissCountdown.DEFAULT_SECONDS
+        if (activity != null && com.iptvapp.ui.settings.WhatsNew.show(
+                activity, versionName, onlyVersion = versionName, autoDismissSeconds = seconds,
+            )) return
+        // No bundled notes for this version: the one-line summary, closing itself the same way.
+        val base = "Got it"
+        val dialog = AlertDialog.Builder(context)
             .setTitle("What's new in MKTV $versionName")
             .setMessage(notes.ifBlank { "No changelog available." })
-            .setPositiveButton("Got it", null)
-            .show()
+            .setPositiveButton(com.iptvapp.ui.settings.AutoDismissCountdown.label(base, seconds), null)
+            .create()
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        lateinit var tick: Runnable
+        val countdown = com.iptvapp.ui.settings.AutoDismissCountdown(
+            seconds,
+            onTick = { dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.text =
+                com.iptvapp.ui.settings.AutoDismissCountdown.label(base, it) },
+            onDone = {
+                try {
+                    if (dialog.isShowing && (activity == null || (!activity.isFinishing && !activity.isDestroyed))) dialog.dismiss()
+                } catch (_: Exception) {}
+            },
+        )
+        tick = Runnable {
+            if (!dialog.isShowing) return@Runnable
+            if (countdown.tick()) handler.postDelayed(tick, 1000L)
+        }
+        dialog.setOnShowListener { handler.postDelayed(tick, 1000L) }
+        dialog.setOnDismissListener { countdown.cancel(); handler.removeCallbacks(tick) }
+        // A remote key or a touch means someone is reading: stop counting, keep it open.
+        fun stop() {
+            if (!countdown.active) return
+            countdown.cancel()
+            handler.removeCallbacks(tick)
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.text = base
+        }
+        dialog.setOnKeyListener { _, _, event ->
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) stop()
+            false
+        }
+        try {
+            dialog.show()
+            dialog.window?.decorView?.setOnTouchListener { _, _ -> stop(); false }
+            dialog.findViewById<android.view.View>(android.R.id.message)?.setOnTouchListener { _, _ -> stop(); false }
+        } catch (_: Exception) {}
     }
 
     private fun canInstallUnknownSources(): Boolean {
