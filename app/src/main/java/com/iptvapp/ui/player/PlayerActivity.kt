@@ -4480,6 +4480,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             Log.d("CastDebug", "Caught missed session start in onResume")
             castSession = activeSession
             stopLocalAndCast(activeSession)
+        } else if (activeSession == null && castSession != null) {
+            // Ended while we were away (the Casting notification's Stop, the Cast controls, the
+            // TV going off): onSessionEnded fired with no listener, so tidy up and play here.
+            Log.d("CastDebug", "Caught missed session end in onResume")
+            castSession?.let { castSessionListener.onSessionEnded(it, 0) }
         }
     }
 
@@ -8558,8 +8563,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (reported || generation != castWatchGeneration) return
             reported = true
             stopCastWatch()
-            // CastRelayService lets the phone sleep itself once the receiver reports it stopped;
-            // a slow start that does begin playing later still keeps its keep-awake.
+            // Nothing is playing: let the phone sleep. CastRelayService keeps watching, so a
+            // slow start that does begin playing later takes its keep-awake back.
+            com.iptvapp.cast.CastRelayService.idle(this)
             val proxy = castProxy
             val requests = proxy?.receiverRequests ?: 0
             val upstream = proxy?.lastUpstreamStatus

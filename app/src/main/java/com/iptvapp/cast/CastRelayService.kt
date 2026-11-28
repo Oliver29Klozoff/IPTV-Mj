@@ -82,6 +82,12 @@ class CastRelayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_IDLE) {
+            releaseLocks()
+            // Not running a relay (this idle call is what started it): nothing to watch.
+            if (!listening) stopSelf()
+            return START_NOT_STICKY
+        }
         val text = notificationText(intent?.getStringExtra(EXTRA_TITLE), intent?.getStringExtra(EXTRA_DEVICE))
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -211,6 +217,7 @@ class CastRelayService : Service() {
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_DEVICE = "device"
         private const val ACTION_STOP_CASTING = "com.iptvapp.cast.STOP_CASTING"
+        private const val ACTION_IDLE = "com.iptvapp.cast.RELAY_IDLE"
 
         private const val IDLE_STOP_MS = 60_000L
         private val RELAYING_STATES = setOf(
@@ -255,6 +262,13 @@ class CastRelayService : Service() {
                 // just without the keep-awake.
                 Log.w(TAG, "keep-awake not started", e)
             }
+        }
+
+        /** The cast failed to start: let the phone sleep, but keep watching in case it plays late. */
+        fun idle(context: Context) {
+            try {
+                context.startService(Intent(context, CastRelayService::class.java).setAction(ACTION_IDLE))
+            } catch (_: Exception) {}
         }
 
         fun stop(context: Context) {
