@@ -1,7 +1,7 @@
 {
-  "versionCode": 643,
-  "versionName": "8.05",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.05/MKTV.apk",
-  "apkSha256": "c6194c9e77039ccd36920b52ec345a06d57d96184ce14f48de77e7b145937de1",
-  "changelog": "Shorter Settings: one Channel tuning engine choice, one backup-stream switch, a subtitle preview, Channel order moved to Personalize MKTV."
+  "versionCode": 644,
+  "versionName": "8.06",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.06/MKTV.apk",
+  "apkSha256": "6d3d2d68510f57f2b25aad6d24a4bdd107c3505f6d22cfc2ff02da3859534da7",
+  "changelog": "Casting no longer freezes when the phone locks: MKTV keeps Wi-Fi awake while it casts."
 }

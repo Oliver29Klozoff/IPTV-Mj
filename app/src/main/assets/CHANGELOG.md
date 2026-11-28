@@ -1,5 +1,14 @@
 # IPTV App - Changelog
 
+## v8.06 - 2026-11-28
+- **Fixed**: Casting to a Chromecast no longer freezes and jumps back when the phone's screen
+  locks or MKTV goes to the background. The phone passes the video on to the Chromecast, so
+  while a cast runs MKTV now keeps the phone's Wi-Fi and processor awake and shows a
+  **Casting** notification with a Stop casting button. It lets the phone sleep again when the
+  cast ends, fails, or stays paused for 30 minutes, and wakes it up again if you press Play.
+- **Fixed**: Ending a cast while you were in another app now brings the picture back on the
+  phone when you return to the player.
+
 ## v8.05 - 2026-11-25
 - **Changed**: Settings is shorter. **Channel tuning engine** replaces four tuning rows with one
   choice: Turbo (fastest, may use a spare provider connection), Standard (recommended, what
