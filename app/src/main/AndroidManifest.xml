@@ -258,6 +258,12 @@
             </intent-filter>
         </service>
 
+        <!-- Keeps the CPU and Wi-Fi awake while this phone relays a cast to a Chromecast. -->
+        <service
+            android:name=".cast.CastRelayService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <service
             android:name=".service.RecordingService"
             android:exported="false"

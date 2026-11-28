@@ -595,6 +595,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             stopCastWatch()
             castProxy?.stop()
             castProxy = null
+            com.iptvapp.cast.CastRelayService.stop(this@PlayerActivity)
             loadStream(streamUrl)
         }
         override fun onSessionStarting(session: CastSession) {}
@@ -4353,6 +4354,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     it.start()
                     castProxy = it
                 }
+                // The Chromecast now fetches every segment from this phone: keep it awake for the cast.
+                com.iptvapp.cast.CastRelayService.start(this@PlayerActivity, streamTitle, session.castDevice?.friendlyName)
                 when {
                     // A recorded file is a local content:// or file:// path, meaningless to the
                     // Cast receiver on its own — proxyLocalFile actually reads and serves its
@@ -8492,6 +8495,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         stopCastWatch()
         castProxy?.stop()
         castProxy = null
+        com.iptvapp.cast.CastRelayService.stop(this)
         hideHandler.removeCallbacks(hideRunnable)
         osdHandler.removeCallbacks(hideOsdRunnable)
         indicatorHandler.removeCallbacks(hideBrightnessRunnable)
