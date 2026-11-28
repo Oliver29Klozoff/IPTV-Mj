@@ -37,8 +37,10 @@ class CastRelayService : Service() {
     private var listening = false
     private var watchedClient: com.google.android.gms.cast.framework.media.RemoteMediaClient? = null
 
-    // Connected but not playing (load failed, movie ended, paused a long time): let the phone sleep.
-    private val idleStop = Runnable { stopSelf() }
+    // Connected but not playing (load failed, movie ended, paused a long time): let the phone
+    // sleep. The service and its watch stay, so playing again (Play on the receiver or the Cast
+    // controls, which never pass through the player screen) takes the locks back.
+    private val idleStop = Runnable { releaseLocks() }
 
     private val mediaCallback = object : com.google.android.gms.cast.framework.media.RemoteMediaClient.Callback() {
         override fun onStatusUpdated() {
@@ -46,6 +48,7 @@ class CastRelayService : Service() {
             val delay = idleStopDelayMs(status?.playerState, status?.idleReason)
             handler.removeCallbacks(idleStop)
             if (delay != null) handler.postDelayed(idleStop, delay)
+            else if (status?.playerState in RELAYING_STATES) holdLocks()
         }
     }
 
@@ -91,9 +94,7 @@ class CastRelayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        holdWifi()
-        handler.removeCallbacks(renew)
-        renew.run()
+        holdLocks()
         if (!listening) {
             try {
                 val manager = CastContext.getSharedInstance(this).sessionManager
@@ -113,8 +114,8 @@ class CastRelayService : Service() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(renew)
         handler.removeCallbacks(idleStop)
+        releaseLocks()
         watchedClient?.unregisterCallback(mediaCallback)
         watchedClient = null
         if (listening) {
@@ -124,11 +125,25 @@ class CastRelayService : Service() {
             } catch (_: Exception) {}
             listening = false
         }
+        super.onDestroy()
+    }
+
+    private var holding = false
+
+    private fun holdLocks() {
+        if (holding) return
+        holding = true
+        holdWifi()
+        handler.removeCallbacks(renew)
+        renew.run()
+    }
+
+    private fun releaseLocks() {
+        holding = false
+        handler.removeCallbacks(renew)
         wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = null
         wifiLocks.forEach { if (it.isHeld) it.release() }
         wifiLocks.clear()
-        super.onDestroy()
     }
 
     private fun holdCpu() {
@@ -198,6 +213,11 @@ class CastRelayService : Service() {
         private const val ACTION_STOP_CASTING = "com.iptvapp.cast.STOP_CASTING"
 
         private const val IDLE_STOP_MS = 60_000L
+        private val RELAYING_STATES = setOf(
+            com.google.android.gms.cast.MediaStatus.PLAYER_STATE_PLAYING,
+            com.google.android.gms.cast.MediaStatus.PLAYER_STATE_BUFFERING,
+            com.google.android.gms.cast.MediaStatus.PLAYER_STATE_LOADING,
+        )
         private const val PAUSED_STOP_MS = 30 * 60_000L
 
         /**
