@@ -110,9 +110,10 @@ object WhatsNew {
 
     /**
      * Every release ([onlyVersion] null), or just that one with a button to the full history
-     * (shown once after an update).
+     * (shown once after an update). With [autoDismissSeconds] the Close button counts down and
+     * the popup closes itself, unless someone starts reading (a remote key, scrolling).
      */
-    fun show(activity: Activity, installedVersion: String?, onlyVersion: String? = null): Boolean {
+    fun show(activity: Activity, installedVersion: String?, onlyVersion: String? = null, autoDismissSeconds: Int? = null): Boolean {
         if (activity.isFinishing || activity.isDestroyed) return false
         val all = load(activity)
         val releases = if (onlyVersion != null) all.filter { it.version == onlyVersion } else all
@@ -203,8 +204,58 @@ object WhatsNew {
         }
         // The remote starts on the newest release; Down walks the releases, Up reaches Close.
         dialog.setOnShowListener { list.post { if (list.getChildAt(0)?.requestFocus() != true) close.requestFocus() } }
-        dialog.show()
-        return true
+        if (autoDismissSeconds != null && autoDismissSeconds > 0) {
+            startCountdown(activity, dialog, close, list, autoDismissSeconds)
+        }
+        return try {
+            dialog.show()
+            true
+        } catch (_: Exception) {
+            // The screen went away between the check above and here.
+            false
+        }
+    }
+
+    private fun startCountdown(activity: Activity, dialog: Dialog, close: TextView, list: RecyclerView, seconds: Int) {
+        val base = activity.getString(R.string.whats_new_close)
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        lateinit var tickRunnable: Runnable
+        val countdown = AutoDismissCountdown(
+            seconds,
+            onTick = { close.text = AutoDismissCountdown.label(base, it) },
+            onDone = {
+                try {
+                    if (dialog.isShowing && !activity.isFinishing && !activity.isDestroyed) dialog.dismiss()
+                } catch (_: Exception) {}
+            },
+        )
+        tickRunnable = Runnable {
+            if (!dialog.isShowing) return@Runnable
+            if (countdown.tick()) handler.postDelayed(tickRunnable, 1000L)
+        }
+        fun stop() {
+            if (!countdown.active) return
+            countdown.cancel()
+            handler.removeCallbacks(tickRunnable)
+            close.text = base
+        }
+        close.text = AutoDismissCountdown.label(base, seconds)
+        // Replaces the plain show listener: same first focus, then the first tick.
+        dialog.setOnShowListener {
+            list.post { if (list.getChildAt(0)?.requestFocus() != true) close.requestFocus() }
+            handler.postDelayed(tickRunnable, 1000L)
+        }
+        dialog.setOnDismissListener { countdown.cancel(); handler.removeCallbacks(tickRunnable) }
+        // Someone pressing keys or scrolling is reading: leave it open until they close it.
+        dialog.setOnKeyListener { _, _, event ->
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) stop()
+            false
+        }
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) stop()
+            }
+        })
     }
 
     /** A list as tall as its releases, up to [maxHeight] (then it scrolls). */
