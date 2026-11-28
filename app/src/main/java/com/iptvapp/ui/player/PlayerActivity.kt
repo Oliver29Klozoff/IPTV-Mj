@@ -8558,6 +8558,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (reported || generation != castWatchGeneration) return
             reported = true
             stopCastWatch()
+            // Nothing is being relayed: the phone needn't stay awake for it.
+            com.iptvapp.cast.CastRelayService.stop(this)
             val proxy = castProxy
             val requests = proxy?.receiverRequests ?: 0
             val upstream = proxy?.lastUpstreamStatus

@@ -35,6 +35,19 @@ class CastRelayService : Service() {
     private val wifiLocks = mutableListOf<WifiManager.WifiLock>()
     private val handler = Handler(Looper.getMainLooper())
     private var listening = false
+    private var watchedClient: com.google.android.gms.cast.framework.media.RemoteMediaClient? = null
+
+    // Connected but not playing (load failed, movie ended, paused a long time): let the phone sleep.
+    private val idleStop = Runnable { stopSelf() }
+
+    private val mediaCallback = object : com.google.android.gms.cast.framework.media.RemoteMediaClient.Callback() {
+        override fun onStatusUpdated() {
+            val status = watchedClient?.mediaStatus
+            val delay = idleStopDelayMs(status?.playerState, status?.idleReason)
+            handler.removeCallbacks(idleStop)
+            if (delay != null) handler.postDelayed(idleStop, delay)
+        }
+    }
 
     // The wake lock is taken with a timeout (never held forever if something goes wrong) and
     // renewed on this beat for as long as the cast lasts.
@@ -87,7 +100,12 @@ class CastRelayService : Service() {
                 manager.addSessionManagerListener(sessionListener, CastSession::class.java)
                 listening = true
                 // Ended between the player asking and this starting: nothing to keep awake.
-                if (manager.currentCastSession == null) stopSelf()
+                val session = manager.currentCastSession
+                if (session == null) stopSelf()
+                session?.remoteMediaClient?.let { client ->
+                    client.registerCallback(mediaCallback)
+                    watchedClient = client
+                }
             } catch (_: Exception) {}
         }
         // Not restarted by the system: a restarted service would have no cast to relay.
@@ -96,6 +114,9 @@ class CastRelayService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(renew)
+        handler.removeCallbacks(idleStop)
+        watchedClient?.unregisterCallback(mediaCallback)
+        watchedClient = null
         if (listening) {
             try {
                 CastContext.getSharedInstance(this).sessionManager
@@ -175,6 +196,25 @@ class CastRelayService : Service() {
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_DEVICE = "device"
         private const val ACTION_STOP_CASTING = "com.iptvapp.cast.STOP_CASTING"
+
+        private const val IDLE_STOP_MS = 60_000L
+        private const val PAUSED_STOP_MS = 30 * 60_000L
+
+        /**
+         * How long the phone stays awake for this receiver state before letting go, or null to keep
+         * it awake. Finished, failed or cancelled media stops after a minute; INTERRUPTED is a new
+         * load (a channel change) and LOADING/BUFFERING/PLAYING are a cast in progress.
+         */
+        fun idleStopDelayMs(playerState: Int?, idleReason: Int?): Long? = when (playerState) {
+            com.google.android.gms.cast.MediaStatus.PLAYER_STATE_IDLE -> when (idleReason) {
+                com.google.android.gms.cast.MediaStatus.IDLE_REASON_FINISHED,
+                com.google.android.gms.cast.MediaStatus.IDLE_REASON_ERROR,
+                com.google.android.gms.cast.MediaStatus.IDLE_REASON_CANCELED -> IDLE_STOP_MS
+                else -> null
+            }
+            com.google.android.gms.cast.MediaStatus.PLAYER_STATE_PAUSED -> PAUSED_STOP_MS
+            else -> null
+        }
 
         /** "Fox News to Living Room TV". Either part may be missing. */
         fun notificationText(title: String?, device: String?): String {
