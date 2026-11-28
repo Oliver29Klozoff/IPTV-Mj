@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.07 - 2026-11-28
+- **Changed**: The What's New popup after an update closes itself after 15 seconds. Its Close
+  button counts down (Close 15, 14 …). Press a key on the remote or scroll the notes and it
+  stays open until you close it.
+
 ## v8.06 - 2026-11-28
 - **Fixed**: Casting to a Chromecast no longer freezes and jumps back when the phone's screen
   locks or MKTV goes to the background. The phone passes the video on to the Chromecast, so

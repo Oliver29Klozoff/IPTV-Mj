@@ -1,7 +1,7 @@
 {
-  "versionCode": 644,
-  "versionName": "8.06",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.06/MKTV.apk",
-  "apkSha256": "6d3d2d68510f57f2b25aad6d24a4bdd107c3505f6d22cfc2ff02da3859534da7",
-  "changelog": "Casting no longer freezes when the phone locks: MKTV keeps Wi-Fi awake while it casts."
+  "versionCode": 645,
+  "versionName": "8.07",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.07/MKTV.apk",
+  "apkSha256": "4696bba987484cae20b76f83fc2ba854159515662c670748cf7b11f9802dee70",
+  "changelog": "The What's New popup after an update now closes itself after 15 seconds."
 }
