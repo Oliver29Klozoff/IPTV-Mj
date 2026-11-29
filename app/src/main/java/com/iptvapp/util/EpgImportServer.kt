@@ -93,11 +93,17 @@ class EpgImportServer(private val preferredPort: Int = 9481) {
                 return
             }
             if (method.equals("POST", ignoreCase = true)) {
-                val body = readBody(input, contentLength.coerceIn(0, MAX_BODY_BYTES))
-                val url = extractUrl(body)
-                if (url != null && running) {
-                    onUrlReceived(url)
+                // Too long, or cut short: never save part of a link (it may hold the login).
+                val body = if (contentLength in 1..MAX_BODY_BYTES) readBody(input, contentLength) else null
+                val url = body?.let(::extractUrl)
+                if (body == null) {
+                    writeResponse(out, "400 Bad Request", "text/html; charset=utf-8",
+                        page(sent = false, error = "That link didn't arrive in one piece. Paste it again and tap Send."))
+                } else if (url != null && running) {
+                    // Answer the phone first: saving closes the dialog, and that closes this socket.
                     writeResponse(out, "200 OK", "text/html; charset=utf-8", page(sent = true, error = null))
+                    out.flush()
+                    onUrlReceived(url)
                 } else {
                     writeResponse(out, "400 Bad Request", "text/html; charset=utf-8",
                         page(sent = false, error = "That doesn't look like a web link. It should start with http:// or https://"))
@@ -192,12 +198,13 @@ class EpgImportServer(private val preferredPort: Int = 9481) {
             return buf.toString("UTF-8")
         }
 
-        private fun readBody(input: BufferedInputStream, length: Int): String {
+        /** Exactly [length] bytes, or null when the connection ends first. */
+        private fun readBody(input: BufferedInputStream, length: Int): String? {
             val bytes = ByteArray(length)
             var read = 0
             while (read < length) {
                 val r = input.read(bytes, read, length - read)
-                if (r == -1) break
+                if (r == -1) return null
                 read += r
             }
             return String(bytes, 0, read, StandardCharsets.UTF_8)
