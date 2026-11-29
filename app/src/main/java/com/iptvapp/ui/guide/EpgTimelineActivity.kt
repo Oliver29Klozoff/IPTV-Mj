@@ -113,13 +113,10 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
             onChannelClick = { row -> playChannel(row) },
             onProgramClick = { row, program -> onProgramTapped(row, program) },
             onProgramLongPress = { row, program -> showTimerDialog(row, program) },
-            onProgramFocused = { row, program ->
+            onProgramFocused = { row, program, shownFrom, shownTo ->
                 // Left/Right, a tap or the guide opening move the viewer's time; Up/Down keep it.
-                if (!movingVertically) {
-                    val windowEnd = startMs + (hoursBack + hoursAhead) * 60 * 60_000L
-                    focusAnchorMs = GuideFocus.anchorAfterFocus(focusAnchorMs,
-                        maxOf(epgMs(program.startTimestamp), startMs), minOf(epgMs(program.stopTimestamp), windowEnd), nowMs)
-                }
+                // The block's shown times, not the show's: overlapping listings are clipped.
+                if (!movingVertically) focusAnchorMs = GuideFocus.anchorAfterFocus(focusAnchorMs, shownFrom, shownTo, nowMs)
                 select(row, program)
             }
         ).also { it.lcnMode = prefs.lcnModeNow() }
@@ -933,7 +930,8 @@ class TimelineAdapter(
     private val onChannelClick: (GuideRow) -> Unit,
     private val onProgramClick: (GuideRow, EpgEntity) -> Unit,
     private val onProgramLongPress: (GuideRow, EpgEntity) -> Unit,
-    private val onProgramFocused: (GuideRow, EpgEntity) -> Unit
+    /** The program, and the times its block shows (clipped to the window and the show before). */
+    private val onProgramFocused: (GuideRow, EpgEntity, Long, Long) -> Unit
 ) : RecyclerView.Adapter<TimelineAdapter.ViewHolder>() {
 
     // Mutable so day-paging can shift the whole grid's time window without recreating the
@@ -1129,14 +1127,14 @@ class TimelineAdapter(
                     GuideFocus.SPACER -> container.addView(makeGap(width(slot.startMs, slot.endMs), ctx))
                     GuideFocus.NO_LISTING -> {
                         val hole = noListing(row, slot.startMs, slot.endMs, if (noGuide) "No guide information" else "No listing")
-                        val v = programBlock(row, hole, slot.startMs, slot.endMs, nowMs, width(slot.startMs, slot.endMs), ctx, placeholder = true)
+                        val v = programBlock(row, hole, slot.startMs, slot.endMs, nowMs, width(slot.startMs, slot.endMs), ctx, slot, placeholder = true)
                         container.addView(v)
                         blocks += (slot.startMs to slot.endMs) to v
                     }
                     else -> {
                         val program = programs[slot.programIndex]
                         val v = programBlock(row, program, toMs(program.startTimestamp), toMs(program.stopTimestamp), nowMs,
-                            width(slot.startMs, slot.endMs), ctx)
+                            width(slot.startMs, slot.endMs), ctx, slot)
                         container.addView(v)
                         blocks += (slot.startMs to slot.endMs) to v
                     }
@@ -1148,7 +1146,7 @@ class TimelineAdapter(
          * reminder / REPLAY), the title, and a progress bar for the show on now. Narrow blocks
          * drop the label line, then the progress bar. A [placeholder] ("No listing") is just its
          * muted title on the plain surface. */
-        private fun programBlock(row: GuideRow, program: EpgEntity, pStartMs: Long, pStopMs: Long, nowMs: Long, widthPx: Int, ctx: Context, placeholder: Boolean = false): View {
+        private fun programBlock(row: GuideRow, program: EpgEntity, pStartMs: Long, pStopMs: Long, nowMs: Long, widthPx: Int, ctx: Context, shown: GuideFocus.Slot, placeholder: Boolean = false): View {
             val isNow = !placeholder && pStartMs <= nowMs && pStopMs > nowMs
             val isPast = pStopMs <= nowMs
             val isReplay = !placeholder && isPast && row.canReplay(program, nowMs)
@@ -1180,7 +1178,7 @@ class TimelineAdapter(
                     onProgramLongPress(row, program)
                     true
                 }
-                setOnFocusChangeListener { _, hasFocus -> if (hasFocus) onProgramFocused(row, program) }
+                setOnFocusChangeListener { _, hasFocus -> if (hasFocus) onProgramFocused(row, program, shown.startMs, shown.endMs) }
             }
 
             if (!placeholder && widthPx >= dpToPx(64f, ctx)) {

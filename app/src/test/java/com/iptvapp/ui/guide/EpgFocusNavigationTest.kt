@@ -82,6 +82,9 @@ class EpgFocusNavigationTest {
         assertEquals(at(5.5), GuideFocus.anchorAfterFocus(now, at(5.5), at(6.0), now))
         // Down into a movie that holds that time: kept, not pulled back to the movie's start.
         assertEquals(at(5.5), GuideFocus.anchorAfterFocus(at(5.5), at(5.0), at(7.0), now))
+        // Overlapping listings: a block shown from 6.0 (its show began at 5.5, under the one before)
+        // anchors at 6.0, what the viewer sees, not at the earlier time.
+        assertEquals(at(6.0), GuideFocus.anchorAfterFocus(at(5.75), at(6.0), at(7.0), now))
     }
 
     @Test
