@@ -25,6 +25,8 @@ class EpgImportServer(private val preferredPort: Int = 9481) {
 
     private var serverSocket: ServerSocket? = null
     @Volatile private var running = false
+    // The connection being served, so Cancel cuts off a send that's still arriving.
+    @Volatile private var client: Socket? = null
     private val token: String = newToken()
 
     /** The page's address (for the QR code), or null when there's no LAN address or no free port. */
@@ -37,8 +39,10 @@ class EpgImportServer(private val preferredPort: Int = 9481) {
         Thread {
             while (running) {
                 try {
-                    val client = socket.accept()
-                    handleClient(client, onUrlReceived)
+                    val accepted = socket.accept()
+                    client = accepted
+                    handleClient(accepted, onUrlReceived)
+                    client = null
                 } catch (e: Exception) {
                     if (running) Log.w(TAG, "request failed: ${e.javaClass.simpleName}")
                 }
@@ -50,7 +54,9 @@ class EpgImportServer(private val preferredPort: Int = 9481) {
     fun stop() {
         running = false
         try { serverSocket?.close() } catch (_: Exception) {}
+        try { client?.close() } catch (_: Exception) {}
         serverSocket = null
+        client = null
     }
 
     val isRunning: Boolean get() = running
@@ -89,7 +95,7 @@ class EpgImportServer(private val preferredPort: Int = 9481) {
             if (method.equals("POST", ignoreCase = true)) {
                 val body = readBody(input, contentLength.coerceIn(0, MAX_BODY_BYTES))
                 val url = extractUrl(body)
-                if (url != null) {
+                if (url != null && running) {
                     onUrlReceived(url)
                     writeResponse(out, "200 OK", "text/html; charset=utf-8", page(sent = true, error = null))
                 } else {
@@ -197,15 +203,27 @@ class EpgImportServer(private val preferredPort: Int = 9481) {
             return String(bytes, 0, read, StandardCharsets.UTF_8)
         }
 
-        /** Wi-Fi or Ethernet (Shield) IPv4 of the active network. */
+        /**
+         * The IPv4 address a phone on the same Wi-Fi can reach: the Wi-Fi or Ethernet (Shield)
+         * network's, never a VPN's tunnel address (which the default network is while one runs).
+         */
+        @Suppress("DEPRECATION")
         private fun findLanIpv4(context: Context): String? = try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val network = cm.activeNetwork
-            network?.let { cm.getLinkProperties(it) }?.linkAddresses
+            fun ipv4(network: android.net.Network) = cm.getLinkProperties(network)?.linkAddresses
                 ?.map { it.address }
                 ?.filterIsInstance<Inet4Address>()
-                ?.firstOrNull { !it.isLoopbackAddress }
+                ?.firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }
                 ?.hostAddress
+            fun isLan(network: android.net.Network): Boolean {
+                val caps = cm.getNetworkCapabilities(network) ?: return false
+                if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) return false
+                return caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)
+            }
+            val active = cm.activeNetwork
+            val lan = listOfNotNull(active?.takeIf(::isLan)) + cm.allNetworks.filter(::isLan)
+            lan.firstNotNullOfOrNull(::ipv4)
         } catch (_: Exception) {
             null
         }

@@ -2582,7 +2582,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         var dialog: AlertDialog? = null
         val url = server.start(this) { received ->
             runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
+                // Cancelled while the link was on its way: keep what was saved.
+                if (isFinishing || isDestroyed || !server.isRunning) return@runOnUiThread
                 binding.etEpgUrl.setText(received)
                 lifecycleScope.launch {
                     prefs.setEpgUrl(received)
