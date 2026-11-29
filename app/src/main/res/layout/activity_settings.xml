@@ -2399,6 +2399,20 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:visibility="gone">
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Your provider's own guide already loads from your login. Add a link here only if they sent you a different one." />
+                                <!-- No typing on the remote: the phone sends the link (EpgImportServer). -->
+                                <Button
+                                    android:id="@+id/btnEpgScanQr"
+                                    style="@style/Rack.Button.Outline"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="44dp"
+                                    android:layout_marginTop="8dp"
+                                    android:layout_marginBottom="8dp"
+                                    android:text="Send a link from your phone" />
                                 <LinearLayout
                                     style="@style/Rack.Row"
                                     android:layout_width="match_parent"
