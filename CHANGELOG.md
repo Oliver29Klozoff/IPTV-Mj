@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.09 - 2026-11-28
+- **Fixed**: Moving up and down the TV Guide with the remote no longer throws you up to the
+  Back button, and stays on the same time. Going down a column of channels keeps you on the
+  show airing at that time (say 11:00 PM), and after moving to 8:30 PM it keeps you on 8:30 PM,
+  whatever the shows’ lengths. New rows also no longer open at the start of the day.
+- **Changed**: Channels with no guide, and holes in a channel’s guide, show a **No listing**
+  block you can land on. Press OK on it to watch the channel.
+
 ## v8.08 - 2026-11-28
 - **New**: No more typing a guide link on the remote. Settings → Providers & Guide → EPG URL →
   **Send a link from your phone** shows a QR code. Scan it with your phone's camera, paste the

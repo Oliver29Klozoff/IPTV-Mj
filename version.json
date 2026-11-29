@@ -1,7 +1,7 @@
 {
-  "versionCode": 646,
-  "versionName": "8.08",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.08/MKTV.apk",
-  "apkSha256": "5622841a704f7847356fbe99eb1c26e59fb284c62ad33ea6fbbb3943922acb00",
-  "changelog": "Send a guide link from your phone: scan a QR code in Settings, paste, tap Send. No typing on the remote."
+  "versionCode": 647,
+  "versionName": "8.09",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.09/MKTV.apk",
+  "apkSha256": "f8c702979964fd11e862609d60fc948b77097c96692e2db9bd668cd21b85ac74",
+  "changelog": "TV Guide: up and down with the remote stays on the same time and never jumps to Back. Channels with no guide show No listing (OK watches)."
 }
