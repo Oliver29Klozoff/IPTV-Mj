@@ -258,6 +258,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("Remind Me Lead Time", null, R.id.rowReminderLeadTime),
             SettingSearchEntry("Show Alerts", null, R.id.rowShowAlerts),
             SettingSearchEntry("EPG URL", R.id.hdrEpgUrl, R.id.hdrEpgUrl),
+            SettingSearchEntry("Send guide link from phone (QR)", R.id.hdrEpgUrl, R.id.btnEpgScanQr),
             SettingSearchEntry("Default US Guide", R.id.hdrEpgUrl, R.id.cbUseDefaultUsEpg),
             SettingSearchEntry("Stream Format", null, R.id.rgFormat),
             SettingSearchEntry("Video Player", null, R.id.rgPlayer),
@@ -634,6 +635,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 binding.cbUseDefaultUsEpg.isChecked = (com.iptvapp.AppConstants.currentEpgUrl(url) == com.iptvapp.AppConstants.DEFAULT_US_EPG_URL)
             }
         }
+        binding.btnEpgScanQr.setOnClickListener { showEpgImportDialog() }
         binding.cbUseDefaultUsEpg.setOnCheckedChangeListener { _, checked ->
             if (isLoadingSettings) return@setOnCheckedChangeListener
             val url = if (checked) com.iptvapp.AppConstants.DEFAULT_US_EPG_URL else ""
@@ -2567,6 +2569,83 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             .setView(container)
             .setPositiveButton("Done", null)
             .setOnDismissListener { server.stop() }
+            .show()
+    }
+
+    /**
+     * "Send a link from your phone": a QR code opens a page on this device where a phone pastes
+     * the guide link. Saved and refreshed exactly like typing it and pressing Save; the server
+     * lives only while this dialog is open.
+     */
+    private fun showEpgImportDialog() {
+        val server = com.iptvapp.util.EpgImportServer()
+        var dialog: AlertDialog? = null
+        val url = server.start(this) { received ->
+            runOnUiThread {
+                // Cancelled while the link was on its way: keep what was saved.
+                if (isFinishing || isDestroyed || !server.isRunning) return@runOnUiThread
+                binding.etEpgUrl.setText(received)
+                lifecycleScope.launch {
+                    prefs.setEpgUrl(received)
+                    isLoadingSettings = true
+                    binding.cbUseDefaultUsEpg.isChecked =
+                        com.iptvapp.AppConstants.currentEpgUrl(received) == com.iptvapp.AppConstants.DEFAULT_US_EPG_URL
+                    isLoadingSettings = false
+                    Toast.makeText(this@SettingsActivity, "Guide link received. Downloading the guide…", Toast.LENGTH_LONG).show()
+                    dialog?.dismiss()
+                    startEpgRefresh()
+                }
+            }
+        }
+        if (url == null) {
+            Toast.makeText(this, "Connect this device to Wi-Fi or Ethernet, then try again", Toast.LENGTH_LONG).show()
+            return
+        }
+        val d = resources.displayMetrics.density
+        val qrPx = (220 * d).toInt()
+        val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, qrPx, qrPx)
+        val bitmap = Bitmap.createBitmap(qrPx, qrPx, Bitmap.Config.ARGB_8888)
+        for (x in 0 until qrPx) for (y in 0 until qrPx)
+            bitmap.setPixel(x, y, if (matrix[x, y]) Color.BLACK else Color.WHITE)
+
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            val pad = (20 * d).toInt()
+            setPadding(pad, (8 * d).toInt(), pad, 0)
+        }
+        container.addView(android.widget.ImageView(this).apply {
+            setImageBitmap(bitmap)
+            contentDescription = "QR code to send a guide link from your phone"
+            layoutParams = android.widget.LinearLayout.LayoutParams(qrPx, qrPx)
+        })
+        container.addView(android.widget.TextView(this).apply {
+            text = listOf(
+                "1. Point your phone's camera at the code",
+                "2. Paste the guide link your provider sent you",
+                "3. Tap Send to TV",
+            ).joinToString(System.lineSeparator())
+            textSize = 16f
+            setLineSpacing(0f, 1.25f)
+            setPadding(0, (16 * d).toInt(), 0, 0)
+        })
+        container.addView(android.widget.TextView(this).apply {
+            text = "Your phone must be on the same Wi-Fi as this device."
+            textSize = 13f
+            alpha = 0.7f
+            setPadding(0, (10 * d).toInt(), 0, 0)
+        })
+
+        // Settings closing with the dialog up (rotation, Home then killed): close the socket too.
+        val closer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_DESTROY) { server.stop(); dialog?.dismiss() }
+        }
+        lifecycle.addObserver(closer)
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Send a guide link from your phone")
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .setOnDismissListener { server.stop(); lifecycle.removeObserver(closer) }
             .show()
     }
 
