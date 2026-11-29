@@ -42,6 +42,10 @@ import javax.inject.Inject
 
 private fun epgMs(ts: Long) = if (ts < 100_000_000_000L) ts * 1000L else ts
 
+/** The id of a "No listing" block's stand-in program: a hole in the guide, or a channel with none. */
+internal const val NO_LISTING_ID = "mktv:no-listing"
+private val EpgEntity.isNoListing get() = id == NO_LISTING_ID
+
 /** Identifies one program block across rebinds (selection survives the minute refresh). */
 private fun programKey(row: GuideRow, program: EpgEntity) =
     "${row.serverIndex}:${row.streamId}:${program.startTimestamp}"
@@ -109,7 +113,15 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
             onChannelClick = { row -> playChannel(row) },
             onProgramClick = { row, program -> onProgramTapped(row, program) },
             onProgramLongPress = { row, program -> showTimerDialog(row, program) },
-            onProgramFocused = { row, program -> select(row, program) }
+            onProgramFocused = { row, program ->
+                // Left/Right, a tap or the guide opening move the viewer's time; Up/Down keep it.
+                if (!movingVertically) {
+                    val windowEnd = startMs + (hoursBack + hoursAhead) * 60 * 60_000L
+                    focusAnchorMs = GuideFocus.anchorAfterFocus(focusAnchorMs,
+                        maxOf(epgMs(program.startTimestamp), startMs), minOf(epgMs(program.stopTimestamp), windowEnd), nowMs)
+                }
+                select(row, program)
+            }
         ).also { it.lcnMode = prefs.lcnModeNow() }
 
         // Opening the guide shouldn't pop the keyboard up: on a touch screen the search box was the
@@ -245,18 +257,83 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     }
     private var remoteFocusPlaced = false
 
-    /** First data on a remote device: put focus on the selected block once it's laid out. */
+    // The time Up/Down hold to (GuideFocus): set when focus lands by Left/Right, a tap or opening.
+    private var focusAnchorMs: Long? = null
+    private var movingVertically = false
+
+    /** First data on a remote device: put focus on the selected block once it's laid out (no
+     * show on now anywhere: the first channel at the current time, never the Back button). */
     private fun placeRemoteFocus() {
-        if (!usesRemote || remoteFocusPlaced) return
-        val (row, program) = selected ?: return
-        val key = programKey(row, program)
+        if (!usesRemote || remoteFocusPlaced || adapter.itemCount == 0) return
+        val sel = selected
         // The selected channel may be below the visible rows: bring its row in first, then focus.
-        val pos = adapter.positionOf(row)
-        if (pos >= 0) binding.rvTimeline.scrollToPosition(pos)
+        val pos = sel?.let { adapter.positionOf(it.first) }?.takeIf { it >= 0 } ?: 0
+        binding.rvTimeline.scrollToPosition(pos)
         binding.rvTimeline.postDelayed({
-            val v = binding.rvTimeline.findViewWithTag<View>(key)
-            if (v != null && v.requestFocus()) remoteFocusPlaced = true
+            val placed = if (sel != null) {
+                binding.rvTimeline.findViewWithTag<View>(programKey(sel.first, sel.second))?.requestFocus() == true
+            } else {
+                (binding.rvTimeline.findViewHolderForAdapterPosition(pos) as? TimelineAdapter.ViewHolder)
+                    ?.focusAt(nowMs.coerceIn(startMs, startMs + (hoursBack + hoursAhead) * 60 * 60_000L - 1)) == true
+            }
+            if (placed) remoteFocusPlaced = true
         }, 300)
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> if (moveRow(1)) return true
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> if (moveRow(-1)) return true
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (atRowEnd(-1)) return true
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (atRowEnd(1)) return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * Up/Down inside the grid: one channel, landing on the show at the viewer's time. Android's own
+     * search fell through empty rows to the Back button and picked blocks by screen position.
+     * Returns false only when focus isn't in the grid, or for Up from the first channel (on to the
+     * day chips above).
+     */
+    private fun moveRow(delta: Int): Boolean {
+        val rv = binding.rvTimeline
+        val focused = currentFocus ?: return false
+        val rowView = rv.findContainingItemView(focused) ?: return false
+        val current = rv.getChildAdapterPosition(rowView)
+        if (current == RecyclerView.NO_POSITION) return false
+        val target = GuideFocus.targetRow(current, delta, adapter.itemCount) ?: return false
+        if (target == current) return true
+        val anchor = focusAnchorMs ?: nowMs
+        fun focusTarget(): Boolean {
+            val holder = rv.findViewHolderForAdapterPosition(target) as? TimelineAdapter.ViewHolder ?: return false
+            movingVertically = true
+            try { return holder.focusAt(anchor) } finally { movingVertically = false }
+        }
+        if (!focusTarget()) {
+            // Not laid out yet (fast scrolling): bring it in, then focus it.
+            rv.scrollToPosition(target)
+            rv.post { focusTarget() }
+        }
+        return true
+    }
+
+    /** Left on a row's first block or Right on its last: stay put. Android's search went on to
+     * whatever was nearest that way, often the Back button. */
+    private fun atRowEnd(direction: Int): Boolean {
+        val focused = currentFocus ?: return false
+        if (binding.rvTimeline.findContainingItemView(focused) == null) return false
+        val row = (focused.parent as? ViewGroup)?.takeIf { it.id == R.id.programRowContainer } ?: return false
+        val i = row.indexOfChild(focused)
+        if (i < 0) return false
+        var j = i + direction
+        while (j in 0 until row.childCount) {
+            if (row.getChildAt(j).isFocusable) return false
+            j += direction
+        }
+        return true
     }
 
     // Short screens (a phone on its side, ~360dp tall): the detail panel goes on one line beside its
@@ -631,6 +708,15 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
             return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
         }
         binding.tvDetailTitle.text = p.title
+        if (p.isNoListing) {
+            // Nothing in the guide here: the channel itself is all there is to offer.
+            binding.tvDetailEyebrow.text = channel
+            binding.tvDetailMeta.text = "${time.format(Date(s))} – ${time.format(Date(e))} · OK watches the channel"
+            binding.btnDetailPrimary.text = "Watch"
+            binding.btnDetailPrimary.setOnClickListener { playChannel(row) }
+            binding.btnDetailSecondary.visibility = View.GONE
+            return
+        }
         val desc = p.description.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
         binding.tvDetailMeta.text = listOfNotNull("${time.format(Date(s))} – ${time.format(Date(e))}", desc).joinToString(" · ")
 
@@ -713,6 +799,7 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private fun showTimerDialog(row: GuideRow, program: EpgEntity) {
+        if (program.isNoListing) return
         val startSec = if (program.startTimestamp < 100_000_000_000L) program.startTimestamp else program.startTimestamp / 1000L
         val startMs = startSec * 1000L
         if (startMs <= nowMs) {
@@ -753,6 +840,7 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private fun handleProgramClick(row: GuideRow, program: EpgEntity) {
+        if (program.isNoListing) { playChannel(row); return }
         val nowMs = System.currentTimeMillis()
         val pStartMs = if (program.startTimestamp < 100_000_000_000L) program.startTimestamp * 1000L else program.startTimestamp
         val pStopMs = if (program.stopTimestamp < 100_000_000_000L) program.stopTimestamp * 1000L else program.stopTimestamp
@@ -993,48 +1081,78 @@ class TimelineAdapter(
                 ivLogo.visibility = View.GONE
             }
 
+            // Off while rebuilding: clearing the row would report scroll 0 and pull every row back.
+            scrollView.setOnScrollChangeListener(null)
             container.removeAllViews()
             buildProgramBlocks(row, container, itemView.context)
 
             if (!scrollViews.contains(scrollView)) scrollViews.add(scrollView)
+            // Before layout the row is 0 wide and this scroll is cut to 0 (a new row opened at the
+            // window's first hour, and Down landed there); the layout listener in init redoes it.
             scrollView.scrollTo(sharedScrollX, 0)
             scrollView.setOnScrollChangeListener { _, x, _, _, _ ->
                 setSharedScrollX(x, scrollView)
             }
         }
 
+        init {
+            scrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (scrollView.scrollX != sharedScrollX) scrollView.scrollTo(sharedScrollX, 0)
+            }
+        }
+
+        // Each focusable block with the time it shows, for Up/Down's time lock.
+        private val blocks = mutableListOf<Pair<Pair<Long, Long>, View>>()
+
+        /** Focuses the block at [anchorMs] (or the nearest one); false when the row has none. */
+        fun focusAt(anchorMs: Long): Boolean {
+            val i = GuideFocus.pick(blocks.map { it.first }, anchorMs)
+            return i >= 0 && blocks[i].second.requestFocus()
+        }
+
         private fun buildProgramBlocks(row: GuideRow, container: LinearLayout, ctx: Context) {
             val nowMs = System.currentTimeMillis()
             val endMs = startMs + (12 * 60 * 60_000L)
             val dpPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dpPerMin, ctx.resources.displayMetrics)
+            fun width(from: Long, to: Long) = ((to - from) / 60_000f * dpPx).toInt()
+            blocks.clear()
 
-            // Each block is placed at its real start time (v6.91): a gap fills any hole before it,
-            // and a show that began before the window, or overlaps the previous one, is clipped to
-            // what's visible. Blocks used to be laid end to end at full length, so one early or
-            // missing slot pushed everything after it out of line with the clock (the now-line
-            // made that obvious).
-            var cursorMs = startMs
-            row.programs.sortedBy { toMs(it.startTimestamp) }.forEach { program ->
-                val pStartMs = toMs(program.startTimestamp)
-                val pStopMs = toMs(program.stopTimestamp)
-                val visStart = maxOf(pStartMs, cursorMs)
-                val visEnd = minOf(pStopMs, endMs)
-                if (visEnd - visStart < 60_000L) return@forEach
-                if (visStart > cursorMs) container.addView(makeGap(((visStart - cursorMs) / 60_000f * dpPx).toInt(), ctx))
-                val widthPx = ((visEnd - visStart) / 60_000f * dpPx).toInt()
-                container.addView(programBlock(row, program, pStartMs, pStopMs, nowMs, widthPx, ctx))
-                cursorMs = visEnd
+            // Each block is placed at its real start time (v6.91), and a show that began before the
+            // window, or overlaps the previous one, is clipped to what's visible. Holes, and rows
+            // with no guide at all, get "No listing" blocks (OK watches the channel) so the remote
+            // always has somewhere to land; see GuideFocus.
+            val programs = row.programs
+            val slots = GuideFocus.layout(programs.map { toMs(it.startTimestamp) to toMs(it.stopTimestamp) }, startMs, endMs)
+            val noGuide = slots.none { it.programIndex >= 0 }
+            slots.forEach { slot ->
+                when (slot.programIndex) {
+                    GuideFocus.SPACER -> container.addView(makeGap(width(slot.startMs, slot.endMs), ctx))
+                    GuideFocus.NO_LISTING -> {
+                        val hole = noListing(row, slot.startMs, slot.endMs, if (noGuide) "No guide information" else "No listing")
+                        val v = programBlock(row, hole, slot.startMs, slot.endMs, nowMs, width(slot.startMs, slot.endMs), ctx, placeholder = true)
+                        container.addView(v)
+                        blocks += (slot.startMs to slot.endMs) to v
+                    }
+                    else -> {
+                        val program = programs[slot.programIndex]
+                        val v = programBlock(row, program, toMs(program.startTimestamp), toMs(program.stopTimestamp), nowMs,
+                            width(slot.startMs, slot.endMs), ctx)
+                        container.addView(v)
+                        blocks += (slot.startMs to slot.endMs) to v
+                    }
+                }
             }
         }
 
         /** One program (v6.91): a label line (● LIVE NOW + minutes left / time + bell for a
          * reminder / REPLAY), the title, and a progress bar for the show on now. Narrow blocks
-         * drop the label line, then the progress bar. */
-        private fun programBlock(row: GuideRow, program: EpgEntity, pStartMs: Long, pStopMs: Long, nowMs: Long, widthPx: Int, ctx: Context): View {
-            val isNow = pStartMs <= nowMs && pStopMs > nowMs
+         * drop the label line, then the progress bar. A [placeholder] ("No listing") is just its
+         * muted title on the plain surface. */
+        private fun programBlock(row: GuideRow, program: EpgEntity, pStartMs: Long, pStopMs: Long, nowMs: Long, widthPx: Int, ctx: Context, placeholder: Boolean = false): View {
+            val isNow = !placeholder && pStartMs <= nowMs && pStopMs > nowMs
             val isPast = pStopMs <= nowMs
-            val isReplay = isPast && row.canReplay(program, nowMs)
-            val reminder = !isNow && !isPast && row.channel != null &&
+            val isReplay = !placeholder && isPast && row.canReplay(program, nowMs)
+            val reminder = !placeholder && !isNow && !isPast && row.channel != null &&
                 ChannelTimerScheduler.isScheduled(ctx, row.streamId, pStartMs)
             val a = accent ?: com.iptvapp.util.RackAccent.Accent(ctx.getColor(R.color.oled_cyan_primary), null)
             val condensed = ResourcesCompat.getFont(ctx, R.font.barlow_condensed_semibold)
@@ -1065,7 +1183,7 @@ class TimelineAdapter(
                 setOnFocusChangeListener { _, hasFocus -> if (hasFocus) onProgramFocused(row, program) }
             }
 
-            if (widthPx >= dpToPx(64f, ctx)) {
+            if (!placeholder && widthPx >= dpToPx(64f, ctx)) {
                 val labelRow = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1112,7 +1230,11 @@ class TimelineAdapter(
                 typeface = ResourcesCompat.getFont(ctx, R.font.barlow_semibold)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(ctx.getColor(if (isPast && !isReplay) R.color.rack_text_secondary else R.color.rack_text))
+                setTextColor(ctx.getColor(when {
+                    placeholder -> R.color.rack_text_muted
+                    isPast && !isReplay -> R.color.rack_text_secondary
+                    else -> R.color.rack_text
+                }))
                 setPadding(0, dpToPx(2f, ctx).toInt(), 0, dpToPx(2f, ctx).toInt())
             })
 
@@ -1133,6 +1255,11 @@ class TimelineAdapter(
                 marginStart = dpToPx(4f, ctx).toInt()
             }
         }
+
+        private fun noListing(row: GuideRow, fromMs: Long, toMs: Long, title: String) = EpgEntity(
+            serverIndex = row.serverIndex, id = NO_LISTING_ID, streamId = row.streamId, title = title, description = "",
+            startTimestamp = fromMs / 1000L, stopTimestamp = toMs / 1000L, nowPlaying = 0, hasArchive = 0
+        )
 
         private fun makeGap(widthPx: Int, ctx: Context): View = View(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.MATCH_PARENT)
