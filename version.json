@@ -1,7 +1,7 @@
 {
-  "versionCode": 645,
-  "versionName": "8.07",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.07/MKTV.apk",
-  "apkSha256": "4696bba987484cae20b76f83fc2ba854159515662c670748cf7b11f9802dee70",
-  "changelog": "The What's New popup after an update now closes itself after 15 seconds."
+  "versionCode": 646,
+  "versionName": "8.08",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.08/MKTV.apk",
+  "apkSha256": "5622841a704f7847356fbe99eb1c26e59fb284c62ad33ea6fbbb3943922acb00",
+  "changelog": "Send a guide link from your phone: scan a QR code in Settings, paste, tap Send. No typing on the remote."
 }

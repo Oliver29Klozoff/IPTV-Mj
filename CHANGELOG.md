@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.08 - 2026-11-28
+- **New**: No more typing a guide link on the remote. Settings → Providers & Guide → EPG URL →
+  **Send a link from your phone** shows a QR code. Scan it with your phone's camera, paste the
+  link your provider sent you, and tap Send to TV: MKTV saves it and downloads the guide. Your
+  phone must be on the same Wi-Fi. The page only works while the code is on screen.
+- **Changed**: The EPG URL section now says that your provider's own guide already loads from
+  your login, so most people don't need to add a link at all.
+
 ## v8.07 - 2026-11-28
 - **Changed**: The What's New popup after an update closes itself after 15 seconds. Its Close
   button counts down (Close 15, 14 …). Press a key on the remote or scroll the notes and it
