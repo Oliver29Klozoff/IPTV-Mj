@@ -14,7 +14,7 @@ class PhoneLoginServer(preferredPort: Int = 9482) : LanFormServer<PhoneLoginServ
 
     override val title = "Log in"
 
-    override val rejection = "Fill in the server address (like http://provider.tv:8080) and your username."
+    override val rejection = "Fill in all three: the server address (like http://provider.tv:8080), your username and your password."
 
     override fun parse(body: String): Login? = parseLogin(body)
 
@@ -33,7 +33,7 @@ class PhoneLoginServer(preferredPort: Int = 9482) : LanFormServer<PhoneLoginServ
           <label for="u">Username</label>
           <input id="u" type="text" name="u" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" required>
           <label for="p">Password</label>
-          <input id="p" type="password" name="p" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+          <input id="p" type="password" name="p" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" required>
           <button type="submit">Send to TV</button>
         </form>
     """
@@ -51,7 +51,8 @@ class PhoneLoginServer(preferredPort: Int = 9482) : LanFormServer<PhoneLoginServ
             var server = fields["s"].orEmpty().trim().trim('"', '\'', '<', '>').replace(Regex("\\s+"), "")
             val username = fields["u"].orEmpty().trim()
             val password = fields["p"].orEmpty().trim()
-            if (server.isEmpty() || username.isEmpty()) return null
+            // All three, as the login screen itself requires: refused here, the phone can still fix it.
+            if (server.isEmpty() || username.isEmpty() || password.isEmpty()) return null
             if (!server.contains("://")) server = "http://$server"
             val scheme = server.substringBefore("://").lowercase()
             if (scheme != "http" && scheme != "https") return null

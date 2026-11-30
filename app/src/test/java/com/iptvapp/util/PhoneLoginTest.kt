@@ -52,8 +52,9 @@ class PhoneLoginTest {
     }
 
     @Test
-    fun anEmptyPasswordIsAllowed() {
-        assertEquals("", PhoneLoginServer.parseLogin(form("http://p.tv", "jan", ""))?.password)
+    fun aMissingPasswordIsRefusedWhileThePhoneCanStillFixIt() {
+        assertNull(PhoneLoginServer.parseLogin(form("http://p.tv", "jan", "")))
+        assertNull(PhoneLoginServer.parseLogin(form("http://p.tv", "jan", "   ")))
     }
 
     @Test
