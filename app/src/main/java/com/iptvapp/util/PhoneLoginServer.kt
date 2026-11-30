@@ -46,10 +46,11 @@ class PhoneLoginServer(preferredPort: Int = 9482) : LanFormServer<PhoneLoginServ
          */
         fun parseLogin(body: String): Login? {
             val fields = LanFormServer.formFields(body) ?: return null
-            fun clean(s: String?) = s.orEmpty().trim().trim('"', '\'', '<', '>').trim()
-            var server = clean(fields["s"]).replace(Regex("\\s+"), "")
-            val username = clean(fields["u"])
-            val password = clean(fields["p"])
+            // Quotes and brackets pasted around a link are dropped from the server only: a password
+            // may really start or end with one. Username and password are trimmed, as typed ones are.
+            var server = fields["s"].orEmpty().trim().trim('"', '\'', '<', '>').replace(Regex("\\s+"), "")
+            val username = fields["u"].orEmpty().trim()
+            val password = fields["p"].orEmpty().trim()
             if (server.isEmpty() || username.isEmpty()) return null
             if (!server.contains("://")) server = "http://$server"
             val scheme = server.substringBefore("://").lowercase()

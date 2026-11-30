@@ -45,6 +45,13 @@ class PhoneLoginTest {
     }
 
     @Test
+    fun punctuationAtTheEndsOfALoginIsKept() {
+        val login = PhoneLoginServer.parseLogin(form("http://p.tv", "'jan\"", "<secret>"))
+        assertEquals("'jan\"", login?.username)
+        assertEquals("<secret>", login?.password)
+    }
+
+    @Test
     fun anEmptyPasswordIsAllowed() {
         assertEquals("", PhoneLoginServer.parseLogin(form("http://p.tv", "jan", ""))?.password)
     }
