@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.10 - 2026-11-29
+- **Fixed**: Adding a provider in Settings → Providers now downloads its channels right away.
+  Before, it only saved the login, and the new provider stayed empty until you tapped Refresh
+  Channels on its card. A message says when the channels are ready, or why they couldn’t be
+  downloaded. It finishes even if you leave Settings.
+
 ## v8.09 - 2026-11-28
 - **Fixed**: Moving up and down the TV Guide with the remote no longer throws you up to the
   Back button, and stays on the same time. Going down a column of channels keeps you on the
