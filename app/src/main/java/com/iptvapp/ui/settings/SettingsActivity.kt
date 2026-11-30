@@ -3973,6 +3973,34 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
+    /**
+     * A provider just added: download its channels now. Adding used to only save the login, so the
+     * new provider stayed empty until Refresh Channels was tapped (or, past the first extra
+     * provider, up to 6 hours). Finishes even if Settings closes; the result is a toast.
+     */
+    private fun loadAddedProviderInBackground(index: Int, name: String) {
+        val app = applicationContext
+        @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+        kotlinx.coroutines.GlobalScope.launch {
+            val error = try {
+                repository.refreshMergedChannels(index)[index]
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                e.javaClass.simpleName
+            }
+            if (error == null && (prefs.smartChannelDisplayNow() == com.iptvapp.util.SmartChannels.DISPLAY_GROUP ||
+                    prefs.smartAutoBackupNow() == com.iptvapp.util.SmartChannels.BACKUP_ON)
+            ) {
+                smartChannels.scheduleRebuild(this)
+            }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                val msg = if (error == null) "$name: channels ready" else "$name: couldn't download channels ($error). Try Refresh Channels on its card."
+                Toast.makeText(app, msg, Toast.LENGTH_LONG).show()
+                if (!isFinishing && !isDestroyed) updateServerList()
+            }
+        }
+    }
+
     private fun showEditServerDialog(index: Int) {
         val server = extraServers.getOrNull(index) ?: return
         val layout = android.widget.LinearLayout(this).apply {
@@ -4281,8 +4309,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                         extraServers.clear()
                         extraServers.addAll(fresh)
                         prefs.saveExtraServersWithNick(extraServers)
-                        Toast.makeText(this@SettingsActivity, "Provider added", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@SettingsActivity, "Provider added. Downloading its channels…", Toast.LENGTH_LONG).show()
                         updateServerList()
+                        loadAddedProviderInBackground(fresh.size - 1, etNick.text.toString().trim().ifEmpty { user })
                     }
                 }
             }
