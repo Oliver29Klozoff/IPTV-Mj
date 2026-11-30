@@ -230,7 +230,7 @@
                     android:layout_height="56dp"
                     android:layout_marginTop="24dp"
                     android:focusable="true"
-                    android:nextFocusDown="@id/btnImportM3u"
+                    android:nextFocusDown="@id/btnLoginFromPhone"
                     android:nextFocusUp="@id/etEpgUrl"
                     android:text="Connect"
                     android:textColor="@color/login_btn_primary_text"
@@ -241,6 +241,26 @@
                     app:strokeColor="@color/login_btn_primary_stroke"
                     app:strokeWidth="2.5dp" />
 
+                <!-- The TV shows a QR code; the phone that scans it fills in the login on a web page
+                     served by this device (PhoneLoginServer), so nobody types a login on a remote. -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLoginFromPhone"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="8dp"
+                    android:focusable="true"
+                    android:nextFocusDown="@id/btnImportM3u"
+                    android:nextFocusUp="@id/btnLogin"
+                    android:text="Log in from your phone (no typing)"
+                    android:textColor="@color/login_btn_secondary_text"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/login_btn_secondary_bg"
+                    app:cornerRadius="8dp"
+                    app:strokeColor="@color/login_btn_primary_stroke"
+                    app:strokeWidth="2dp" />
+
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnImportM3u"
                     style="@style/Widget.MaterialComponents.Button.OutlinedButton"
@@ -249,7 +269,7 @@
                     android:layout_marginTop="8dp"
                     android:focusable="true"
                     android:nextFocusDown="@id/btnScanQr"
-                    android:nextFocusUp="@id/btnLogin"
+                    android:nextFocusUp="@id/btnLoginFromPhone"
                     android:text="Import M3U Playlist"
                     android:textColor="@color/login_btn_secondary_text"
                     android:textSize="14sp"
@@ -267,7 +287,7 @@
                     android:focusable="true"
                     android:nextFocusDown="@id/btnRestoreFromBackup"
                     android:nextFocusUp="@id/btnImportM3u"
-                    android:text="Scan QR from TV"
+                    android:text="Scan a login QR from another device"
                     android:textColor="@color/login_btn_secondary_text"
                     android:textSize="14sp"
                     app:backgroundTint="@color/login_btn_secondary_bg"

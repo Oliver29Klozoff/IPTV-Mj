@@ -2139,6 +2139,17 @@
                         android:layout_marginEnd="@dimen/rack_inset"
                         android:text="Add provider"
                         app:icon="@drawable/ic_settings_plus" />
+                    <!-- A QR of this device's main login, for the login screen's "Scan a login QR" on
+                         another phone or tablet in the house (LoginShareCode). -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnShareLogin"
+                        style="@style/Rack.Button.Outline"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="@dimen/rack_inset"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginEnd="@dimen/rack_inset"
+                        android:text="Share login (QR)" />
                 </LinearLayout>
                 <com.iptvapp.ui.settings.RackColumns
                     style="@style/Rack.Columns"

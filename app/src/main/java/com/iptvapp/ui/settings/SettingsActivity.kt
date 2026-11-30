@@ -333,6 +333,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("Auto-Number Favorites", null, R.id.btnAutoNumberFavorites),
             SettingSearchEntry("Mosaic", null, R.id.btnOpenMosaic),
             SettingSearchEntry("Add Provider", null, R.id.btnAddServer),
+            SettingSearchEntry("Share login (QR)", null, R.id.btnShareLogin),
             SettingSearchEntry("Backup", null, R.id.btnBackupSettings),
             SettingSearchEntry("Restore", null, R.id.btnRestoreSettings),
             SettingSearchEntry("Auto backup", null, R.id.switchAutoBackup),
@@ -3401,6 +3402,35 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             updateServerList()
         }
         binding.btnAddServer.setOnClickListener { showAddSourceTypeDialog() }
+        binding.btnShareLogin.setOnClickListener { showShareLoginDialog() }
+    }
+
+    /**
+     * This device's main login as a QR code, for "Scan a login QR from another device" on a new
+     * phone or tablet's login screen: it signs straight in. The code is the login itself, so the
+     * dialog says not to show it to anyone outside the household.
+     */
+    private fun showShareLoginDialog() {
+        lifecycleScope.launch {
+            val creds = prefs.credentials.first()
+            if (creds.serverUrl.isBlank() || creds.username.isBlank()) {
+                Toast.makeText(this@SettingsActivity, "This device uses a playlist, not a login, so there's nothing to share", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            com.iptvapp.ui.QrCodeDialog.show(
+                this@SettingsActivity,
+                title = "Share login",
+                qrText = com.iptvapp.util.LoginShareCode.encode(creds.serverUrl, creds.username, creds.password),
+                description = "QR code holding this device's login",
+                steps = listOf(
+                    "Open MKTV on the new phone or tablet",
+                    "On the login screen tap Scan a login QR from another device",
+                    "Point it at this code: it signs in by itself",
+                ),
+                note = "This code is your login. Anyone who scans it can sign in with your account, so only show it to your own devices.",
+                onClose = {},
+            )
+        }
     }
 
     // Counting each provider's channels / movies / series takes a few seconds on a big catalog (57k
