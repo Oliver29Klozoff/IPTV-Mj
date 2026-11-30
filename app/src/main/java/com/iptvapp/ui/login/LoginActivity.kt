@@ -78,7 +78,11 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
     private val qrScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@registerForActivityResult
         if (!applyRestorePayload(text)) {
-            Snackbar.make(binding.root, "QR code not recognized", Snackbar.LENGTH_LONG).show()
+            Snackbar.make(binding.root, "That isn't an MKTV login code. On the other device: Settings → Share login.", Snackbar.LENGTH_LONG).show()
+        } else {
+            // Scanned on purpose here, so sign straight in. (A link opened from outside the app only
+            // fills the form: nothing should switch someone's login without them pressing Connect.)
+            attemptLogin()
         }
     }
 
@@ -135,20 +139,10 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
     /** Parses a raw `mktv://restore?d=` value OR a bare base64 payload (from an in-app QR scan)
      * and fills the login form. Returns false if the text isn't a recognized MKTV backup payload. */
     private fun applyRestorePayload(raw: String): Boolean {
-        val encoded = try {
-            val uri = Uri.parse(raw)
-            if (uri.scheme == "mktv" && uri.host == "restore") uri.getQueryParameter("d") ?: raw else raw
-        } catch (_: Exception) { raw }
-        val json = try {
-            JSONObject(String(android.util.Base64.decode(encoded, android.util.Base64.URL_SAFE)))
-        } catch (_: Exception) { return false }
-        val serverUrl = json.optString("s")
-        val username  = json.optString("u")
-        val password  = json.optString("p")
-        if (serverUrl.isEmpty() || username.isEmpty()) return false
-        binding.etServerUrl.setText(serverUrl)
-        binding.etUsername.setText(username)
-        binding.etPassword.setText(password)
+        val login = com.iptvapp.util.LoginShareCode.decode(raw) ?: return false
+        binding.etServerUrl.setText(login.serverUrl)
+        binding.etUsername.setText(login.username)
+        binding.etPassword.setText(login.password)
         return true
     }
 
@@ -213,6 +207,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
 
         val buttonViews = listOf(
             binding.btnLogin,
+            binding.btnLoginFromPhone,
             binding.btnImportM3u,
             binding.btnScanQr,
             binding.btnRestoreFromBackup,
@@ -240,9 +235,50 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
         }
         binding.btnLogin.setOnClickListener { attemptLogin() }
         binding.btnImportM3u.setOnClickListener { showM3uImportDialog() }
+        binding.btnLoginFromPhone.setOnClickListener { showLoginFromPhoneDialog() }
         binding.btnScanQr.setOnClickListener { scanQrClicked() }
+        // No camera (TVs): nothing to scan with. The code is shown by Settings → Share login.
+        val hasCamera = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
+        binding.btnScanQr.visibility = if (hasCamera) View.VISIBLE else View.GONE
         binding.btnRestoreFromBackup.setOnClickListener { restoreFromBackupLauncher.launch(arrayOf("*/*")) }
         binding.btnReceiveCast.setOnClickListener { showReceiveCastDialog() }
+    }
+
+    /**
+     * A QR code the phone scans to open a page on this device's Wi-Fi address, where the login the
+     * provider sent is filled in and sent here; then this signs in. Nothing is typed on the remote.
+     */
+    private fun showLoginFromPhoneDialog() {
+        val server = com.iptvapp.util.PhoneLoginServer()
+        var dialog: androidx.appcompat.app.AlertDialog? = null
+        val url = server.start(this) { login ->
+            runOnUiThread {
+                // Closed while the login was on its way: don't sign in behind the viewer's back.
+                if (isFinishing || isDestroyed || !server.isRunning) return@runOnUiThread
+                binding.etServerUrl.setText(login.serverUrl)
+                binding.etUsername.setText(login.username)
+                binding.etPassword.setText(login.password)
+                dialog?.dismiss()
+                attemptLogin()
+            }
+        }
+        if (url == null) {
+            Snackbar.make(binding.root, "Connect this device to Wi-Fi or Ethernet, then try again", Snackbar.LENGTH_LONG).show()
+            return
+        }
+        dialog = com.iptvapp.ui.QrCodeDialog.show(
+            this,
+            title = "Log in from your phone",
+            qrText = url,
+            description = "QR code to log in from your phone",
+            steps = listOf(
+                "Point your phone's camera at the code",
+                "Fill in the server, username and password your provider sent you",
+                "Tap Send to TV",
+            ),
+            note = "Your phone must be on the same Wi-Fi as this device. The page only works while this code is on screen.",
+            onClose = { server.stop() },
+        )
     }
 
     // No account needed on this device at all — see CastRelayManager kdoc. Creates a fresh

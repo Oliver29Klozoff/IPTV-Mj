@@ -53,7 +53,8 @@ class LoginTvFocusTest {
         assertEquals(R.id.etPassword, binding.etUsername.nextFocusDownId)
         assertEquals(R.id.etEpgUrl, binding.etPassword.nextFocusDownId)
         assertEquals(R.id.btnLogin, binding.etEpgUrl.nextFocusDownId)
-        assertEquals(R.id.btnImportM3u, binding.btnLogin.nextFocusDownId)
+        assertEquals(R.id.btnLoginFromPhone, binding.btnLogin.nextFocusDownId)
+        assertEquals(R.id.btnImportM3u, binding.btnLoginFromPhone.nextFocusDownId)
         assertEquals(R.id.btnScanQr, binding.btnImportM3u.nextFocusDownId)
         assertEquals(R.id.btnRestoreFromBackup, binding.btnScanQr.nextFocusDownId)
         assertEquals(R.id.btnReceiveCast, binding.btnRestoreFromBackup.nextFocusDownId)
@@ -65,7 +66,8 @@ class LoginTvFocusTest {
         assertEquals(R.id.btnRestoreFromBackup, binding.btnReceiveCast.nextFocusUpId)
         assertEquals(R.id.btnScanQr, binding.btnRestoreFromBackup.nextFocusUpId)
         assertEquals(R.id.btnImportM3u, binding.btnScanQr.nextFocusUpId)
-        assertEquals(R.id.btnLogin, binding.btnImportM3u.nextFocusUpId)
+        assertEquals(R.id.btnLoginFromPhone, binding.btnImportM3u.nextFocusUpId)
+        assertEquals(R.id.btnLogin, binding.btnLoginFromPhone.nextFocusUpId)
         assertEquals(R.id.etEpgUrl, binding.btnLogin.nextFocusUpId)
         assertEquals(R.id.etPassword, binding.etEpgUrl.nextFocusUpId)
         assertEquals(R.id.etUsername, binding.etPassword.nextFocusUpId)
@@ -82,6 +84,7 @@ class LoginTvFocusTest {
             binding.etPassword,
             binding.etEpgUrl,
             binding.btnLogin,
+            binding.btnLoginFromPhone,
             binding.btnImportM3u,
             binding.btnScanQr,
             binding.btnRestoreFromBackup,
