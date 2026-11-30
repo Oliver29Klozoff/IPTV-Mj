@@ -1,7 +1,7 @@
 {
-  "versionCode": 648,
-  "versionName": "8.10",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.10/MKTV.apk",
-  "apkSha256": "1dc139c5dda5f8a7d28af6d0ba5b7ee724ea1af841f4f446d987f75f8a12ff52",
-  "changelog": "Adding a provider in Settings now downloads its channels right away."
+  "versionCode": 649,
+  "versionName": "8.11",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.11/MKTV.apk",
+  "apkSha256": "445a7d35f5a0da089d61ce32ee7a890e29e79f77d2a6e50927f97e51e34e7104",
+  "changelog": "Sign in from your phone: scan a code on the login screen, fill in your login on the phone, tap Send. Plus Share login (QR) in Settings."
 }

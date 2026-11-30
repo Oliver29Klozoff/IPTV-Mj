@@ -1,5 +1,15 @@
 # IPTV App - Changelog
 
+## v8.11 - 2026-11-30
+- **New**: Sign in without typing. The login screen has **Log in from your phone (no typing)**:
+  scan the code with your phone's camera, fill in the server, username and password your
+  provider sent you, and tap Send to TV. The TV signs in by itself. Your phone must be on the
+  same Wi-Fi.
+- **New**: Settings → Providers → **Share login (QR)** shows your login as a code. On a new
+  phone or tablet, tap **Scan a login QR from another device** on the login screen and it signs
+  straight in. Only show this code to your own devices: it is your login.
+- **Changed**: The login screen's scan button only shows on devices with a camera.
+
 ## v8.10 - 2026-11-29
 - **Fixed**: Adding a provider in Settings → Providers now downloads its channels right away.
   Before, it only saved the login, and the new provider stayed empty until you tapped Refresh
