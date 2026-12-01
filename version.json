@@ -1,7 +1,7 @@
 {
-  "versionCode": 649,
-  "versionName": "8.11",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.11/MKTV.apk",
-  "apkSha256": "445a7d35f5a0da089d61ce32ee7a890e29e79f77d2a6e50927f97e51e34e7104",
-  "changelog": "Sign in from your phone: scan a code on the login screen, fill in your login on the phone, tap Send. Plus Share login (QR) in Settings."
+  "versionCode": 650,
+  "versionName": "8.12",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.12/MKTV.apk",
+  "apkSha256": "17aa207c6fd47c77288c021797871bad346c6f9df4d98d36d8dcfd63fc81a677",
+  "changelog": "Movie Channels: your provider's movies and series as always-on channels. Join what's on, flip with Up/Down."
 }

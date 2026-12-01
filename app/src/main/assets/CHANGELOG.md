@@ -1,5 +1,15 @@
 # IPTV App - Changelog
 
+## v8.12 - 2026-12-01
+- **New**: **Movie Channels**. Every movie and series category from your provider becomes a
+  channel that's always playing something, like cable movie channels. Pick one and you join the
+  film already on, part-way through. Each row shows what's on now, how long is left and what's
+  next. Up/Down and CH+/- change channel (on a phone, tap the left or right edge of the screen),
+  and the next title starts by itself when one ends. Series channels run marathons of up to six
+  episodes in order. Find it in the TV sidebar, or on a phone in the Guide's top row.
+- Movie Channels use your main provider's films and their real running times. What you watch
+  this way stays out of Continue Watching and Trakt.
+
 ## v8.11 - 2026-11-30
 - **New**: Sign in without typing. The login screen has **Log in from your phone (no typing)**:
   scan the code with your phone's camera, fill in the server, username and password your
