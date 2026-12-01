@@ -103,6 +103,16 @@ class MovieChannelScheduleTest {
     }
 
     @Test
+    fun aSecondsFieldIsAlwaysSeconds() {
+        // A 15-minute episode: not 900 minutes.
+        assertEquals(900, MovieChannelSchedule.parseSeconds("900"))
+        assertEquals(900, MovieChannelSchedule.parseSeconds(" 900.0 "))
+        assertNull(MovieChannelSchedule.parseSeconds("0"))
+        assertNull(MovieChannelSchedule.parseSeconds("abc"))
+        assertNull(MovieChannelSchedule.parseSeconds(null))
+    }
+
+    @Test
     fun anEmptyChannelHasNoSchedule() = runBlocking {
         assertTrue(MovieChannelSchedule.lineup(emptyList<String>(), 0L, 1000L, 7200) { null }.isEmpty())
     }

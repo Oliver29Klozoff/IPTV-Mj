@@ -43,6 +43,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -790,7 +791,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
         // An accepted handoff already chose where to start: no second "Resume from…?" question.
         // A Movie Channel joins its title where the schedule is: nothing to ask.
-        if (movieChannelKey != null) showMovieChannelOsd()
+        if (movieChannelKey != null) { showMovieChannelOsd(); followMovieChannelSchedule() }
         else if (isVod && resumePositionMs > 0L && handoffTx == null) showResumeDialog()
     }
 
@@ -807,6 +808,23 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             binding.channelOsd.visibility = View.VISIBLE
             osdHandler.removeCallbacks(hideOsdRunnable)
             osdHandler.postDelayed(hideOsdRunnable, prefs.accessibilityNow().tuneBannerMs)
+        }
+    }
+
+    /**
+     * A Movie Channel moves on when its title's slot ends, as TV does, even if the file runs
+     * longer, was paused, or the day's line-up changes at 5 a.m. Only while this screen is shown:
+     * coming back to it after the slot ended moves on at once.
+     */
+    private fun followMovieChannelSchedule() {
+        val end = movieChannelSlotEnd
+        if (movieChannelKey == null || end <= 0L) return
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                val wait = end - System.currentTimeMillis()
+                if (wait > 0) kotlinx.coroutines.delay(wait)
+                tuneMovieChannel(0)
+            }
         }
     }
 

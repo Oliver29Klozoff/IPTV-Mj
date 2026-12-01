@@ -72,7 +72,7 @@ class MovieChannels @Inject constructor(
     private val runtimes = HashMap<String, Int>()
     private var runtimesProvider: String? = null
     private val runtimesLock = Mutex()
-    private val episodesBySeries = HashMap<Int, List<Title>>()
+    private val episodesBySeries = HashMap<String, List<Title>>()
 
     /** The channels, numbered from 1: movie categories first, then series categories. */
     suspend fun channels(): List<Channel> = withContext(Dispatchers.IO) {
@@ -118,7 +118,9 @@ class MovieChannels @Inject constructor(
         val provider = repository.movieChannelProvider() ?: return emptyList()
         val dayStart = MovieChannelSchedule.dayStartMs(nowMs, zone)
         val day = MovieChannelSchedule.dayNumber(dayStart, zone)
-        val cacheKey = "${provider.hashCode()}|${channel.key}|$day"
+        // Kids-safe is part of the key: switching it on must not keep serving a line-up built without it.
+        val kidsSafe = repository.movieChannelKidsSafe()
+        val cacheKey = "${provider.hashCode()}|$kidsSafe|${channel.key}|$day"
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
         // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
         val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }
@@ -128,7 +130,7 @@ class MovieChannels @Inject constructor(
             val slots = withContext(Dispatchers.IO) {
                 when (channel.kind) {
                     Kind.MOVIES -> movieLineup(channel, provider, day, dayStart, dayEnd)
-                    Kind.SERIES -> seriesLineup(channel, day, dayStart, dayEnd)
+                    Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd)
                 }
             }
             lineupLock.withLock {
@@ -152,7 +154,7 @@ class MovieChannels @Inject constructor(
         return MovieChannelSchedule.lineup(order, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { runtime(provider, it) }
     }
 
-    private suspend fun seriesLineup(channel: Channel, day: Long, start: Long, end: Long): List<MovieChannelSchedule.Slot<Title>> {
+    private suspend fun seriesLineup(channel: Channel, provider: String, day: Long, start: Long, end: Long): List<MovieChannelSchedule.Slot<Title>> {
         val shows = repository.movieChannelSeries(channel.categoryId)
         val order = MovieChannelSchedule.order(shows, { it.seriesId.toString() }, channel.key, day)
         val needSec = (end - start) / 1000
@@ -160,7 +162,7 @@ class MovieChannels @Inject constructor(
         var sec = 0L
         for (show in order) {
             if (sec >= needSec) break
-            val episodes = episodes(show.seriesId, show.name.trim(), show.cover)
+            val episodes = episodes(provider, show.seriesId, show.name.trim(), show.cover)
             if (episodes.isEmpty()) continue
             // Each day picks the marathon up at a different place in the series.
             val from = ((day * MARATHON_EPISODES) % episodes.size).toInt()
@@ -171,14 +173,16 @@ class MovieChannels @Inject constructor(
         return MovieChannelSchedule.lineup(titles, start, end, MovieChannelSchedule.DEFAULT_EPISODE_SEC) { it.runtimeSec }
     }
 
-    private suspend fun episodes(seriesId: Int, seriesName: String, cover: String?): List<Title> {
-        synchronized(episodesBySeries) { episodesBySeries[seriesId] }?.let { return it }
+    // Kept per provider login: two providers can use the same series id for different shows.
+    private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> {
+        val key = "${provider.hashCode()}|$seriesId"
+        synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
         val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
         val data = (info as? Resource.Success)?.data ?: return emptyList()
         val list = data.episodes.orEmpty().values.flatten()
             .sortedWith(compareBy({ it.season }, { it.episodeNum }))
             .map { e ->
-                val runtime = MovieChannelSchedule.parseDuration(e.info?.durationSecs) ?: MovieChannelSchedule.parseDuration(e.info?.duration)
+                val runtime = MovieChannelSchedule.parseSeconds(e.info?.durationSecs) ?: MovieChannelSchedule.parseDuration(e.info?.duration)
                 Title(
                     "e${e.id}", "S${e.season} E${e.episodeNum} · ${e.title.trim()}", cover, e.containerExtension, runtime,
                     episodeId = e.id, seriesName = seriesName,
@@ -186,7 +190,7 @@ class MovieChannels @Inject constructor(
             }
         synchronized(episodesBySeries) {
             if (episodesBySeries.size > MAX_SERIES_CACHED) episodesBySeries.clear()
-            episodesBySeries[seriesId] = list
+            episodesBySeries[key] = list
         }
         return list
     }
@@ -248,7 +252,7 @@ class MovieChannels @Inject constructor(
         val info = network.withPermit { repository.fetchVodInfo(t.vodStreamId) }
         val sec = if (info is Resource.Success) {
             val detail = info.data.info
-            MovieChannelSchedule.parseDuration(detail?.durationSecs) ?: MovieChannelSchedule.parseDuration(detail?.duration) ?: 0
+            MovieChannelSchedule.parseSeconds(detail?.durationSecs) ?: MovieChannelSchedule.parseDuration(detail?.duration) ?: 0
         } else FAILED
         runtimesLock.withLock { if (runtimesProvider == provider) runtimes[t.id] = sec }
         return sec

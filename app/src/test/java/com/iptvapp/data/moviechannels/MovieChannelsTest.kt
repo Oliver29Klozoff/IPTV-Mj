@@ -59,6 +59,11 @@ class MovieChannelsTest {
              {"id":"15","episode_num":5,"title":"Fifth","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
              {"id":"16","episode_num":6,"title":"Sixth","container_extension":"mkv","season":1,"info":{"duration_secs":1800}}]}}"""
 
+    private val otherSeriesInfo = """{"info":{"name":"Other"},"episodes":{
+        "1":[{"id":"91","episode_num":1,"title":"Elsewhere","container_extension":"mkv","season":1,"info":{"duration_secs":900}}]}}"""
+
+    private lateinit var prefs: PreferencesManager
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -68,7 +73,11 @@ class MovieChannelsTest {
             val request = chain.request()
             val body = when (request.url.queryParameter("action")) {
                 "get_vod_info" -> { vodInfoCalls.incrementAndGet(); vodInfo(request.url.queryParameter("vod_id")!!.toInt()) }
-                "get_series_info" -> { seriesInfoCalls.incrementAndGet(); seriesInfo }
+                "get_series_info" -> {
+                    seriesInfoCalls.incrementAndGet()
+                    // Another provider's series 7 is a different show with its own episode ids.
+                    if (request.url.host == "other.test") otherSeriesInfo else seriesInfo
+                }
                 else -> "[]"
             }
             okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
@@ -77,7 +86,7 @@ class MovieChannelsTest {
         val api = Retrofit.Builder().baseUrl("http://localhost/").client(client)
             .addConverterFactory(GsonConverterFactory.create()).build()
             .create(XtreamApiService::class.java)
-        val prefs = PreferencesManager(context)
+        prefs = PreferencesManager(context)
         runBlocking {
             prefs.saveCredentials("http://provider.test", "u", "p")
             db.categoryDao().upsertCategories(listOf(
@@ -194,6 +203,29 @@ class MovieChannelsTest {
         assertEquals(1, seriesInfoCalls.get())
         val tune = mc.tune(series, slots[2].startMs + 60_000L)!!
         assertTrue(tune.url.contains("/series/"))
+    }
+
+    @Test
+    fun episodesAreKeptPerProvider() = runBlocking {
+        val mc = channels()
+        val series = mc.channels().first { it.kind == MovieChannels.Kind.SERIES }
+        assertTrue(mc.lineup(series, System.currentTimeMillis()).all { it.item.id.startsWith("e1") || it.item.id.startsWith("e2") })
+        prefs.saveCredentials("http://other.test", "u2", "p2")
+        val other = mc.lineup(series, System.currentTimeMillis())
+        assertTrue(other.isNotEmpty())
+        assertTrue(other.all { it.item.id == "e91" })
+        // A 15-minute episode from duration_secs 900.
+        assertEquals(900_000L, other.first().let { it.endMs - it.startMs })
+    }
+
+    @Test
+    fun switchingToAKidsProfileDropsAdultTitlesFromACachedChannel() = runBlocking {
+        db.vodDao().upsertVod(listOf(movie(5, "10").copy(name = "XXX Late Night")))
+        val mc = channels()
+        val action = mc.channels().first()
+        assertTrue(mc.lineup(action, System.currentTimeMillis()).any { it.item.vodStreamId == 5 })
+        prefs.setActiveProfileKids(true)
+        assertTrue(mc.lineup(action, System.currentTimeMillis()).none { it.item.vodStreamId == 5 })
     }
 
     @Test

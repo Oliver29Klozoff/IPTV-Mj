@@ -993,6 +993,9 @@ class XtreamRepository @Inject constructor(
     suspend fun movieChannelFilledCategories(): Pair<Set<String>, Set<String>> =
         db.vodDao().getCategoryIdsWithVod().toSet() to db.seriesDao().getCategoryIdsWithSeries().toSet()
 
+    /** Whether Kids-safe mode is on (Movie Channels keeps a line-up per setting). */
+    suspend fun movieChannelKidsSafe(): Boolean = prefs.kidsSafeMode.first()
+
     /** Which login the main provider is (Movie Channels keeps running times per provider), or null. */
     suspend fun movieChannelProvider(): String? = primaryGuideIdentity()
     fun getFavoriteVod(): Flow<List<VodEntity>> = db.vodDao().getFavoriteVod()

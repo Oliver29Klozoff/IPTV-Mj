@@ -101,6 +101,9 @@ object MovieChannelSchedule {
         return if (i < 0) null else slots.getOrNull(i + 1)
     }
 
+    /** A field that is always seconds (`duration_secs`): "900", 900 or "900.0", or null. */
+    fun parseSeconds(raw: String?): Int? = raw?.trim()?.toDoubleOrNull()?.toInt()?.takeIf { it > 0 }
+
     /**
      * "1:52:30", "112 min", "01:52", "6750" (seconds) or "112" (minutes): a provider's running time
      * in seconds, or null when it can't be read.
