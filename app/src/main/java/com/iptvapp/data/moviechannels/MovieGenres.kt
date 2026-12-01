@@ -1,0 +1,66 @@
+package com.iptvapp.data.moviechannels
+
+import java.time.LocalDate
+import java.time.Month
+
+/**
+ * Genre channels for Movie Channels: Action, Horror, Thriller and so on, each made from every
+ * movie category whose name says that genre ("|EN| ACTION/THRILLER" feeds both Action and
+ * Thriller). Movies carry no genre of their own in the catalog, so the category name is what
+ * there is to go on.
+ *
+ * Christmas is the exception: it also picks holiday films out of every category by title, and
+ * it's only on air in the holiday season ([inHolidaySeason]).
+ */
+object MovieGenres {
+
+    data class Genre(val id: String, val name: String, val category: Regex)
+
+    const val CHRISTMAS = "christmas"
+
+    private fun words(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
+
+    /** In channel order. */
+    val ALL: List<Genre> = listOf(
+        Genre(CHRISTMAS, "Christmas", words("""\b(christmas|xmas|x-mas|holidays?)\b""")),
+        Genre("action", "Action", words("""\baction\b""")),
+        Genre("thriller", "Thriller", words("""\b(thrillers?|suspense)\b""")),
+        Genre("horror", "Horror", words("""\b(horror|scary|slasher)\b""")),
+        Genre("comedy", "Comedy", words("""\b(comed(y|ies)|stand[- ]?up)\b""")),
+        Genre("drama", "Drama", words("""\bdramas?\b""")),
+        Genre("scifi", "Sci-Fi", words("""\b(sci[- ]?fi|science fiction)\b""")),
+        Genre("fantasy", "Fantasy", words("""\bfantasy\b""")),
+        Genre("crime", "Crime", words("""\b(crime|mafia|gangsters?|heist)\b""")),
+        Genre("mystery", "Mystery", words("""\bmyster(y|ies)\b""")),
+        Genre("romance", "Romance", words("""\b(romance|romantic|rom[- ]?com)\b""")),
+        Genre("adventure", "Adventure", words("""\badventures?\b""")),
+        Genre("family", "Family & Kids", words("""\b(family|kids|children|disney|pixar)\b""")),
+        Genre("animation", "Animation", words("""\b(animat(ed|ion)|anime|cartoons?)\b""")),
+        Genre("documentary", "Documentary", words("""\b(documentar(y|ies)|docu(s|mentaries)?)\b""")),
+        Genre("western", "Western", words("""\bwesterns?\b""")),
+        Genre("war", "War", words("""\b(war|military)\b""")),
+        Genre("classics", "Classics", words("""\bclassics?\b""")),
+        Genre("faith", "Faith", words("""\b(biblical|religious|faith|christian)\b""")),
+    )
+
+    fun byId(id: String): Genre? = ALL.firstOrNull { it.id == id }
+
+    private val holidayTitle = words(
+        """\b(christmas|xmas|x-mas|santa|grinch|mistletoe|nutcracker|scrooge|reindeer|sleigh|krampus|""" +
+            """yule(tide)?|noel|jingle|north pole|elf|polar express|home alone|holidays?|snowman|frosty|nativity)\b"""
+    )
+
+    /** Whether a movie's title says it's a holiday film. */
+    fun isHolidayTitle(name: String): Boolean = holidayTitle.containsMatchIn(name)
+
+    /** November 1 through January 6. */
+    fun inHolidaySeason(date: LocalDate): Boolean =
+        date.month == Month.NOVEMBER || date.month == Month.DECEMBER ||
+            (date.month == Month.JANUARY && date.dayOfMonth <= 6)
+
+    /** The genres [categoryName] belongs to (Christmas included; whether it's in season is the caller's call). */
+    fun genresOf(categoryName: String): List<Genre> = ALL.filter { it.category.containsMatchIn(categoryName) }
+
+    /** Whether [categoryName] is a 4K copy of something (pooled copies prefer the HD one). */
+    fun is4k(categoryName: String): Boolean = Regex("""\b(4k|uhd)\b""", RegexOption.IGNORE_CASE).containsMatchIn(categoryName)
+}

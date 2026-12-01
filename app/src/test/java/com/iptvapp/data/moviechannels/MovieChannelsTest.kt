@@ -118,21 +118,81 @@ class MovieChannelsTest {
         containerExtension = "mp4", added = null,
     )
 
-    private fun channels() = MovieChannels(context, repository)
+    // US only is on by default; most of these categories carry no US or EN tag.
+    private fun channels() = MovieChannels(context, repository).also { it.usOnly = false }
     private val zone = ZoneId.systemDefault()
 
     @Test
     fun categoriesBecomeNumberedChannelsMoviesFirst() = runBlocking {
-        val list = channels().channels()
-        assertEquals(listOf("v:10", "s:20"), list.map { it.key })
-        assertEquals(listOf(1, 2), list.map { it.number })
-        assertEquals(listOf("Action", "Comedy Series"), list.map { it.name })
+        val list = channels().channels(july)
+        // The genre channel the "Action" category makes comes first.
+        assertEquals(listOf("g:action", "v:10", "s:20"), list.map { it.key })
+        assertEquals(listOf(1, 2, 3), list.map { it.number })
+        assertEquals(listOf("Action", "Action", "Comedy Series"), list.map { it.name })
+    }
+
+    private val july = java.time.LocalDate.of(2026, 7, 15).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private val december = java.time.LocalDate.of(2026, 12, 10).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test
+    fun genreChannelsPoolTheirCategoriesAndPlayEachFilmOnce() = runBlocking {
+        db.categoryDao().upsertCategories(listOf(
+            CategoryEntity("30", "|EN| 4K ACTION", 0, "vod"),
+            CategoryEntity("31", "|EN| ACTION/THRILLER", 0, "vod"),
+            CategoryEntity("32", "|FR| ACTION", 0, "vod"),
+        ))
+        db.vodDao().upsertVod(listOf(
+            movie(301, "30").copy(name = "Die Hard (1988) [4K]"),
+            movie(311, "31").copy(name = "EN - Die Hard (1988)"),
+            movie(312, "31").copy(name = "Heat"),
+            movie(321, "32").copy(name = "Le Samourai"),
+        ))
+        // US only is on unless switched off: untagged "Action" and the French category drop out.
+        val mc = MovieChannels(context, repository)
+        assertTrue(mc.usOnly)
+        val list = mc.channels(july)
+        assertEquals(listOf("g:action", "g:thriller"), list.take(2).map { it.key })
+        assertEquals(setOf("v:30", "v:31"), list.filter { it.kind == MovieChannels.Kind.MOVIES }.map { it.key }.toSet())
+        assertTrue(list.none { it.kind == MovieChannels.Kind.SERIES }) // "Comedy Series" isn't tagged either
+        val action = list.first()
+        // The HD category first, so its copy of a film is the one that plays.
+        assertEquals(listOf("31", "30"), action.categoryIds)
+        assertEquals(listOf("31"), list[1].categoryIds)
+        val ids = mc.lineup(action, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet()
+        assertEquals(setOf(311, 312), ids)
+
+        mc.usOnly = false
+        val all = mc.channels(july).first { it.key == "g:action" }
+        assertEquals(setOf("10", "30", "31", "32"), all.categoryIds.toSet())
+        assertEquals("30", all.categoryIds.last())
+        assertTrue(mc.lineup(all, System.currentTimeMillis()).any { it.item.vodStreamId == 321 })
+    }
+
+    @Test
+    fun christmasPlaysHolidayFilmsFromEveryCategoryInTheSeason() = runBlocking {
+        db.vodDao().upsertVod(listOf(
+            movie(41, "10").copy(name = "The Christmas Chronicles"),
+            movie(42, "10").copy(name = "Elf (2003)"),
+            movie(43, "10").copy(name = "Self Reliance"),
+        ))
+        val mc = channels()
+        assertTrue(mc.channels(july).none { it.key == "g:christmas" })
+        val christmas = mc.channels(december).first()
+        assertEquals("g:christmas", christmas.key)
+        assertEquals(1, christmas.number)
+        val ids = mc.lineup(christmas, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet()
+        assertEquals(setOf(41, 42), ids)
+    }
+
+    @Test
+    fun noHolidayFilmsMeansNoChristmasChannel() = runBlocking {
+        assertTrue(channels().channels(december).none { it.key == "g:christmas" })
     }
 
     @Test
     fun moviesPlayForTheirRealRunningTimesFromFiveAm() = runBlocking {
         val mc = channels()
-        val action = mc.channels().first()
+        val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
         val now = System.currentTimeMillis()
         val slots = mc.lineup(action, now)
         val dayStart = MovieChannelSchedule.dayStartMs(now, zone)
@@ -150,7 +210,7 @@ class MovieChannelsTest {
     @Test
     fun runningTimesAreAskedOnceAndKept() = runBlocking {
         val mc = channels()
-        val action = mc.channels().first()
+        val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
         mc.lineup(action, System.currentTimeMillis())
         assertEquals(4, vodInfoCalls.get())
         mc.lineup(action, System.currentTimeMillis())
@@ -158,14 +218,14 @@ class MovieChannelsTest {
         // A new start of the app reads them from the file: the same schedule, no new calls.
         val again = channels()
         val first = mc.lineup(action, System.currentTimeMillis()).map { it.item.id to it.startMs }
-        assertEquals(first, again.lineup(again.channels().first(), System.currentTimeMillis()).map { it.item.id to it.startMs })
+        assertEquals(first, again.lineup(again.channels().first { it.kind == MovieChannels.Kind.MOVIES }, System.currentTimeMillis()).map { it.item.id to it.startMs })
         assertEquals(4, vodInfoCalls.get())
     }
 
     @Test
     fun tuningInJoinsTheTitleWhereTheScheduleIs() = runBlocking {
         val mc = channels()
-        val action = mc.channels().first()
+        val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
         val now = System.currentTimeMillis()
         val slot = MovieChannelSchedule.playingAt(mc.lineup(action, now), now)!!
         val tune = mc.tune(action, now)
@@ -183,7 +243,7 @@ class MovieChannelsTest {
     @Test
     fun theLastMinuteStartsTheNextTitleInstead() = runBlocking {
         val mc = channels()
-        val action = mc.channels().first()
+        val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
         // Tomorrow's line-up: its times are all still to come (a time already past becomes now).
         val tomorrow = MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(System.currentTimeMillis(), zone), zone)
         val slots = mc.lineup(action, tomorrow)
@@ -229,7 +289,7 @@ class MovieChannelsTest {
     fun switchingToAKidsProfileDropsAdultTitlesFromACachedChannel() = runBlocking {
         db.vodDao().upsertVod(listOf(movie(5, "10").copy(name = "XXX Late Night")))
         val mc = channels()
-        val action = mc.channels().first()
+        val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
         assertTrue(mc.lineup(action, System.currentTimeMillis()).any { it.item.vodStreamId == 5 })
         prefs.setActiveProfileKids(true)
         assertTrue(mc.lineup(action, System.currentTimeMillis()).none { it.item.vodStreamId == 5 })
@@ -238,7 +298,7 @@ class MovieChannelsTest {
     @Test
     fun answersArrivingAfterALoginChangeAreNotKeptForTheOldOne() = runBlocking {
         val mc = channels()
-        val action = mc.channels().first()
+        val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
         // The login changes while the first running time is being asked for.
         switchLoginOnVodInfo = "http://other.test"
         mc.lineup(action, System.currentTimeMillis())
@@ -247,7 +307,7 @@ class MovieChannelsTest {
         prefs.saveCredentials("http://provider.test", "u", "p")
         vodInfoCalls.set(0)
         val again = channels()
-        again.lineup(again.channels().first(), System.currentTimeMillis())
+        again.lineup(again.channels().first { it.kind == MovieChannels.Kind.MOVIES }, System.currentTimeMillis())
         assertTrue(vodInfoCalls.get() >= 1)
     }
 
@@ -267,7 +327,7 @@ class MovieChannelsTest {
     @Test
     fun aTimeAlreadyPastTunesToNow() = runBlocking {
         val mc = channels()
-        val action = mc.channels().first()
+        val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
         val now = System.currentTimeMillis()
         val tune = mc.tune(action, now - 6 * 3_600_000L)!!
         val after = System.currentTimeMillis()
