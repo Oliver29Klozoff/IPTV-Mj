@@ -1,0 +1,207 @@
+package com.iptvapp.data.moviechannels
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.iptvapp.data.api.XtreamApiService
+import com.iptvapp.data.local.IptvDatabase
+import com.iptvapp.data.local.PreferencesManager
+import com.iptvapp.data.local.entities.CategoryEntity
+import com.iptvapp.data.local.entities.SeriesEntity
+import com.iptvapp.data.local.entities.VodEntity
+import com.iptvapp.data.repository.XtreamRepository
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Movie Channels against a real (in-memory) catalog and a fake provider. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MovieChannelsTest {
+    private lateinit var context: Context
+    private lateinit var db: IptvDatabase
+    private lateinit var repository: XtreamRepository
+    private val vodInfoCalls = AtomicInteger()
+    private val seriesInfoCalls = AtomicInteger()
+
+    // Movie 1: seconds as a number; 2: seconds as text; 3: only "duration"; others: nothing.
+    private fun vodInfo(id: Int) = when (id) {
+        1 -> """{"info":{"duration_secs":5400,"duration":"01:30:00"}}"""
+        2 -> """{"info":{"duration_secs":"6300"}}"""
+        3 -> """{"info":{"duration":"01:45:00"}}"""
+        else -> """{"info":{}}"""
+    }
+
+    // Eight episodes of 30 minutes, listed out of order across two seasons.
+    private val seriesInfo = """{"info":{"name":"Show"},"episodes":{
+        "2":[{"id":"21","episode_num":1,"title":"Back","container_extension":"mkv","season":2,"info":{"duration_secs":1800}},
+             {"id":"22","episode_num":2,"title":"Again","container_extension":"mkv","season":2,"info":{"duration":"00:30:00"}}],
+        "1":[{"id":"13","episode_num":3,"title":"Third","container_extension":"mkv","season":1,"info":{"duration_secs":"1800"}},
+             {"id":"11","episode_num":1,"title":"Pilot","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"12","episode_num":2,"title":"Second","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"14","episode_num":4,"title":"Fourth","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"15","episode_num":5,"title":"Fifth","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"16","episode_num":6,"title":"Sixth","container_extension":"mkv","season":1,"info":{"duration_secs":1800}}]}}"""
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.filesDir.resolve("movie_channels").deleteRecursively()
+        db = Room.inMemoryDatabaseBuilder(context, IptvDatabase::class.java).allowMainThreadQueries().build()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = when (request.url.queryParameter("action")) {
+                "get_vod_info" -> { vodInfoCalls.incrementAndGet(); vodInfo(request.url.queryParameter("vod_id")!!.toInt()) }
+                "get_series_info" -> { seriesInfoCalls.incrementAndGet(); seriesInfo }
+                else -> "[]"
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val api = Retrofit.Builder().baseUrl("http://localhost/").client(client)
+            .addConverterFactory(GsonConverterFactory.create()).build()
+            .create(XtreamApiService::class.java)
+        val prefs = PreferencesManager(context)
+        runBlocking {
+            prefs.saveCredentials("http://provider.test", "u", "p")
+            db.categoryDao().upsertCategories(listOf(
+                CategoryEntity("10", "Action", 0, "vod"),
+                CategoryEntity("11", "Empty Movies", 0, "vod"),
+                CategoryEntity("20", "Comedy Series", 0, "series"),
+            ))
+            db.vodDao().upsertVod((1..4).map { movie(it, "10") })
+            db.seriesDao().upsertSeries(listOf(
+                SeriesEntity(seriesId = 7, name = "Show", cover = null, plot = null, genre = null, rating = null, categoryId = "20"),
+            ))
+        }
+        repository = XtreamRepository(api, db, prefs, client)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        context.filesDir.resolve("movie_channels").deleteRecursively()
+    }
+
+    private fun movie(id: Int, category: String) = VodEntity(
+        streamId = id, name = "Movie $id", streamIcon = null, categoryId = category, rating = null,
+        containerExtension = "mp4", added = null,
+    )
+
+    private fun channels() = MovieChannels(context, repository)
+    private val zone = ZoneId.systemDefault()
+
+    @Test
+    fun categoriesBecomeNumberedChannelsMoviesFirst() = runBlocking {
+        val list = channels().channels()
+        assertEquals(listOf("v:10", "s:20"), list.map { it.key })
+        assertEquals(listOf(1, 2), list.map { it.number })
+        assertEquals(listOf("Action", "Comedy Series"), list.map { it.name })
+    }
+
+    @Test
+    fun moviesPlayForTheirRealRunningTimesFromFiveAm() = runBlocking {
+        val mc = channels()
+        val action = mc.channels().first()
+        val now = System.currentTimeMillis()
+        val slots = mc.lineup(action, now)
+        val dayStart = MovieChannelSchedule.dayStartMs(now, zone)
+        assertEquals(dayStart, slots.first().startMs)
+        assertEquals(MovieChannelSchedule.nextDayStartMs(dayStart, zone), slots.last().endMs)
+        val expected = mapOf(1 to 5400, 2 to 6300, 3 to 6300, 4 to MovieChannelSchedule.DEFAULT_MOVIE_SEC)
+        // The first round, before the list starts over (each movie once).
+        for (slot in slots.take(4)) {
+            assertEquals(slot.item.name, expected.getValue(slot.item.vodStreamId) * 1000L, slot.endMs - slot.startMs)
+        }
+        // "01:45:00" from the duration field: 6300 s.
+        assertEquals(6300 * 1000L, slots.first { it.item.vodStreamId == 3 }.let { it.endMs - it.startMs })
+    }
+
+    @Test
+    fun runningTimesAreAskedOnceAndKept() = runBlocking {
+        val mc = channels()
+        val action = mc.channels().first()
+        mc.lineup(action, System.currentTimeMillis())
+        assertEquals(4, vodInfoCalls.get())
+        mc.lineup(action, System.currentTimeMillis())
+        assertEquals(4, vodInfoCalls.get())
+        // A new start of the app reads them from the file: the same schedule, no new calls.
+        val again = channels()
+        val first = mc.lineup(action, System.currentTimeMillis()).map { it.item.id to it.startMs }
+        assertEquals(first, again.lineup(again.channels().first(), System.currentTimeMillis()).map { it.item.id to it.startMs })
+        assertEquals(4, vodInfoCalls.get())
+    }
+
+    @Test
+    fun tuningInJoinsTheTitleWhereTheScheduleIs() = runBlocking {
+        val mc = channels()
+        val action = mc.channels().first()
+        val now = System.currentTimeMillis()
+        val slot = MovieChannelSchedule.playingAt(mc.lineup(action, now), now)!!
+        val tune = mc.tune(action, now)
+        assertNotNull(tune)
+        if (slot.endMs - now >= 60_000L) {
+            assertEquals(slot.item.id, tune!!.title.id)
+            assertEquals(now - slot.startMs, tune.offsetMs)
+        } else {
+            assertEquals(0L, tune!!.offsetMs)
+        }
+        assertTrue(tune.url.contains("/movie/") && tune.url.endsWith(".mp4"))
+    }
+
+    @Test
+    fun theLastMinuteStartsTheNextTitleInstead() = runBlocking {
+        val mc = channels()
+        val action = mc.channels().first()
+        val slots = mc.lineup(action, System.currentTimeMillis())
+        val first = slots[0]
+        val tune = mc.tune(action, first.endMs - 30_000L)!!
+        assertEquals(slots[1].item.id, tune.title.id)
+        assertEquals(0L, tune.offsetMs)
+        assertEquals(slots[1].startMs, tune.slotStartMs)
+    }
+
+    @Test
+    fun aSeriesChannelRunsMarathonsInEpisodeOrder() = runBlocking {
+        val mc = channels()
+        val series = mc.channels().first { it.kind == MovieChannels.Kind.SERIES }
+        val slots = mc.lineup(series, System.currentTimeMillis())
+        assertTrue(slots.isNotEmpty())
+        // One series: six-episode runs, 30 minutes each, carrying on in season/episode order.
+        assertTrue(slots.take(6).all { it.endMs - it.startMs == 1800_000L })
+        val order = listOf("e11", "e12", "e13", "e14", "e15", "e16", "e21", "e22")
+        val ids = slots.take(6).map { it.item.id }
+        val from = order.indexOf(ids[0])
+        assertEquals((0 until 6).map { order[(from + it) % order.size] }, ids)
+        assertTrue(slots.first().item.name.startsWith("S"))
+        assertEquals("Show", slots.first().item.seriesName)
+        assertEquals(1, seriesInfoCalls.get())
+        val tune = mc.tune(series, slots[2].startMs + 60_000L)!!
+        assertTrue(tune.url.contains("/series/"))
+    }
+
+    @Test
+    fun withoutALoginThereIsNoSchedule() = runBlocking {
+        PreferencesManager(context).clearCredentials()
+        val mc = channels()
+        val action = MovieChannels.Channel("v:10", 1, "Action", MovieChannels.Kind.MOVIES, "10")
+        assertTrue(mc.lineup(action, System.currentTimeMillis()).isEmpty())
+        assertNull(mc.tune(action))
+    }
+}

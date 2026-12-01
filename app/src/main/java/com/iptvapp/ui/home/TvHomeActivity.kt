@@ -1849,7 +1849,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (sidebarContentWidthPx > 0) return sidebarContentWidthPx
         val buttons = listOf(
             binding.btnTvHome, binding.btnTvFavorites, binding.btnTvLive, binding.btnTvCategories, binding.btnTvMovies,
-            binding.btnTvSeries, binding.btnTvGuide, binding.btnTvSports, binding.btnTvSearch, binding.btnTvVoice, binding.btnTvRecordings, binding.btnTvSettings
+            binding.btnTvSeries, binding.btnTvGuide, binding.btnTvSports, binding.btnTvMovieChannels, binding.btnTvSearch, binding.btnTvVoice, binding.btnTvRecordings, binding.btnTvSettings
         )
         val density = resources.displayMetrics.density
         val paint = android.graphics.Paint().apply {
@@ -2291,6 +2291,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             SidebarEntry.SERIES.id to binding.btnTvSeries,
             SidebarEntry.GUIDE.id to binding.btnTvGuide,
             SidebarEntry.SPORTS.id to binding.btnTvSports,
+            SidebarEntry.MOVIE_CHANNELS.id to binding.btnTvMovieChannels,
             SidebarEntry.SEARCH.id to binding.btnTvSearch,
             SidebarEntry.VOICE.id to binding.btnTvVoice,
             SidebarEntry.RECORDINGS.id to binding.btnTvRecordings,
@@ -2308,6 +2309,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 SidebarEntry.MOVIES.id -> sidebarMoviesOn
                 SidebarEntry.SERIES.id -> sidebarSeriesOn
                 SidebarEntry.PROVIDERS.id -> sidebarProvidersOn
+                // Made from Movies and Series: gone when both of those are switched off.
+                SidebarEntry.MOVIE_CHANNELS.id -> sidebarMoviesOn || sidebarSeriesOn
                 else -> true
             }
         }
@@ -2818,6 +2821,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // Sports Now hands back the same result as the guide grid, so guideLauncher tunes the pick.
         binding.btnTvSports.setOnClickListener {
             guideLauncher.launch(Intent(this, com.iptvapp.ui.guide.SportsActivity::class.java))
+        }
+        // Movie Channels plays its pick itself, so it opens like any other screen.
+        binding.btnTvMovieChannels.setOnClickListener {
+            startActivity(Intent(this, com.iptvapp.ui.moviechannels.MovieChannelsActivity::class.java))
         }
         // Search also hands a channel or replay back like the guide grid does.
         binding.btnTvSearch.setOnClickListener {

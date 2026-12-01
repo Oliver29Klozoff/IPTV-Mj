@@ -423,6 +423,22 @@
                     android:textColor="@color/rack_text"
                     android:textSize="11sp" />
 
+                <!-- Movie Channels: movies and series as always-on channels (MovieChannelsActivity). -->
+                <TextView
+                    android:id="@+id/btnMovieChannelsRow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginStart="6dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_condensed_bold"
+                    android:letterSpacing="0.1"
+                    android:maxLines="1"
+                    android:text="Movie Channels"
+                    android:textColor="@color/rack_text"
+                    android:textSize="11sp" />
+
                 <View
                     android:layout_width="0dp"
                     android:layout_height="0dp"

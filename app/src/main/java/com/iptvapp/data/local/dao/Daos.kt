@@ -246,6 +246,9 @@ interface VodDao {
     @Query("SELECT * FROM vod_streams WHERE categoryId = :categoryId ORDER BY added DESC, name ASC")
     fun getVodByCategoryRaw(categoryId: String): Flow<List<VodEntity>>
     fun getVodByCategory(categoryId: String): Flow<List<VodEntity>> = getVodByCategoryRaw(categoryId).retryOnTornRead()
+    /** Categories that hold at least one movie (Movie Channels skips empty ones). */
+    @Query("SELECT DISTINCT categoryId FROM vod_streams WHERE categoryId IS NOT NULL")
+    suspend fun getCategoryIdsWithVod(): List<String>
     // Backs the TV home landing screen's "Recently Added" row — same added-string ordering
     // getAllVod already uses (Xtream's "added" field is a Unix-timestamp string; consistent
     // digit-length means lexicographic ORDER BY already sorts newest-first correctly), just
@@ -392,6 +395,9 @@ interface SeriesDao {
     @Query("SELECT * FROM series WHERE categoryId = :categoryId AND isHidden = 0 ORDER BY name ASC")
     fun getSeriesByCategoryRaw(categoryId: String): Flow<List<SeriesEntity>>
     fun getSeriesByCategory(categoryId: String): Flow<List<SeriesEntity>> = getSeriesByCategoryRaw(categoryId).retryOnTornRead()
+    /** Categories that hold at least one shown series (Movie Channels skips empty ones). */
+    @Query("SELECT DISTINCT categoryId FROM series WHERE categoryId IS NOT NULL AND isHidden = 0")
+    suspend fun getCategoryIdsWithSeries(): List<String>
     @Query("SELECT * FROM series WHERE isFavorite = 1 AND isHidden = 0 ORDER BY name ASC")
     fun getFavoriteSeries(): Flow<List<SeriesEntity>>
     // Home rows (HomeLayout): bounded reads, never the whole catalog.

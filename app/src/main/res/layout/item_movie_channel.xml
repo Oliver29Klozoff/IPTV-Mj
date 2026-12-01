@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One Movie Channels row: number, poster, channel name, what's on now (with time left) and next. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/rack_row_bg"
+    android:focusable="true"
+    android:clickable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="10dp">
+
+    <TextView
+        android:id="@+id/tvMcNumber"
+        android:layout_width="44dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/barlow_condensed_bold"
+        android:gravity="center"
+        android:textColor="@color/rack_text_secondary"
+        android:textSize="18sp" />
+
+    <ImageView
+        android:id="@+id/ivMcPoster"
+        android:layout_width="48dp"
+        android:layout_height="72dp"
+        android:layout_marginStart="4dp"
+        android:background="#1AFFFFFF"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvMcChannel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_condensed_semibold"
+            android:letterSpacing="0.06"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/tvMcNow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow"
+            android:maxLines="1"
+            android:textColor="@color/rack_text"
+            android:textSize="16sp" />
+
+        <ProgressBar
+            android:id="@+id/pbMcNow"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="4dp"
+            android:max="1000"
+            android:progressTint="@color/oled_cyan_primary"
+            android:progressBackgroundTint="#33FFFFFF" />
+
+        <TextView
+            android:id="@+id/tvMcNext"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="13sp" />
+    </LinearLayout>
+</LinearLayout>

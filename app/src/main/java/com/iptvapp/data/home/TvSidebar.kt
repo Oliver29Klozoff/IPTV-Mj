@@ -26,6 +26,7 @@ object TvSidebar {
         SERIES("series", "Series"),
         GUIDE("guide", "Guide"),
         SPORTS("sports", "Sports"),
+        MOVIE_CHANNELS("movie_channels", "Movie Channels"),
         SEARCH("search", "Search"),
         VOICE("voice", "Voice"),
         RECORDINGS("recordings", "Recordings");
