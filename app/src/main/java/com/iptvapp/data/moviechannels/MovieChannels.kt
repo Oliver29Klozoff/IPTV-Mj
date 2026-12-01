@@ -99,18 +99,17 @@ class MovieChannels @Inject constructor(
      */
     suspend fun tune(channel: Channel, nowMs: Long = System.currentTimeMillis()): Tune? {
         val provider = repository.movieChannelProvider() ?: return null
-        // A schedule not built yet can take a while to load (running times): build it, then go by
-        // the clock as it is afterwards, so playback doesn't start behind the channel. A time in
-        // the future (the end of the title playing) stays as asked.
-        lineup(channel, nowMs)
-        val at = maxOf(nowMs, System.currentTimeMillis())
-        val airing = airing(channel, at) ?: return null
-        var slot = airing.now
-        var offset = slot.progressMs(at)
-        if (slot.endMs - at < LAST_MINUTE_MS) {
-            slot = airing.next ?: return null
-            offset = 0L
+        // A schedule not built yet can take a while to load (running times; tomorrow's too when
+        // today's last title is ending). Whenever loading took a moment, the answer is worked out
+        // again by the clock as it is now, from the schedules just loaded, so playback never
+        // starts behind the channel. A time in the future (the end of the title playing) stays.
+        var pick: Pair<MovieChannelSchedule.Slot<Title>, Long>? = null
+        for (pass in 0 until 3) {
+            val started = System.currentTimeMillis()
+            pick = pickAt(channel, maxOf(nowMs, started)) ?: return null
+            if (System.currentTimeMillis() - started < FRESH_MS) break
         }
+        val (slot, offset) = pick ?: return null
         val t = slot.item
         val url = withContext(Dispatchers.IO) {
             if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext)
@@ -120,6 +119,17 @@ class MovieChannels @Inject constructor(
         // one. If they differ, the link would be to something else.
         if (repository.movieChannelProvider() != provider) return null
         return Tune(channel, t, url, offset, slot.startMs, slot.endMs)
+    }
+
+    /** The title to play at [at] and how far into it (the next one, from its start, in the last minute). */
+    private suspend fun pickAt(channel: Channel, at: Long): Pair<MovieChannelSchedule.Slot<Title>, Long>? {
+        val slots = lineup(channel, at)
+        val now = MovieChannelSchedule.playingAt(slots, at) ?: return null
+        if (now.endMs - at >= LAST_MINUTE_MS) return now to now.progressMs(at)
+        val next = MovieChannelSchedule.nextAfter(slots, at)
+            ?: lineup(channel, now.endMs).firstOrNull() // the next schedule day's first title
+            ?: return null
+        return next to 0L
     }
 
     /** The day's line-up [nowMs] falls in, built once per channel and day. */
@@ -289,5 +299,7 @@ class MovieChannels @Inject constructor(
         private const val MAX_SERIES_CACHED = 200
         private const val LAST_MINUTE_MS = 60_000L
         private const val FAILED = -1
+        /** A pick that took longer than this (loading a schedule) is worked out again. */
+        private const val FRESH_MS = 1_000L
     }
 }

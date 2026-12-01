@@ -203,6 +203,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var movieChannelSlotEnd = 0L
     private var movieChannelTuning = false
     private var movieChannelTuneJob: kotlinx.coroutines.Job? = null
+    private val MOVIE_CHANNEL_RETRY_MS = 30_000L
     // A locally recorded file played back from the Recordings screen — always launched with
     // is_vod=true too (a finished recording behaves like VOD: seekable, no live-edge concept, and
     // Trakt-scrobblable via the existing isVod movie-title path using programTitle/channelName as
@@ -837,13 +838,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 if (startedBefore) {
-                    tuneMovieChannel(0, rejoin = true)
+                    keepTuningMovieChannel(rejoin = true)
                     return@repeatOnLifecycle
                 }
                 startedBefore = true
                 val wait = end - System.currentTimeMillis()
                 if (wait > 0) kotlinx.coroutines.delay(wait)
-                tuneMovieChannel(0)
+                keepTuningMovieChannel(rejoin = false)
             }
         }
         // Put away: a channel change still loading is dropped (coming back rejoins the channel).
@@ -863,13 +864,32 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
      * with nothing to play is skipped.
      */
     private fun tuneMovieChannel(delta: Int, rejoin: Boolean = false) {
-        val key = movieChannelKey ?: return
-        if (movieChannelTuning) return
+        if (movieChannelKey == null || movieChannelTuning) return
+        movieChannelTuneJob = lifecycleScope.launch { tuneMovieChannelNow(delta, rejoin, quiet = false) }
+    }
+
+    /**
+     * The channel moving on by itself (title over, or back from the background): tried again
+     * every 30 s until it works, for as long as this screen is shown (the provider may be down
+     * for a moment). Runs inside followMovieChannelSchedule's repeatOnLifecycle, so stopping ends it.
+     */
+    private suspend fun keepTuningMovieChannel(rejoin: Boolean) {
+        var first = true
+        while (!tuneMovieChannelNow(0, rejoin, quiet = !first)) {
+            first = false
+            kotlinx.coroutines.delay(MOVIE_CHANNEL_RETRY_MS)
+        }
+    }
+
+    /** One try at [tuneMovieChannel]; true when the next player was opened. */
+    private suspend fun tuneMovieChannelNow(delta: Int, rejoin: Boolean, quiet: Boolean): Boolean {
+        val key = movieChannelKey ?: return false
+        if (movieChannelTuning) return false
         movieChannelTuning = true
-        movieChannelTuneJob = lifecycleScope.launch {
+        run {
             try {
                 val list = movieChannels.channels()
-                if (list.isEmpty()) return@launch
+                if (list.isEmpty()) return@run
                 var i = list.indexOfFirst { it.key == key }.coerceAtLeast(0)
                 val step = if (delta < 0) -1 else 1
                 for (attempt in 0 until list.size) {
@@ -881,7 +901,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                         catch (_: Exception) { null } ?: continue
                     // Put away while this loaded: don't open a player in the background. Coming
                     // back rejoins the channel (followMovieChannelSchedule).
-                    if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
+                    if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
                     com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this@PlayerActivity, tune.channel.key)
                     val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune, zap = true)
                     // This screen's sleep timer ends with it: the next one takes over the bedtime.
@@ -890,13 +910,14 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     }
                     finish()
                     startActivity(next)
-                    return@launch
+                    return true
                 }
-                Toast.makeText(this@PlayerActivity, "Nothing is on Movie Channels right now.", Toast.LENGTH_LONG).show()
             } finally {
                 movieChannelTuning = false
             }
         }
+        if (!quiet) Toast.makeText(this@PlayerActivity, "Nothing is on Movie Channels right now.", Toast.LENGTH_LONG).show()
+        return false
     }
 
     // Data for whichever advance action is actually available right now (next episode in the
