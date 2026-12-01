@@ -172,7 +172,8 @@ class MovieChannelsTest {
         assertNotNull(tune)
         if (slot.endMs - now >= 60_000L) {
             assertEquals(slot.item.id, tune!!.title.id)
-            assertEquals(now - slot.startMs, tune.offsetMs)
+            // Tuning goes by the clock after loading: a few milliseconds on at most.
+            assertTrue(tune.offsetMs - (now - slot.startMs) in 0L..5_000L)
         } else {
             assertEquals(0L, tune!!.offsetMs)
         }
@@ -183,9 +184,10 @@ class MovieChannelsTest {
     fun theLastMinuteStartsTheNextTitleInstead() = runBlocking {
         val mc = channels()
         val action = mc.channels().first()
-        val slots = mc.lineup(action, System.currentTimeMillis())
-        val first = slots[0]
-        val tune = mc.tune(action, first.endMs - 30_000L)!!
+        // Tomorrow's line-up: its times are all still to come (a time already past becomes now).
+        val tomorrow = MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(System.currentTimeMillis(), zone), zone)
+        val slots = mc.lineup(action, tomorrow)
+        val tune = mc.tune(action, slots[0].endMs - 30_000L)!!
         assertEquals(slots[1].item.id, tune.title.id)
         assertEquals(0L, tune.offsetMs)
         assertEquals(slots[1].startMs, tune.slotStartMs)
@@ -260,6 +262,18 @@ class MovieChannelsTest {
         prefs.saveCredentials("http://provider.test", "BB", "p")
         assertTrue(mc.lineup(series, System.currentTimeMillis()).all { it.item.id == "e91" })
         assertEquals("e91", mc.tune(series)!!.title.id)
+    }
+
+    @Test
+    fun aTimeAlreadyPastTunesToNow() = runBlocking {
+        val mc = channels()
+        val action = mc.channels().first()
+        val now = System.currentTimeMillis()
+        val tune = mc.tune(action, now - 6 * 3_600_000L)!!
+        val after = System.currentTimeMillis()
+        // Joined where the channel is now, not six hours back.
+        assertTrue(tune.slotEndMs > now)
+        assertTrue(tune.slotStartMs <= after + 60_000L) // the next title, inside the last minute
     }
 
     @Test

@@ -202,7 +202,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         }
 
         /** The full-screen player joining [tune]'s title part-way through. */
-        fun playerIntent(context: Context, tune: MovieChannels.Tune): Intent =
+        fun playerIntent(context: Context, tune: MovieChannels.Tune, zap: Boolean = false): Intent =
             Intent(context, PlayerActivity::class.java).apply {
                 putExtra("stream_url", tune.url)
                 putExtra("stream_title", tune.title.seriesName?.let { "$it · ${tune.title.name}" } ?: tune.title.name)
@@ -214,6 +214,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 putExtra(MovieChannels.EXTRA_CHANNEL, tune.channel.key)
                 putExtra(MovieChannels.EXTRA_SLOT_START, tune.slotStartMs)
                 putExtra(MovieChannels.EXTRA_SLOT_END, tune.slotEndMs)
+                putExtra(MovieChannels.EXTRA_ZAP, zap)
             }
     }
 }

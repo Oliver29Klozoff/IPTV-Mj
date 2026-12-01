@@ -652,6 +652,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             ?.takeIf { isVod && it.isNotBlank() }
         movieChannelSlotStart = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLOT_START, 0L)
         movieChannelSlotEnd = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLOT_END, 0L)
+        // Arrived by changing channel: keep the controls down, as a live zap does.
+        if (movieChannelKey != null && intent.getBooleanExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_ZAP, false)) {
+            suppressOverlayOnReady = true
+        }
         isRecordingPlayback = intent.getBooleanExtra("is_recording", false)
         recordingSource = intent.getStringExtra("recording_path") ?: ""
         commercialReviewAt = intent.getLongExtra("commercial_review", -1L)
@@ -857,7 +861,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     val at = if (delta == 0 && attempt == 0 && !rejoin) maxOf(System.currentTimeMillis(), movieChannelSlotEnd) else System.currentTimeMillis()
                     val tune = try { movieChannels.tune(list[i], at) } catch (_: Exception) { null } ?: continue
                     com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this@PlayerActivity, tune.channel.key)
-                    val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune)
+                    val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune, zap = true)
                     finish()
                     startActivity(next)
                     return@launch

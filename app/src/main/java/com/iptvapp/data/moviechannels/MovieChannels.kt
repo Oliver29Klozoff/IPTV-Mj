@@ -99,10 +99,15 @@ class MovieChannels @Inject constructor(
      */
     suspend fun tune(channel: Channel, nowMs: Long = System.currentTimeMillis()): Tune? {
         val provider = repository.movieChannelProvider() ?: return null
-        val airing = airing(channel, nowMs) ?: return null
+        // A schedule not built yet can take a while to load (running times): build it, then go by
+        // the clock as it is afterwards, so playback doesn't start behind the channel. A time in
+        // the future (the end of the title playing) stays as asked.
+        lineup(channel, nowMs)
+        val at = maxOf(nowMs, System.currentTimeMillis())
+        val airing = airing(channel, at) ?: return null
         var slot = airing.now
-        var offset = slot.progressMs(nowMs)
-        if (slot.endMs - nowMs < LAST_MINUTE_MS) {
+        var offset = slot.progressMs(at)
+        if (slot.endMs - at < LAST_MINUTE_MS) {
             slot = airing.next ?: return null
             offset = 0L
         }
@@ -273,6 +278,8 @@ class MovieChannels @Inject constructor(
         const val EXTRA_CHANNEL = "movie_channel"
         const val EXTRA_SLOT_START = "movie_channel_slot_start"
         const val EXTRA_SLOT_END = "movie_channel_slot_end"
+        /** Set when the player changes channel itself: no controls pop up, so Up/Down keeps surfing. */
+        const val EXTRA_ZAP = "movie_channel_zap"
         const val MARATHON_EPISODES = 6
         private const val PREFETCH = 14
         private const val MAX_REQUESTS = 6
