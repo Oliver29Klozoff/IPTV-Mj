@@ -88,7 +88,11 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
     private fun play(channel: MovieChannels.Channel) {
         if (tuneJob?.isActive == true) return
         tuneJob = lifecycleScope.launch {
-            val tune = try { movieChannels.tune(channel) } catch (_: Exception) { null }
+            val tune = try { movieChannels.tune(channel) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { null }
+            // Left this screen while the channel loaded: don't open the player behind your back.
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
             if (tune == null) {
                 Toast.makeText(this@MovieChannelsActivity, "Nothing is playing on ${channel.name} right now. Try another channel.", Toast.LENGTH_LONG).show()
                 return@launch

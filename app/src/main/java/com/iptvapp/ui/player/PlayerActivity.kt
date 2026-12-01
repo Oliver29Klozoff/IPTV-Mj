@@ -202,6 +202,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var movieChannelSlotStart = 0L
     private var movieChannelSlotEnd = 0L
     private var movieChannelTuning = false
+    private var movieChannelTuneJob: kotlinx.coroutines.Job? = null
     // A locally recorded file played back from the Recordings screen — always launched with
     // is_vod=true too (a finished recording behaves like VOD: seekable, no live-edge concept, and
     // Trakt-scrobblable via the existing isVod movie-title path using programTitle/channelName as
@@ -837,6 +838,14 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 tuneMovieChannel(0)
             }
         }
+        // Put away: a channel change still loading is dropped (coming back rejoins the channel).
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
+                movieChannelTuneJob?.cancel()
+                movieChannelTuneJob = null
+                movieChannelTuning = false
+            }
+        })
     }
 
     /**
@@ -849,7 +858,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         val key = movieChannelKey ?: return
         if (movieChannelTuning) return
         movieChannelTuning = true
-        lifecycleScope.launch {
+        movieChannelTuneJob = lifecycleScope.launch {
             try {
                 val list = movieChannels.channels()
                 if (list.isEmpty()) return@launch
@@ -859,7 +868,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     if (delta != 0 || attempt > 0) i = Math.floorMod(i + step, list.size)
                     // A rejoin takes the channel as it is now; an ended title, from its scheduled end.
                     val at = if (delta == 0 && attempt == 0 && !rejoin) maxOf(System.currentTimeMillis(), movieChannelSlotEnd) else System.currentTimeMillis()
-                    val tune = try { movieChannels.tune(list[i], at) } catch (_: Exception) { null } ?: continue
+                    val tune = try { movieChannels.tune(list[i], at) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { null } ?: continue
+                    // Put away while this loaded: don't open a player in the background. Coming
+                    // back rejoins the channel (followMovieChannelSchedule).
+                    if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
                     com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this@PlayerActivity, tune.channel.key)
                     val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune, zap = true)
                     finish()
