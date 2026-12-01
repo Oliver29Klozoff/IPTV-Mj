@@ -1,7 +1,7 @@
 {
-  "versionCode": 651,
-  "versionName": "8.13",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.13/MKTV.apk",
-  "apkSha256": "8c2579892e5c57847769a39863bab0a1237cde140019054e7a8b180dc55382b5",
-  "changelog": "Movie Channels: genre channels (Action, Horror, Thriller and more), a Christmas channel, and US only."
+  "versionCode": 652,
+  "versionName": "8.14",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.14/MKTV.apk",
+  "apkSha256": "3c1fac3d4d88c4c3144c03427efa999e0883150bb95e4435ba5dc7b7ae8fc100",
+  "changelog": "Movie Channels: genre tabs along the top; Up/Down stays inside the tab."
 }

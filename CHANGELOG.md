@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.14 - 2026-12-01
+- **New**: **genre tabs** in Movie Channels. A row along the top (All, Christmas, Action,
+  Thriller, Horror and the rest your provider has) shows just that genre: its genre channel and
+  the movie and series categories with that genre in their name. Channel numbers stay the same.
+- Up/Down and CH+/- in the player stay inside the tab you picked from. The tab is remembered.
+
 ## v8.13 - 2026-12-01
 - **New**: **Genre channels** in Movie Channels: Action, Thriller, Horror, Comedy, Drama, Sci-Fi,
   Crime, Romance, Family & Kids, Animation, Documentary, Western, War, Classics and more. Each one
