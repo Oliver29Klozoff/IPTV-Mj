@@ -881,6 +881,15 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
     }
 
+    /**
+     * The title ended (perhaps before its slot did): the channel carries on, retrying like
+     * [keepTuningMovieChannel]. The job is the one onStop cancels; coming back rejoins the channel.
+     */
+    private fun carryOnMovieChannel() {
+        if (movieChannelKey == null || movieChannelTuneJob?.isActive == true) return
+        movieChannelTuneJob = lifecycleScope.launch { keepTuningMovieChannel(rejoin = false) }
+    }
+
     /** One try at [tuneMovieChannel]; true when the next player was opened. */
     private suspend fun tuneMovieChannelNow(delta: Int, rejoin: Boolean, quiet: Boolean): Boolean {
         val key = movieChannelKey ?: return false
@@ -3801,7 +3810,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                                 // A Start Over replay ran out (the show ended or it caught up with now).
                                 if (startedOverFromLive) backToLive()
                                 else if (handleTimeshiftEnded()) Unit
-                                else if (movieChannelKey != null) tuneMovieChannel(0)
+                                else if (movieChannelKey != null) carryOnMovieChannel()
                                 else if (!isVod) scheduleRetry()
                                 else showUpNextIfAvailable()
                                 if (isVod) traktScrobble(::scrobbleStopCall, progressOverride = 100f)
