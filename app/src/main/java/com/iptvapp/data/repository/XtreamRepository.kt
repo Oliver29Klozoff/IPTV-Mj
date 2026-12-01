@@ -986,6 +986,12 @@ class XtreamRepository @Inject constructor(
     suspend fun movieChannelMovies(categoryId: String): List<VodEntity> =
         db.vodDao().getVodByCategory(categoryId).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
 
+    /** Movies in [categoryIds] that may be holiday films (the Christmas channel narrows them further). */
+    suspend fun movieChannelHolidayCandidates(categoryIds: List<String>): List<VodEntity> {
+        val rows = categoryIds.chunked(500).flatMap { db.vodDao().getVodHolidayCandidates(it) }
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+    }
+
     suspend fun movieChannelSeries(categoryId: String): List<SeriesEntity> =
         db.seriesDao().getSeriesByCategory(categoryId).kidsSafeIn("series", { it.name }, { it.categoryId }).first()
 

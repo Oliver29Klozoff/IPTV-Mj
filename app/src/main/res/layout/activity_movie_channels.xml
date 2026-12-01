@@ -50,10 +50,27 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/barlow"
-                android:text="Your provider's movies and series, playing around the clock. Pick a channel to join what's on."
+                android:text="Genre channels and your provider's movies and series, playing around the clock. Pick one to join what's on."
                 android:textColor="@color/rack_text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
+
+        <!-- US only: just the categories the provider tags US or EN. Text says On/Off. -->
+        <TextView
+            android:id="@+id/btnMovieChannelsUsOnly"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/rack_row_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@font/barlow_condensed_semibold"
+            android:gravity="center"
+            android:letterSpacing="0.06"
+            android:paddingHorizontal="14dp"
+            android:text="US ONLY · ON"
+            android:textColor="@color/rack_text"
+            android:textSize="15sp" />
     </LinearLayout>
 
     <FrameLayout

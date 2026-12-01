@@ -54,25 +54,18 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rvMovieChannels.adapter = adapter
         binding.rvMovieChannels.itemAnimator = null
 
+        showUsOnly()
+        binding.btnMovieChannelsUsOnly.setOnClickListener {
+            movieChannels.usOnly = !movieChannels.usOnly
+            showUsOnly()
+            // Focus stays on the switch, so it can be flipped back straight away.
+            load(focusRow = false)
+        }
         lifecycleScope.launch {
             val accent = com.iptvapp.util.RackAccent.load(prefs)
             binding.tvMovieChannelsTitle.setTextColor(accent.start)
             adapter.accent = accent.start
-            val channels = try { movieChannels.channels() } catch (_: Exception) { emptyList() }
-            if (channels.isEmpty()) {
-                binding.tvMovieChannelsEmpty.text =
-                    "No movie or series categories yet. Movie Channels are made from your provider's Movies and Series: refresh the catalog in Settings, then come back."
-                return@launch
-            }
-            binding.tvMovieChannelsEmpty.visibility = View.GONE
-            adapter.submit(channels)
-            // Back from the player: focus the channel last watched, so the remote is where you left it.
-            val last = lastChannel(this@MovieChannelsActivity)
-            val at = channels.indexOfFirst { it.key == last }.coerceAtLeast(0)
-            binding.rvMovieChannels.scrollToPosition(at)
-            binding.rvMovieChannels.post {
-                binding.rvMovieChannels.findViewHolderForAdapterPosition(at)?.itemView?.requestFocus()
-            }
+            load(focusRow = true)
         }
         // What's on moves with the clock: refresh the rows every minute while the screen shows.
         lifecycleScope.launch {
@@ -81,6 +74,42 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                     delay(60_000L)
                     adapter.refreshAll()
                 }
+            }
+        }
+    }
+
+    private fun showUsOnly() {
+        val on = movieChannels.usOnly
+        binding.btnMovieChannelsUsOnly.text = if (on) "US ONLY · ON" else "US ONLY · OFF"
+        binding.btnMovieChannelsUsOnly.contentDescription =
+            if (on) "US only is on: just categories tagged US or English. Select to show every category."
+            else "US only is off: every category. Select to show just categories tagged US or English."
+    }
+
+    private var loadJob: Job? = null
+
+    /** Lists the channels; [focusRow] puts focus on the channel last watched. */
+    private fun load(focusRow: Boolean) {
+        loadJob?.cancel()
+        loadJob = lifecycleScope.launch {
+            val channels = try { movieChannels.channels() }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { emptyList() }
+            adapter.submit(channels)
+            if (channels.isEmpty()) {
+                binding.tvMovieChannelsEmpty.visibility = View.VISIBLE
+                binding.tvMovieChannelsEmpty.text =
+                    if (movieChannels.usOnly) "No categories tagged US or English. Select US ONLY at the top to show every category, or refresh the catalog in Settings."
+                    else "No movie or series categories yet. Movie Channels are made from your provider's Movies and Series: refresh the catalog in Settings, then come back."
+                return@launch
+            }
+            binding.tvMovieChannelsEmpty.visibility = View.GONE
+            // Back from the player: focus the channel last watched, so the remote is where you left it.
+            val last = lastChannel(this@MovieChannelsActivity)
+            val at = channels.indexOfFirst { it.key == last }.coerceAtLeast(0)
+            binding.rvMovieChannels.scrollToPosition(if (focusRow) at else 0)
+            if (focusRow) binding.rvMovieChannels.post {
+                binding.rvMovieChannels.findViewHolderForAdapterPosition(at)?.itemView?.requestFocus()
             }
         }
     }
@@ -109,6 +138,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
         fun submit(list: List<MovieChannels.Channel>) {
             channels = list
+            // A genre channel plays different films once US only changes: look everything up again.
+            airings.clear()
             notifyDataSetChanged()
         }
 
@@ -132,7 +163,13 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
             fun bind(channel: MovieChannels.Channel) {
                 b.tvMcNumber.text = channel.number.toString()
-                b.tvMcChannel.text = (if (channel.kind == MovieChannels.Kind.SERIES) "SERIES · " else "MOVIES · ") + channel.name.uppercase()
+                val label = when {
+                    channel.categoryId == com.iptvapp.data.moviechannels.MovieGenres.CHRISTMAS && channel.kind == MovieChannels.Kind.GENRE -> "HOLIDAY · "
+                    channel.kind == MovieChannels.Kind.GENRE -> "GENRE · "
+                    channel.kind == MovieChannels.Kind.SERIES -> "SERIES · "
+                    else -> "MOVIES · "
+                }
+                b.tvMcChannel.text = label + channel.name.uppercase()
                 if (accent != 0) b.pbMcNow.progressTintList = android.content.res.ColorStateList.valueOf(accent)
                 b.root.setOnClickListener { play(channel) }
                 b.root.contentDescription = null

@@ -1,7 +1,9 @@
 package com.iptvapp.data.moviechannels
 
 import android.content.Context
+import com.iptvapp.data.local.entities.VodEntity
 import com.iptvapp.data.repository.XtreamRepository
+import com.iptvapp.util.CategoryLanguage
 import com.iptvapp.util.Resource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -37,9 +39,22 @@ class MovieChannels @Inject constructor(
     private val repository: XtreamRepository,
 ) {
 
-    enum class Kind { MOVIES, SERIES }
+    enum class Kind { GENRE, MOVIES, SERIES }
 
-    data class Channel(val key: String, val number: Int, val name: String, val kind: Kind, val categoryId: String)
+    /**
+     * One channel. A category channel plays [categoryId]; a genre channel ([Kind.GENRE],
+     * [categoryId] = the genre's id) plays every category in [categoryIds] and, for Christmas,
+     * the holiday films found by title in [titleSearchIds].
+     */
+    data class Channel(
+        val key: String,
+        val number: Int,
+        val name: String,
+        val kind: Kind,
+        val categoryId: String,
+        val categoryIds: List<String> = listOf(categoryId),
+        val titleSearchIds: List<String> = emptyList(),
+    )
 
     /** One thing a channel plays: a movie, or one episode of a series. */
     data class Title(
@@ -73,15 +88,60 @@ class MovieChannels @Inject constructor(
     private var runtimesProvider: String? = null
     private val runtimesLock = Mutex()
     private val episodesBySeries = HashMap<String, List<Title>>()
+    private var holidayCheck: Pair<String, Boolean>? = null
+    private var holidayCheckedAt = 0L
 
-    /** The channels, numbered from 1: movie categories first, then series categories. */
-    suspend fun channels(): List<Channel> = withContext(Dispatchers.IO) {
+    private val settings get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** "US only": just the categories the provider tags US or EN (on unless switched off). */
+    var usOnly: Boolean
+        get() = settings.getBoolean(KEY_US_ONLY, true)
+        set(value) { settings.edit().putBoolean(KEY_US_ONLY, value).apply() }
+
+    /**
+     * The channels, numbered from 1: genre channels first (Christmas in the holiday season), then
+     * movie categories, then series categories. With [usOnly] on, only categories tagged US or EN.
+     */
+    suspend fun channels(nowMs: Long = System.currentTimeMillis()): List<Channel> = withContext(Dispatchers.IO) {
+        val usOnly = usOnly
+        fun allowed(name: String) = !usOnly || CategoryLanguage.isEnglish(name)
         val (vodFilled, seriesFilled) = repository.movieChannelFilledCategories()
-        val movies = repository.getVodCategories().first().filter { it.categoryId in vodFilled }
-        val series = repository.getSeriesCategories().first().filter { it.categoryId in seriesFilled }
+        val movies = repository.getVodCategories().first().filter { it.categoryId in vodFilled && allowed(it.categoryName) }
+        val series = repository.getSeriesCategories().first().filter { it.categoryId in seriesFilled && allowed(it.categoryName) }
+        val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        // HD copies first: when a film is in both, the pooled channel keeps the first one.
+        val hdFirst = movies.sortedBy { MovieGenres.is4k(it.categoryName) }
+        val genres = MovieGenres.ALL.mapNotNull { genre ->
+            val named = hdFirst.filter { genre.category.containsMatchIn(it.categoryName) }.map { it.categoryId }
+            if (genre.id == MovieGenres.CHRISTMAS) {
+                if (!MovieGenres.inHolidaySeason(today)) return@mapNotNull null
+                val all = hdFirst.map { it.categoryId }
+                if (named.isEmpty() && !hasHolidayTitles(all)) return@mapNotNull null
+                Channel("g:${genre.id}", 0, genre.name, Kind.GENRE, genre.id, named, all)
+            } else {
+                if (named.isEmpty()) return@mapNotNull null
+                Channel("g:${genre.id}", 0, genre.name, Kind.GENRE, genre.id, named)
+            }
+        }
         var n = 0
-        movies.map { Channel("v:${it.categoryId}", ++n, it.categoryName.trim(), Kind.MOVIES, it.categoryId) } +
+        genres.map { it.copy(number = ++n) } +
+            movies.map { Channel("v:${it.categoryId}", ++n, it.categoryName.trim(), Kind.MOVIES, it.categoryId) } +
             series.map { Channel("s:${it.categoryId}", ++n, it.categoryName.trim(), Kind.SERIES, it.categoryId) }
+    }
+
+    /** Whether any movie in [categoryIds] is a holiday film (checked again after a few minutes). */
+    private suspend fun hasHolidayTitles(categoryIds: List<String>): Boolean {
+        val key = "${repository.movieChannelProvider()}|${repository.movieChannelKidsSafe()}|${categoryIds.joinToString(",")}"
+        synchronized(this) {
+            val held = holidayCheck
+            if (held != null && held.first == key && System.currentTimeMillis() - holidayCheckedAt < HOLIDAY_CHECK_MS) return held.second
+        }
+        val found = repository.movieChannelHolidayCandidates(categoryIds).any { MovieGenres.isHolidayTitle(it.name) }
+        synchronized(this) {
+            holidayCheck = key to found
+            holidayCheckedAt = System.currentTimeMillis()
+        }
+        return found
     }
 
     /** What [channel] shows now and next, or null when it has nothing to play. */
@@ -139,8 +199,11 @@ class MovieChannels @Inject constructor(
         val day = MovieChannelSchedule.dayNumber(dayStart, zone)
         // Kids-safe is part of the key: switching it on must not keep serving a line-up built without it.
         val kidsSafe = repository.movieChannelKidsSafe()
+        // A genre channel's movies depend on the categories it was made from (US only changes them).
+        val pool = if (channel.kind != Kind.GENRE) "" else
+            channel.categoryIds.joinToString(",") + "/" + channel.titleSearchIds.joinToString(",")
         // The whole login, not a hash of it: two logins can share a hash.
-        val cacheKey = "$provider|$kidsSafe|${channel.key}|$day"
+        val cacheKey = "$provider|$kidsSafe|${channel.key}|$pool|$day"
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
         // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
         val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }
@@ -149,7 +212,8 @@ class MovieChannels @Inject constructor(
             val dayEnd = MovieChannelSchedule.nextDayStartMs(dayStart, zone)
             val slots = withContext(Dispatchers.IO) {
                 when (channel.kind) {
-                    Kind.MOVIES -> movieLineup(channel, provider, day, dayStart, dayEnd)
+                    Kind.MOVIES -> movieLineup(channel, repository.movieChannelMovies(channel.categoryId), provider, day, dayStart, dayEnd)
+                    Kind.GENRE -> movieLineup(channel, genreMovies(channel), provider, day, dayStart, dayEnd)
                     Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd)
                 }
             }
@@ -164,8 +228,34 @@ class MovieChannels @Inject constructor(
         }
     }
 
-    private suspend fun movieLineup(channel: Channel, provider: String, day: Long, start: Long, end: Long): List<MovieChannelSchedule.Slot<Title>> {
-        val movies = repository.movieChannelMovies(channel.categoryId)
+    /**
+     * A genre channel's movies: every category it's made from, plus (Christmas) holiday films
+     * found by title anywhere. A film that's in several of those categories plays once.
+     */
+    private suspend fun genreMovies(channel: Channel): List<VodEntity> {
+        val rows = channel.categoryIds.flatMap { repository.movieChannelMovies(it) } +
+            if (channel.titleSearchIds.isEmpty()) emptyList()
+            else repository.movieChannelHolidayCandidates(channel.titleSearchIds).filter { MovieGenres.isHolidayTitle(it.name) }
+        // [Channel.categoryIds] is in HD-first order already (see channels()), but the title search
+        // comes back newest first. [Channel.titleSearchIds] holds every category, HD first: put all
+        // rows in that order (a stable sort), so the copy kept is the HD one.
+        val ordered = if (channel.titleSearchIds.isEmpty()) rows else {
+            val position = HashMap<String, Int>()
+            channel.titleSearchIds.forEachIndexed { i, id -> position.putIfAbsent(id, i) }
+            rows.sortedBy { position[it.categoryId] ?: Int.MAX_VALUE }
+        }
+        val seen = HashSet<String>()
+        return ordered.filter { seen.add(MovieGenres.sameFilmKey(it.name).ifEmpty { "#${it.streamId}" }) }
+    }
+
+    private suspend fun movieLineup(
+        channel: Channel,
+        movies: List<VodEntity>,
+        provider: String,
+        day: Long,
+        start: Long,
+        end: Long,
+    ): List<MovieChannelSchedule.Slot<Title>> {
         val titles = movies.map {
             Title("v${it.streamId}", it.name.trim(), it.streamIcon, it.containerExtension, null, vodStreamId = it.streamId)
         }
@@ -293,6 +383,9 @@ class MovieChannels @Inject constructor(
         /** A sleep timer's bedtime (wall clock), carried to the next title's player. */
         const val EXTRA_SLEEP_AT = "movie_channel_sleep_at"
         const val MARATHON_EPISODES = 6
+        const val PREFS = "movie_channels"
+        private const val KEY_US_ONLY = "us_only"
+        private const val HOLIDAY_CHECK_MS = 10 * 60_000L
         private const val PREFETCH = 14
         private const val MAX_REQUESTS = 6
         private const val MAX_LINEUPS = 160
