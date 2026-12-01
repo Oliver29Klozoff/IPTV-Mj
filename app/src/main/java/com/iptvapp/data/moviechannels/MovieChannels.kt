@@ -280,6 +280,8 @@ class MovieChannels @Inject constructor(
         const val EXTRA_SLOT_END = "movie_channel_slot_end"
         /** Set when the player changes channel itself: no controls pop up, so Up/Down keeps surfing. */
         const val EXTRA_ZAP = "movie_channel_zap"
+        /** A sleep timer's bedtime (wall clock), carried to the next title's player. */
+        const val EXTRA_SLEEP_AT = "movie_channel_sleep_at"
         const val MARATHON_EPISODES = 6
         private const val PREFETCH = 14
         private const val MAX_REQUESTS = 6

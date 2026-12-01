@@ -796,7 +796,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
         // An accepted handoff already chose where to start: no second "Resume from…?" question.
         // A Movie Channel joins its title where the schedule is: nothing to ask.
-        if (movieChannelKey != null) { showMovieChannelOsd(); followMovieChannelSchedule() }
+        if (movieChannelKey != null) {
+            showMovieChannelOsd()
+            followMovieChannelSchedule()
+            // A sleep timer set before the channel moved on keeps its bedtime.
+            val bedtime = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, 0L)
+            if (bedtime > 0L && savedInstanceState == null) armSleepTimer((bedtime - System.currentTimeMillis()).coerceAtLeast(1_000L))
+        }
         else if (isVod && resumePositionMs > 0L && handoffTx == null) showResumeDialog()
     }
 
@@ -825,7 +831,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private fun followMovieChannelSchedule() {
         val end = movieChannelSlotEnd
         if (movieChannelKey == null || end <= 0L) return
-        var startedBefore = false
+        // Restored by the system (after MKTV was closed in the background): the saved place is
+        // stale, so the first start already rejoins the channel where the schedule is now.
+        var startedBefore = restoredFromState
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 if (startedBefore) {
@@ -876,6 +884,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
                     com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this@PlayerActivity, tune.channel.key)
                     val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune, zap = true)
+                    // This screen's sleep timer ends with it: the next one takes over the bedtime.
+                    if (sleepTimer != null && sleepDeadlineMs > 0L) {
+                        next.putExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, sleepDeadlineMs)
+                    }
                     finish()
                     startActivity(next)
                     return@launch
