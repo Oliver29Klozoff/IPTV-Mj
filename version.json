@@ -1,7 +1,7 @@
 {
-  "versionCode": 650,
-  "versionName": "8.12",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.12/MKTV.apk",
-  "apkSha256": "17aa207c6fd47c77288c021797871bad346c6f9df4d98d36d8dcfd63fc81a677",
-  "changelog": "Movie Channels: your provider's movies and series as always-on channels. Join what's on, flip with Up/Down."
+  "versionCode": 651,
+  "versionName": "8.13",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.13/MKTV.apk",
+  "apkSha256": "8c2579892e5c57847769a39863bab0a1237cde140019054e7a8b180dc55382b5",
+  "changelog": "Movie Channels: genre channels (Action, Horror, Thriller and more), a Christmas channel, and US only."
 }

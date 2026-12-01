@@ -1,5 +1,16 @@
 # IPTV App - Changelog
 
+## v8.13 - 2026-12-01
+- **New**: **Genre channels** in Movie Channels: Action, Thriller, Horror, Comedy, Drama, Sci-Fi,
+  Crime, Romance, Family & Kids, Animation, Documentary, Western, War, Classics and more. Each one
+  plays every film from the matching categories, and a film that's in two of them (an HD and a
+  4K copy) plays once. They're listed first.
+- **New**: a **Christmas** channel from November 1 to January 6, with holiday films picked out of
+  every category by their titles.
+- **New**: **US ONLY** at the top of Movie Channels. It's on to start with and keeps just the
+  categories your provider tags US or EN. Select it to show every category; Up/Down in the
+  player follows the same list.
+
 ## v8.12 - 2026-12-01
 - **New**: **Movie Channels**. Every movie and series category from your provider becomes a
   channel that's always playing something, like cable movie channels. Pick one and you join the
