@@ -87,6 +87,9 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private var loadJob: Job? = null
+    private var allChannels: List<MovieChannels.Channel> = emptyList()
+    /** The genre tab showing (a genre id), or null for All. */
+    private var tab: String? = null
 
     /** Lists the channels; [focusRow] puts focus on the channel last watched. */
     private fun load(focusRow: Boolean) {
@@ -95,8 +98,15 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
             val channels = try { movieChannels.channels() }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { emptyList() }
-            adapter.submit(channels)
+            allChannels = channels
+            // A genre channel plays different films once US only changes: look everything up again.
+            adapter.forgetAirings()
+            val tabs = MovieChannels.tabs(channels)
+            // The tab picked last time, unless that genre is gone (Christmas after the season).
+            tab = savedTab(this@MovieChannelsActivity)?.takeIf { id -> tabs.any { it.id == id } }
+            buildTabs(tabs)
             if (channels.isEmpty()) {
+                adapter.submit(emptyList())
                 binding.tvMovieChannelsEmpty.visibility = View.VISIBLE
                 binding.tvMovieChannelsEmpty.text =
                     if (movieChannels.usOnly) "No categories tagged US or English. Select US ONLY at the top to show every category, or refresh the catalog in Settings."
@@ -104,12 +114,72 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 return@launch
             }
             binding.tvMovieChannelsEmpty.visibility = View.GONE
-            // Back from the player: focus the channel last watched, so the remote is where you left it.
-            val last = lastChannel(this@MovieChannelsActivity)
-            val at = channels.indexOfFirst { it.key == last }.coerceAtLeast(0)
-            binding.rvMovieChannels.scrollToPosition(if (focusRow) at else 0)
-            if (focusRow) binding.rvMovieChannels.post {
-                binding.rvMovieChannels.findViewHolderForAdapterPosition(at)?.itemView?.requestFocus()
+            showTab(focusRow)
+        }
+    }
+
+    /** The rows for the tab showing; [focusRow] focuses the channel last watched (or the first). */
+    private fun showTab(focusRow: Boolean) {
+        val channels = MovieChannels.channelsInTab(allChannels, tab)
+        adapter.submit(channels)
+        // Back from the player: focus the channel last watched, so the remote is where you left it.
+        val last = lastChannel(this)
+        val at = channels.indexOfFirst { it.key == last }.coerceAtLeast(0)
+        binding.rvMovieChannels.scrollToPosition(if (focusRow) at else 0)
+        if (focusRow) binding.rvMovieChannels.post {
+            binding.rvMovieChannels.findViewHolderForAdapterPosition(at)?.itemView?.requestFocus()
+        }
+    }
+
+    /** One tab per genre channel, after All. Hidden when there are no genre channels. */
+    private fun buildTabs(genres: List<com.iptvapp.data.moviechannels.MovieGenres.Genre>) {
+        val row = binding.rowMovieChannelTabs
+        row.removeAllViews()
+        binding.scrollMovieChannelTabs.visibility = if (genres.isEmpty()) View.GONE else View.VISIBLE
+        if (genres.isEmpty()) return
+        val dp = resources.displayMetrics.density
+        (listOf<Pair<String?, String>>(null to "All") + genres.map { it.id to it.name }).forEach { (id, name) ->
+            val chip = android.widget.TextView(this).apply {
+                text = name.uppercase()
+                tag = id
+                isFocusable = true
+                isClickable = true
+                gravity = android.view.Gravity.CENTER
+                minHeight = (44 * dp).toInt()
+                setPadding((16 * dp).toInt(), 0, (16 * dp).toInt(), 0)
+                setBackgroundResource(com.iptvapp.R.drawable.rack_row_bg)
+                typeface = androidx.core.content.res.ResourcesCompat.getFont(context, com.iptvapp.R.font.barlow_condensed_semibold)
+                letterSpacing = 0.06f
+                textSize = 15f
+                contentDescription = "$name tab"
+                setOnClickListener {
+                    if (tab == id) return@setOnClickListener
+                    tab = id
+                    saveTab(this@MovieChannelsActivity, id)
+                    styleTabs()
+                    showTab(focusRow = false)
+                }
+            }
+            row.addView(chip, android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (8 * dp).toInt() })
+        }
+        styleTabs()
+    }
+
+    /** The tab showing is in the accent colour and marked selected; the rest are muted. */
+    private fun styleTabs() {
+        val row = binding.rowMovieChannelTabs
+        val on = if (adapter.accent != 0) adapter.accent else getColor(com.iptvapp.R.color.oled_cyan_primary)
+        val off = getColor(com.iptvapp.R.color.rack_text_secondary)
+        for (i in 0 until row.childCount) {
+            val chip = row.getChildAt(i) as android.widget.TextView
+            val selected = chip.tag == tab
+            chip.isSelected = selected
+            chip.setTextColor(if (selected) on else off)
+            androidx.core.view.ViewCompat.setStateDescription(chip, if (selected) "Selected" else null)
+            if (selected) binding.scrollMovieChannelTabs.post {
+                binding.scrollMovieChannelTabs.smoothScrollTo((chip.left - chip.width).coerceAtLeast(0), 0)
             }
         }
     }
@@ -127,7 +197,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 return@launch
             }
             rememberChannel(this@MovieChannelsActivity, channel.key)
-            startActivity(playerIntent(this@MovieChannelsActivity, tune))
+            startActivity(playerIntent(this@MovieChannelsActivity, tune, tab = tab))
         }
     }
 
@@ -136,10 +206,10 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         private var channels: List<MovieChannels.Channel> = emptyList()
         private val airings = HashMap<String, MovieChannels.Airing?>()
 
+        fun forgetAirings() = airings.clear()
+
         fun submit(list: List<MovieChannels.Channel>) {
             channels = list
-            // A genre channel plays different films once US only changes: look everything up again.
-            airings.clear()
             notifyDataSetChanged()
         }
 
@@ -234,6 +304,15 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         private const val REFRESH = "refresh"
         private const val PREFS = "movie_channels"
         private const val KEY_LAST = "last_channel"
+        private const val KEY_TAB = "tab"
+
+        /** The genre tab picked last (a genre id), or null for All. */
+        fun savedTab(context: Context): String? =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TAB, null)
+
+        fun saveTab(context: Context, tab: String?) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_TAB, tab).apply()
+        }
 
         fun lastChannel(context: Context): String? =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST, null)
@@ -243,7 +322,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         }
 
         /** The full-screen player joining [tune]'s title part-way through. */
-        fun playerIntent(context: Context, tune: MovieChannels.Tune, zap: Boolean = false): Intent =
+        fun playerIntent(context: Context, tune: MovieChannels.Tune, zap: Boolean = false, tab: String? = null): Intent =
             Intent(context, PlayerActivity::class.java).apply {
                 putExtra("stream_url", tune.url)
                 putExtra("stream_title", tune.title.seriesName?.let { "$it · ${tune.title.name}" } ?: tune.title.name)
@@ -256,6 +335,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 putExtra(MovieChannels.EXTRA_SLOT_START, tune.slotStartMs)
                 putExtra(MovieChannels.EXTRA_SLOT_END, tune.slotEndMs)
                 putExtra(MovieChannels.EXTRA_ZAP, zap)
+                // Up/Down in the player stays inside this genre tab.
+                if (tab != null) putExtra(MovieChannels.EXTRA_TAB, tab)
             }
     }
 }

@@ -382,7 +382,27 @@ class MovieChannels @Inject constructor(
         const val EXTRA_ZAP = "movie_channel_zap"
         /** A sleep timer's bedtime (wall clock), carried to the next title's player. */
         const val EXTRA_SLEEP_AT = "movie_channel_sleep_at"
+        /** The genre tab the channel was picked from: Up/Down in the player stays inside it. */
+        const val EXTRA_TAB = "movie_channel_tab"
         const val MARATHON_EPISODES = 6
+
+        /** The genre tabs [channels] has, in order: one per genre channel. */
+        fun tabs(channels: List<Channel>): List<MovieGenres.Genre> =
+            channels.filter { it.kind == Kind.GENRE }.mapNotNull { MovieGenres.byId(it.categoryId) }
+
+        /**
+         * Whether [channel] shows under genre tab [tabId] (null: All): the genre channel itself, and
+         * every movie or series category whose name says that genre.
+         */
+        fun inTab(channel: Channel, tabId: String?): Boolean {
+            if (tabId == null) return true
+            if (channel.kind == Kind.GENRE) return channel.categoryId == tabId
+            return MovieGenres.byId(tabId)?.category?.containsMatchIn(channel.name) == true
+        }
+
+        /** [channels] under tab [tabId]; every channel when that tab is gone or has none. */
+        fun channelsInTab(channels: List<Channel>, tabId: String?): List<Channel> =
+            channels.filter { inTab(it, tabId) }.ifEmpty { channels }
         const val PREFS = "movie_channels"
         private const val KEY_US_ONLY = "us_only"
         private const val HOLIDAY_CHECK_MS = 10 * 60_000L

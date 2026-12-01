@@ -897,7 +897,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         movieChannelTuning = true
         run {
             try {
-                val list = movieChannels.channels()
+                // Up/Down stays inside the genre tab the channel was picked from.
+                val tab = intent.getStringExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_TAB)
+                val all = movieChannels.channels()
+                val inTab = com.iptvapp.data.moviechannels.MovieChannels.channelsInTab(all, tab)
+                // This channel isn't in the tab (US only changed, the season ended): use them all,
+                // so a title ending carries on with this channel instead of the tab's first.
+                val list = if (inTab.any { it.key == key }) inTab else all
                 if (list.isEmpty()) return@run
                 var i = list.indexOfFirst { it.key == key }.coerceAtLeast(0)
                 val step = if (delta < 0) -1 else 1
@@ -912,7 +918,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     // back rejoins the channel (followMovieChannelSchedule).
                     if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
                     com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this@PlayerActivity, tune.channel.key)
-                    val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune, zap = true)
+                    val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune, zap = true, tab = tab)
                     // This screen's sleep timer ends with it: the next one takes over the bedtime.
                     if (sleepTimer != null && sleepDeadlineMs > 0L) {
                         next.putExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, sleepDeadlineMs)
