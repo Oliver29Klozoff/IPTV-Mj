@@ -53,6 +53,14 @@ class MovieGenresTest {
     }
 
     @Test
+    fun copiesMatchButRemakesDont() {
+        assertEquals(MovieGenres.sameFilmKey("EN - Die Hard (1988)"), MovieGenres.sameFilmKey("Die Hard (1988) [4K]"))
+        assertTrue(MovieGenres.sameFilmKey("Halloween (1978)") != MovieGenres.sameFilmKey("Halloween (2018)"))
+        assertTrue(MovieGenres.sameFilmKey("Blade Runner 2049 (2017)") != MovieGenres.sameFilmKey("Blade Runner (1982)"))
+        assertEquals("", MovieGenres.sameFilmKey("(2020)"))
+    }
+
+    @Test
     fun fourKCategoriesAreRecognised() {
         assertTrue(MovieGenres.is4k("|EN| 4K MOVIES"))
         assertTrue(MovieGenres.is4k("UHD ACTION"))

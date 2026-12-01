@@ -4,7 +4,6 @@ import android.content.Context
 import com.iptvapp.data.local.entities.VodEntity
 import com.iptvapp.data.repository.XtreamRepository
 import com.iptvapp.util.CategoryLanguage
-import com.iptvapp.util.MovieSearch
 import com.iptvapp.util.Resource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -238,7 +237,7 @@ class MovieChannels @Inject constructor(
             if (channel.titleSearchIds.isEmpty()) emptyList()
             else repository.movieChannelHolidayCandidates(channel.titleSearchIds).filter { MovieGenres.isHolidayTitle(it.name) }
         val seen = HashSet<String>()
-        return rows.filter { seen.add(MovieSearch.compact(it.name).ifEmpty { "#${it.streamId}" }) }
+        return rows.filter { seen.add(MovieGenres.sameFilmKey(it.name).ifEmpty { "#${it.streamId}" }) }
     }
 
     private suspend fun movieLineup(

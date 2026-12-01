@@ -61,6 +61,19 @@ object MovieGenres {
     /** The genres [categoryName] belongs to (Christmas included; whether it's in season is the caller's call). */
     fun genresOf(categoryName: String): List<Genre> = ALL.filter { it.category.containsMatchIn(categoryName) }
 
+    private val year = Regex("""\b(19|20)\d{2}\b""")
+
+    /**
+     * What makes two catalog entries the same film: the bare title plus its release year, so an
+     * HD and a 4K copy match but "Halloween (1978)" and "Halloween (2018)" don't. Empty when the
+     * title has no words.
+     */
+    fun sameFilmKey(name: String): String {
+        val title = com.iptvapp.util.MovieSearch.compact(name)
+        if (title.isEmpty()) return ""
+        return title + "|" + (year.findAll(name).lastOrNull()?.value ?: "")
+    }
+
     /** Whether [categoryName] is a 4K copy of something (pooled copies prefer the HD one). */
     fun is4k(categoryName: String): Boolean = Regex("""\b(4k|uhd)\b""", RegexOption.IGNORE_CASE).containsMatchIn(categoryName)
 }
