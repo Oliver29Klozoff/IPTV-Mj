@@ -98,6 +98,7 @@ class MovieChannels @Inject constructor(
      * the next title is played from the start instead (joining for the end credits helps nobody).
      */
     suspend fun tune(channel: Channel, nowMs: Long = System.currentTimeMillis()): Tune? {
+        val provider = repository.movieChannelProvider() ?: return null
         val airing = airing(channel, nowMs) ?: return null
         var slot = airing.now
         var offset = slot.progressMs(nowMs)
@@ -110,6 +111,9 @@ class MovieChannels @Inject constructor(
             if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext)
             else repository.getVodStreamUrl(t.vodStreamId, t.ext)
         }
+        // The title's id belongs to the login the schedule was made with; the link uses the current
+        // one. If they differ, the link would be to something else.
+        if (repository.movieChannelProvider() != provider) return null
         return Tune(channel, t, url, offset, slot.startMs, slot.endMs)
     }
 
@@ -120,7 +124,8 @@ class MovieChannels @Inject constructor(
         val day = MovieChannelSchedule.dayNumber(dayStart, zone)
         // Kids-safe is part of the key: switching it on must not keep serving a line-up built without it.
         val kidsSafe = repository.movieChannelKidsSafe()
-        val cacheKey = "${provider.hashCode()}|$kidsSafe|${channel.key}|$day"
+        // The whole login, not a hash of it: two logins can share a hash.
+        val cacheKey = "$provider|$kidsSafe|${channel.key}|$day"
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
         // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
         val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }
@@ -140,7 +145,7 @@ class MovieChannels @Inject constructor(
                 if (slots.isNotEmpty() && sameLogin) lineups[cacheKey] = slots
                 buildLocks.remove(cacheKey)
             }
-            slots
+            if (sameLogin) slots else emptyList()
         }
     }
 
@@ -177,7 +182,7 @@ class MovieChannels @Inject constructor(
 
     // Kept per provider login: two providers can use the same series id for different shows.
     private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> {
-        val key = "${provider.hashCode()}|$seriesId"
+        val key = "$provider|$seriesId"
         synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
         val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
         // Asked with whatever login is current: if that's no longer [provider], it isn't this one's.

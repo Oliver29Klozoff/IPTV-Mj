@@ -81,7 +81,7 @@ class MovieChannelsTest {
                 "get_series_info" -> {
                     seriesInfoCalls.incrementAndGet()
                     // Another provider's series 7 is a different show with its own episode ids.
-                    if (request.url.host == "other.test") otherSeriesInfo else seriesInfo
+                    if (request.url.host == "other.test" || request.url.queryParameter("username") == "BB") otherSeriesInfo else seriesInfo
                 }
                 else -> "[]"
             }
@@ -247,6 +247,19 @@ class MovieChannelsTest {
         val again = channels()
         again.lineup(again.channels().first(), System.currentTimeMillis())
         assertTrue(vodInfoCalls.get() >= 1)
+    }
+
+    @Test
+    fun loginsWithTheSameHashKeepTheirOwnChannels() = runBlocking {
+        // "Aa" and "BB" hash alike, and so do the two logins built from them.
+        assertEquals("http://provider.test Aa".hashCode(), "http://provider.test BB".hashCode())
+        prefs.saveCredentials("http://provider.test", "Aa", "p")
+        val mc = channels()
+        val series = mc.channels().first { it.kind == MovieChannels.Kind.SERIES }
+        assertTrue(mc.lineup(series, System.currentTimeMillis()).none { it.item.id == "e91" })
+        prefs.saveCredentials("http://provider.test", "BB", "p")
+        assertTrue(mc.lineup(series, System.currentTimeMillis()).all { it.item.id == "e91" })
+        assertEquals("e91", mc.tune(series)!!.title.id)
     }
 
     @Test
