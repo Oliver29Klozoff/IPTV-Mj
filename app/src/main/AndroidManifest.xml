@@ -176,6 +176,12 @@
             android:exported="false"
             android:screenOrientation="unspecified" />
 
+        <!-- Movie Channels: movie and series categories as always-on channels (MovieChannels). -->
+        <activity
+            android:name=".ui.moviechannels.MovieChannelsActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
         <!-- Watch stats: live viewing over 30 days and channels that keep dropping (WatchStats). -->
         <activity
             android:name=".ui.stats.WatchStatsActivity"

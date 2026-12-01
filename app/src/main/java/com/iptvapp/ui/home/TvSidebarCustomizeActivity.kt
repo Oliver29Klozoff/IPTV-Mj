@@ -231,6 +231,7 @@ class TvSidebarCustomizeActivity : com.iptvapp.ui.MktvActivity() {
         TvSidebar.Entry.SERIES -> "▤"
         TvSidebar.Entry.GUIDE -> "▦"
         TvSidebar.Entry.SPORTS -> "⚑"
+        TvSidebar.Entry.MOVIE_CHANNELS -> "▣"
         TvSidebar.Entry.SEARCH -> "⌕"
         TvSidebar.Entry.VOICE -> "◉"
         TvSidebar.Entry.RECORDINGS -> "⏺"

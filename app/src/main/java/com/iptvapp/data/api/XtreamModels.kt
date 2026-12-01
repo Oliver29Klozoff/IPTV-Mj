@@ -86,6 +86,9 @@ data class VodInfoDetail(
     @SerializedName("duration") val duration: String?,
     @SerializedName("rating") val rating: String?,
     @SerializedName("backdrop_path") val backdropPath: List<String>?,
+    // Seconds, sent as a number or as text depending on the panel (read as text either way).
+    // Movie Channels takes the running time from this, or from [duration].
+    @SerializedName("duration_secs") val durationSecs: String? = null,
     // A bare YouTube video ID (e.g. "dQw4w9WgXcQ"), not a full URL — most Xtream panels that
     // populate this at all send just the ID. Empty string or absent when the provider has no
     // trailer for this title, which is common.
@@ -146,7 +149,10 @@ data class Episode(
 )
 
 data class EpisodeInfo(
-    @SerializedName("plot") val plot: String?
+    @SerializedName("plot") val plot: String?,
+    // The episode's running time, for Movie Channels' series marathons: seconds, or "00:45:00".
+    @SerializedName("duration_secs") val durationSecs: String? = null,
+    @SerializedName("duration") val duration: String? = null
 )
 
 data class EpgResponse(

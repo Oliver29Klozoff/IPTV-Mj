@@ -43,6 +43,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -194,6 +195,15 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var previousZapStreamId: Int = -1
     private var previousTitle: String = ""
     private var isVod: Boolean = false
+    // Movie Channels: the channel this title is playing on (null for an ordinary movie or episode),
+    // and the title's place in that channel's schedule. Up/Down and CH+/- change channel; when the
+    // title ends the channel carries on with the next one.
+    private var movieChannelKey: String? = null
+    private var movieChannelSlotStart = 0L
+    private var movieChannelSlotEnd = 0L
+    private var movieChannelTuning = false
+    private var movieChannelTuneJob: kotlinx.coroutines.Job? = null
+    private val MOVIE_CHANNEL_RETRY_MS = 30_000L
     // A locally recorded file played back from the Recordings screen — always launched with
     // is_vod=true too (a finished recording behaves like VOD: seekable, no live-edge concept, and
     // Trakt-scrobblable via the existing isVod movie-title path using programTitle/channelName as
@@ -400,6 +410,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var resizeModeIndex = 0
 
     @Inject lateinit var repository: XtreamRepository
+    @Inject lateinit var movieChannels: com.iptvapp.data.moviechannels.MovieChannels
     @Inject lateinit var smartChannels: com.iptvapp.data.smart.SmartChannelStore
     @Inject lateinit var okHttpClient: OkHttpClient
     @Inject lateinit var prefs: com.iptvapp.data.local.PreferencesManager
@@ -639,6 +650,14 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         serverIndex = intent.getIntExtra("server_index", -1)
         mergedStreamId = intent.getIntExtra("merged_stream_id", -1)
         isVod = intent.getBooleanExtra("is_vod", false)
+        movieChannelKey = intent.getStringExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_CHANNEL)
+            ?.takeIf { isVod && it.isNotBlank() }
+        movieChannelSlotStart = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLOT_START, 0L)
+        movieChannelSlotEnd = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLOT_END, 0L)
+        // Arrived by changing channel: keep the controls down, as a live zap does.
+        if (movieChannelKey != null && intent.getBooleanExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_ZAP, false)) {
+            suppressOverlayOnReady = true
+        }
         isRecordingPlayback = intent.getBooleanExtra("is_recording", false)
         recordingSource = intent.getStringExtra("recording_path") ?: ""
         commercialReviewAt = intent.getLongExtra("commercial_review", -1L)
@@ -777,7 +796,137 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
 
         // An accepted handoff already chose where to start: no second "Resume from…?" question.
-        if (isVod && resumePositionMs > 0L && handoffTx == null) showResumeDialog()
+        // A Movie Channel joins its title where the schedule is: nothing to ask.
+        if (movieChannelKey != null) {
+            showMovieChannelOsd()
+            followMovieChannelSchedule()
+            // A sleep timer set before the channel moved on keeps its bedtime.
+            val bedtime = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, 0L)
+            if (bedtime > 0L && savedInstanceState == null) armSleepTimer((bedtime - System.currentTimeMillis()).coerceAtLeast(1_000L))
+        }
+        else if (isVod && resumePositionMs > 0L && handoffTx == null) showResumeDialog()
+    }
+
+    /** The tune banner for a Movie Channel: its number and name, the title and how far in it is. */
+    private fun showMovieChannelOsd() {
+        val key = movieChannelKey ?: return
+        lifecycleScope.launch {
+            val channel = try { movieChannels.channels().firstOrNull { it.key == key } } catch (_: Exception) { null }
+            binding.tvOsdChannelName.text = channel?.let { "CH ${it.number} · ${it.name}" } ?: streamTitle
+            binding.tvOsdEpg.text = streamTitle
+            val span = movieChannelSlotEnd - movieChannelSlotStart
+            binding.osdEpgProgress.progress = if (span > 0)
+                ((System.currentTimeMillis() - movieChannelSlotStart) * 100 / span).toInt().coerceIn(0, 100) else 0
+            binding.channelOsd.visibility = View.VISIBLE
+            osdHandler.removeCallbacks(hideOsdRunnable)
+            osdHandler.postDelayed(hideOsdRunnable, prefs.accessibilityNow().tuneBannerMs)
+        }
+    }
+
+    /**
+     * A Movie Channel moves on when its title's slot ends, as TV does, even if the file runs
+     * longer, was paused, or the day's line-up changes at 5 a.m. Only while this screen is shown.
+     * Coming back to it from the background rejoins the channel where the schedule is now (the
+     * player was released meanwhile and would otherwise start the title over).
+     */
+    private fun followMovieChannelSchedule() {
+        val end = movieChannelSlotEnd
+        if (movieChannelKey == null || end <= 0L) return
+        // Restored by the system (after MKTV was closed in the background): the saved place is
+        // stale, so the first start already rejoins the channel where the schedule is now.
+        var startedBefore = restoredFromState
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                if (startedBefore) {
+                    keepTuningMovieChannel(rejoin = true)
+                    return@repeatOnLifecycle
+                }
+                startedBefore = true
+                val wait = end - System.currentTimeMillis()
+                if (wait > 0) kotlinx.coroutines.delay(wait)
+                keepTuningMovieChannel(rejoin = false)
+            }
+        }
+        // Put away: a channel change still loading is dropped (coming back rejoins the channel).
+        lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
+                movieChannelTuneJob?.cancel()
+                movieChannelTuneJob = null
+                movieChannelTuning = false
+            }
+        })
+    }
+
+    /**
+     * Movie Channels: [delta] +1/-1 tunes the next/previous channel; 0 means this title ended, so
+     * the same channel carries on with what's next (from the scheduled end at the earliest, so a
+     * file shorter than its listed running time doesn't start the same title again). A channel
+     * with nothing to play is skipped.
+     */
+    private fun tuneMovieChannel(delta: Int, rejoin: Boolean = false) {
+        if (movieChannelKey == null || movieChannelTuning) return
+        movieChannelTuneJob = lifecycleScope.launch { tuneMovieChannelNow(delta, rejoin, quiet = false) }
+    }
+
+    /**
+     * The channel moving on by itself (title over, or back from the background): tried again
+     * every 30 s until it works, for as long as this screen is shown (the provider may be down
+     * for a moment). Runs inside followMovieChannelSchedule's repeatOnLifecycle, so stopping ends it.
+     */
+    private suspend fun keepTuningMovieChannel(rejoin: Boolean) {
+        var first = true
+        while (!tuneMovieChannelNow(0, rejoin, quiet = !first)) {
+            first = false
+            kotlinx.coroutines.delay(MOVIE_CHANNEL_RETRY_MS)
+        }
+    }
+
+    /**
+     * The title ended (perhaps before its slot did): the channel carries on, retrying like
+     * [keepTuningMovieChannel]. The job is the one onStop cancels; coming back rejoins the channel.
+     */
+    private fun carryOnMovieChannel() {
+        if (movieChannelKey == null || movieChannelTuneJob?.isActive == true) return
+        movieChannelTuneJob = lifecycleScope.launch { keepTuningMovieChannel(rejoin = false) }
+    }
+
+    /** One try at [tuneMovieChannel]; true when the next player was opened. */
+    private suspend fun tuneMovieChannelNow(delta: Int, rejoin: Boolean, quiet: Boolean): Boolean {
+        val key = movieChannelKey ?: return false
+        if (movieChannelTuning) return false
+        movieChannelTuning = true
+        run {
+            try {
+                val list = movieChannels.channels()
+                if (list.isEmpty()) return@run
+                var i = list.indexOfFirst { it.key == key }.coerceAtLeast(0)
+                val step = if (delta < 0) -1 else 1
+                for (attempt in 0 until list.size) {
+                    if (delta != 0 || attempt > 0) i = Math.floorMod(i + step, list.size)
+                    // A rejoin takes the channel as it is now; an ended title, from its scheduled end.
+                    val at = if (delta == 0 && attempt == 0 && !rejoin) maxOf(System.currentTimeMillis(), movieChannelSlotEnd) else System.currentTimeMillis()
+                    val tune = try { movieChannels.tune(list[i], at) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { null } ?: continue
+                    // Put away while this loaded: don't open a player in the background. Coming
+                    // back rejoins the channel (followMovieChannelSchedule).
+                    if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
+                    com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this@PlayerActivity, tune.channel.key)
+                    val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune, zap = true)
+                    // This screen's sleep timer ends with it: the next one takes over the bedtime.
+                    if (sleepTimer != null && sleepDeadlineMs > 0L) {
+                        next.putExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, sleepDeadlineMs)
+                    }
+                    finish()
+                    startActivity(next)
+                    return true
+                }
+            } finally {
+                movieChannelTuning = false
+            }
+        }
+        if (!quiet) Toast.makeText(this@PlayerActivity, "Nothing is on Movie Channels right now.", Toast.LENGTH_LONG).show()
+        return false
     }
 
     // Data for whichever advance action is actually available right now (next episode in the
@@ -3047,7 +3196,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private fun setupChannelZones() {
         binding.zonePrevious.setOnClickListener {
             if (binding.guideContainer.visibility == View.VISIBLE) return@setOnClickListener
-            if (isVod) {
+            // A Movie Channel changes channel from the edges, as live TV does.
+            if (movieChannelKey != null) tuneMovieChannel(-1)
+            else if (isVod) {
                 vodSeekTo(vodPositionMs() - nextVodSkipAmountMs())
                 notifyPartyStateChange()
                 updateSeekBar()
@@ -3059,7 +3210,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
         binding.zoneNext.setOnClickListener {
             if (binding.guideContainer.visibility == View.VISIBLE) return@setOnClickListener
-            if (isVod) {
+            if (movieChannelKey != null) tuneMovieChannel(1)
+            else if (isVod) {
                 vodSeekTo(vodPositionMs() + nextVodSkipAmountMs())
                 notifyPartyStateChange()
                 updateSeekBar()
@@ -3658,6 +3810,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                                 // A Start Over replay ran out (the show ended or it caught up with now).
                                 if (startedOverFromLive) backToLive()
                                 else if (handleTimeshiftEnded()) Unit
+                                else if (movieChannelKey != null) carryOnMovieChannel()
                                 else if (!isVod) scheduleRetry()
                                 else showUpNextIfAvailable()
                                 if (isVod) traktScrobble(::scrobbleStopCall, progressOverride = 100f)
@@ -3756,7 +3909,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     }
 
     private fun traktScrobble(call: suspend (Float) -> Unit, progressOverride: Float? = null) {
-        if (!isVod || isCatchup) return
+        // Joining a Movie Channel part-way isn't watching the film: nothing goes to Trakt.
+        if (!isVod || isCatchup || movieChannelKey != null) return
         val progress = progressOverride ?: scrobbleProgress()
         // Uses a process-wide scope, not lifecycleScope — finish()'s stop-scrobble call must
         // survive the activity being destroyed right after this is fired.
@@ -6049,7 +6203,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     }
 
     private fun saveVodProgress() {
-        if (!isVod || isCatchup) return
+        // A Movie Channel's title wasn't started by you: it stays out of your progress.
+        if (!isVod || isCatchup || movieChannelKey != null) return
         val watched = player?.currentPosition ?: return
         val duration = player?.duration ?: return
         if (duration <= 0) return
@@ -7657,11 +7812,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 // Record/etc.), same as LEFT/RIGHT already do below. Channel-zap only applies
                 // when the overlay is hidden and up/down has nothing else to navigate.
                 isOverlayVisible -> { resetHideTimer(); super.onKeyDown(keyCode, event) }
+                movieChannelKey != null -> { tuneMovieChannel(1); true }
                 !isVod -> { suppressOverlayOnReady = true; nextChannel(); showChannelOsd(); true }
                 else -> { showOverlay(); true }
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> when {
                 isOverlayVisible -> { resetHideTimer(); super.onKeyDown(keyCode, event) }
+                movieChannelKey != null -> { tuneMovieChannel(-1); true }
                 !isVod -> { suppressOverlayOnReady = true; previousChannel(); showChannelOsd(); true }
                 else -> { showOverlay(); true }
             }
@@ -7716,8 +7873,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 else -> true
             }
             // Dedicated channel keys (and the phone remote's CH buttons): zap even with the controls open.
-            KeyEvent.KEYCODE_CHANNEL_UP -> { if (!isVod) zapWithBanner { nextChannel() }; true }
-            KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (!isVod) zapWithBanner { previousChannel() }; true }
+            KeyEvent.KEYCODE_CHANNEL_UP -> { if (movieChannelKey != null) tuneMovieChannel(1) else if (!isVod) zapWithBanner { nextChannel() }; true }
+            KeyEvent.KEYCODE_CHANNEL_DOWN -> { if (movieChannelKey != null) tuneMovieChannel(-1) else if (!isVod) zapWithBanner { previousChannel() }; true }
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                 requestTimeshiftPlayback(!timeshiftIntendedPlaying())
                 updatePlayPauseButton(); notifyPartyStateChange(); if (!isVod) refreshTimeshiftUi(); true

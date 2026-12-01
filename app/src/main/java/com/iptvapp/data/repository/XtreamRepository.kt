@@ -981,6 +981,23 @@ class XtreamRepository @Inject constructor(
     fun getVodCategories(): Flow<List<CategoryEntity>> = db.categoryDao().getCategoriesByType("vod").kidsSafe({ it.categoryName })
 
     fun getVodByCategory(categoryId: String): Flow<List<VodEntity>> = db.vodDao().getVodByCategory(categoryId)
+
+    // Movie Channels: one category's movies or series as a channel plays them (Kids-safe applies).
+    suspend fun movieChannelMovies(categoryId: String): List<VodEntity> =
+        db.vodDao().getVodByCategory(categoryId).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+
+    suspend fun movieChannelSeries(categoryId: String): List<SeriesEntity> =
+        db.seriesDao().getSeriesByCategory(categoryId).kidsSafeIn("series", { it.name }, { it.categoryId }).first()
+
+    /** Movie and series categories that have anything in them. */
+    suspend fun movieChannelFilledCategories(): Pair<Set<String>, Set<String>> =
+        db.vodDao().getCategoryIdsWithVod().toSet() to db.seriesDao().getCategoryIdsWithSeries().toSet()
+
+    /** Whether Kids-safe mode is on (Movie Channels keeps a line-up per setting). */
+    suspend fun movieChannelKidsSafe(): Boolean = prefs.kidsSafeMode.first()
+
+    /** Which login the main provider is (Movie Channels keeps running times per provider), or null. */
+    suspend fun movieChannelProvider(): String? = primaryGuideIdentity()
     fun getFavoriteVod(): Flow<List<VodEntity>> = db.vodDao().getFavoriteVod()
 
     suspend fun getVodStreamUrl(streamId: Int, containerExtension: String): String =

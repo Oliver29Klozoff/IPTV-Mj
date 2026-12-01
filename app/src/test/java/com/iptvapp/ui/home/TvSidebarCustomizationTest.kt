@@ -37,7 +37,7 @@ class TvSidebarCustomizationTest {
     fun theDefaultIsMktvsOwnOrderAllShown() {
         val d = TvSidebar.default()
         assertEquals(
-            listOf("home", "favorites", "providers", "live", "categories", "movies", "series", "guide", "sports", "search", "voice", "recordings"),
+            listOf("home", "favorites", "providers", "live", "categories", "movies", "series", "guide", "sports", "movie_channels", "search", "voice", "recordings"),
             d.map { it.id },
         )
         assertTrue(d.all { it.visible })
@@ -68,7 +68,7 @@ class TvSidebarCustomizationTest {
         assertEquals(ids.size, l.size)
         // The saved three keep their order; each missing one follows the last entry before it in MKTV's order.
         assertEquals(
-            listOf("guide", "live", "home", "favorites", "providers", "categories", "movies", "series", "sports", "search", "voice", "recordings"),
+            listOf("guide", "live", "home", "favorites", "providers", "categories", "movies", "series", "sports", "movie_channels", "search", "voice", "recordings"),
             l.map { it.id },
         )
         assertFalse(TvSidebar.isShown(l, "live"))
@@ -138,7 +138,7 @@ class TvSidebarCustomizationTest {
     private fun ActivityTvHomeBinding.byId(): Map<String, View> = mapOf(
         "home" to btnTvHome, "favorites" to btnTvFavorites, "providers" to btnTvProviders, "live" to btnTvLive,
         "categories" to btnTvCategories, "movies" to btnTvMovies, "series" to btnTvSeries, "guide" to btnTvGuide,
-        "sports" to btnTvSports, "search" to btnTvSearch, "voice" to btnTvVoice, "recordings" to btnTvRecordings,
+        "sports" to btnTvSports, "movie_channels" to btnTvMovieChannels, "search" to btnTvSearch, "voice" to btnTvVoice, "recordings" to btnTvRecordings,
     )
 
     @Test
@@ -160,7 +160,7 @@ class TvSidebarCustomizationTest {
             assertEquals(id, View.GONE, buttons.getValue(id).visibility)
         }
         assertEquals(
-            listOf(b.btnTvGuide, b.btnTvHome, b.btnTvFavorites, b.btnTvLive, b.btnTvCategories, b.btnTvSports, b.btnTvSearch, b.btnTvVoice),
+            listOf(b.btnTvGuide, b.btnTvHome, b.btnTvFavorites, b.btnTvLive, b.btnTvCategories, b.btnTvSports, b.btnTvMovieChannels, b.btnTvSearch, b.btnTvVoice),
             TvSidebarLayout.shown(container),
         )
         // The remote starts at the new top entry.

@@ -5233,6 +5233,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
         binding.btnSportsRow?.setOnClickListener {
             timelineLauncher.launch(Intent(this, com.iptvapp.ui.guide.SportsActivity::class.java))
         }
+        // Movie Channels plays its pick itself.
+        binding.btnMovieChannelsRow?.setOnClickListener {
+            startActivity(Intent(this, com.iptvapp.ui.moviechannels.MovieChannelsActivity::class.java))
+        }
         binding.btnGuideRefreshRow?.setOnClickListener {
             Toast.makeText(this, "Refreshing guide…", Toast.LENGTH_SHORT).show()
             viewModel.loadGuide(forceRefresh = true)

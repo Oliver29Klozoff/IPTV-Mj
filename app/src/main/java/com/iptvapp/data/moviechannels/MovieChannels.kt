@@ -1,0 +1,305 @@
+package com.iptvapp.data.moviechannels
+
+import android.content.Context
+import com.iptvapp.data.repository.XtreamRepository
+import com.iptvapp.util.Resource
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Movie Channels: the main provider's movie and series categories as always-on channels. Each
+ * channel plays its category's titles back to back on a schedule worked out from the clock
+ * ([MovieChannelSchedule]), and tuning in joins the title already playing part-way through, like
+ * live TV.
+ *
+ * Running times come from the provider (one movie-info call per movie, once: they're kept in a
+ * small file per provider login). A series channel runs marathons: up to [MARATHON_EPISODES]
+ * episodes of one series in order, then the next series.
+ */
+@Singleton
+class MovieChannels @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val repository: XtreamRepository,
+) {
+
+    enum class Kind { MOVIES, SERIES }
+
+    data class Channel(val key: String, val number: Int, val name: String, val kind: Kind, val categoryId: String)
+
+    /** One thing a channel plays: a movie, or one episode of a series. */
+    data class Title(
+        val id: String,
+        val name: String,
+        val poster: String?,
+        val ext: String,
+        val runtimeSec: Int?,
+        val vodStreamId: Int = -1,
+        val episodeId: String? = null,
+        val seriesName: String? = null,
+    )
+
+    data class Airing(
+        val channel: Channel,
+        val now: MovieChannelSchedule.Slot<Title>,
+        val next: MovieChannelSchedule.Slot<Title>?,
+    )
+
+    /** What tuning [channel] in plays: [url] from [offsetMs] into it. */
+    data class Tune(val channel: Channel, val title: Title, val url: String, val offsetMs: Long, val slotStartMs: Long, val slotEndMs: Long)
+
+    private val zone: ZoneId get() = ZoneId.systemDefault()
+    private val lineups = object : LinkedHashMap<String, List<MovieChannelSchedule.Slot<Title>>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MovieChannelSchedule.Slot<Title>>>?) = size > MAX_LINEUPS
+    }
+    private val lineupLock = Mutex()
+    private val buildLocks = HashMap<String, Mutex>()
+    private val network = Semaphore(MAX_REQUESTS)
+    private val runtimes = HashMap<String, Int>()
+    private var runtimesProvider: String? = null
+    private val runtimesLock = Mutex()
+    private val episodesBySeries = HashMap<String, List<Title>>()
+
+    /** The channels, numbered from 1: movie categories first, then series categories. */
+    suspend fun channels(): List<Channel> = withContext(Dispatchers.IO) {
+        val (vodFilled, seriesFilled) = repository.movieChannelFilledCategories()
+        val movies = repository.getVodCategories().first().filter { it.categoryId in vodFilled }
+        val series = repository.getSeriesCategories().first().filter { it.categoryId in seriesFilled }
+        var n = 0
+        movies.map { Channel("v:${it.categoryId}", ++n, it.categoryName.trim(), Kind.MOVIES, it.categoryId) } +
+            series.map { Channel("s:${it.categoryId}", ++n, it.categoryName.trim(), Kind.SERIES, it.categoryId) }
+    }
+
+    /** What [channel] shows now and next, or null when it has nothing to play. */
+    suspend fun airing(channel: Channel, nowMs: Long = System.currentTimeMillis()): Airing? {
+        val slots = lineup(channel, nowMs)
+        val now = MovieChannelSchedule.playingAt(slots, nowMs) ?: return null
+        val next = MovieChannelSchedule.nextAfter(slots, nowMs)
+            ?: lineup(channel, now.endMs).firstOrNull() // the next schedule day's first title
+        return Airing(channel, now, next)
+    }
+
+    /**
+     * Tuning [channel] in at [nowMs]: the title on now and how far into it. Inside its last minute
+     * the next title is played from the start instead (joining for the end credits helps nobody).
+     */
+    suspend fun tune(channel: Channel, nowMs: Long = System.currentTimeMillis()): Tune? {
+        val provider = repository.movieChannelProvider() ?: return null
+        // A schedule not built yet can take a while to load (running times; tomorrow's too when
+        // today's last title is ending). Whenever loading took a moment, the answer is worked out
+        // again by the clock as it is now, from the schedules just loaded, so playback never
+        // starts behind the channel. A time in the future (the end of the title playing) stays.
+        var pick: Pair<MovieChannelSchedule.Slot<Title>, Long>? = null
+        for (pass in 0 until 3) {
+            val started = System.currentTimeMillis()
+            pick = pickAt(channel, maxOf(nowMs, started)) ?: return null
+            if (System.currentTimeMillis() - started < FRESH_MS) break
+        }
+        val (slot, offset) = pick ?: return null
+        val t = slot.item
+        val url = withContext(Dispatchers.IO) {
+            if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext)
+            else repository.getVodStreamUrl(t.vodStreamId, t.ext)
+        }
+        // The title's id belongs to the login the schedule was made with; the link uses the current
+        // one. If they differ, the link would be to something else.
+        if (repository.movieChannelProvider() != provider) return null
+        return Tune(channel, t, url, offset, slot.startMs, slot.endMs)
+    }
+
+    /** The title to play at [at] and how far into it (the next one, from its start, in the last minute). */
+    private suspend fun pickAt(channel: Channel, at: Long): Pair<MovieChannelSchedule.Slot<Title>, Long>? {
+        val slots = lineup(channel, at)
+        val now = MovieChannelSchedule.playingAt(slots, at) ?: return null
+        if (now.endMs - at >= LAST_MINUTE_MS) return now to now.progressMs(at)
+        val next = MovieChannelSchedule.nextAfter(slots, at)
+            ?: lineup(channel, now.endMs).firstOrNull() // the next schedule day's first title
+            ?: return null
+        return next to 0L
+    }
+
+    /** The day's line-up [nowMs] falls in, built once per channel and day. */
+    suspend fun lineup(channel: Channel, nowMs: Long): List<MovieChannelSchedule.Slot<Title>> {
+        val provider = repository.movieChannelProvider() ?: return emptyList()
+        val dayStart = MovieChannelSchedule.dayStartMs(nowMs, zone)
+        val day = MovieChannelSchedule.dayNumber(dayStart, zone)
+        // Kids-safe is part of the key: switching it on must not keep serving a line-up built without it.
+        val kidsSafe = repository.movieChannelKidsSafe()
+        // The whole login, not a hash of it: two logins can share a hash.
+        val cacheKey = "$provider|$kidsSafe|${channel.key}|$day"
+        lineupLock.withLock { lineups[cacheKey] }?.let { return it }
+        // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
+        val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }
+        return buildLock.withLock {
+            lineupLock.withLock { lineups[cacheKey] }?.let { return@withLock it }
+            val dayEnd = MovieChannelSchedule.nextDayStartMs(dayStart, zone)
+            val slots = withContext(Dispatchers.IO) {
+                when (channel.kind) {
+                    Kind.MOVIES -> movieLineup(channel, provider, day, dayStart, dayEnd)
+                    Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd)
+                }
+            }
+            // Built while the login changed: it may mix two providers' answers, so it isn't kept.
+            val sameLogin = repository.movieChannelProvider() == provider
+            lineupLock.withLock {
+                // An empty line-up may be a provider hiccup: build it again next time.
+                if (slots.isNotEmpty() && sameLogin) lineups[cacheKey] = slots
+                buildLocks.remove(cacheKey)
+            }
+            if (sameLogin) slots else emptyList()
+        }
+    }
+
+    private suspend fun movieLineup(channel: Channel, provider: String, day: Long, start: Long, end: Long): List<MovieChannelSchedule.Slot<Title>> {
+        val movies = repository.movieChannelMovies(channel.categoryId)
+        val titles = movies.map {
+            Title("v${it.streamId}", it.name.trim(), it.streamIcon, it.containerExtension, null, vodStreamId = it.streamId)
+        }
+        val order = MovieChannelSchedule.order(titles, { it.id }, channel.key, day)
+        loadRuntimes(provider)
+        // Look the first few running times up together; most days need about this many.
+        prefetchRuntimes(provider, order.take(PREFETCH))
+        return MovieChannelSchedule.lineup(order, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { runtime(provider, it) }
+    }
+
+    private suspend fun seriesLineup(channel: Channel, provider: String, day: Long, start: Long, end: Long): List<MovieChannelSchedule.Slot<Title>> {
+        val shows = repository.movieChannelSeries(channel.categoryId)
+        val order = MovieChannelSchedule.order(shows, { it.seriesId.toString() }, channel.key, day)
+        val needSec = (end - start) / 1000
+        val titles = ArrayList<Title>()
+        var sec = 0L
+        for (show in order) {
+            if (sec >= needSec) break
+            val episodes = episodes(provider, show.seriesId, show.name.trim(), show.cover)
+            if (episodes.isEmpty()) continue
+            // Each day picks the marathon up at a different place in the series.
+            val from = ((day * MARATHON_EPISODES) % episodes.size).toInt()
+            val run = (0 until minOf(MARATHON_EPISODES, episodes.size)).map { episodes[(from + it) % episodes.size] }
+            titles += run
+            sec += run.sumOf { MovieChannelSchedule.usableSec(it.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC).toLong() }
+        }
+        return MovieChannelSchedule.lineup(titles, start, end, MovieChannelSchedule.DEFAULT_EPISODE_SEC) { it.runtimeSec }
+    }
+
+    // Kept per provider login: two providers can use the same series id for different shows.
+    private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> {
+        val key = "$provider|$seriesId"
+        synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
+        val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
+        // Asked with whatever login is current: if that's no longer [provider], it isn't this one's.
+        if (repository.movieChannelProvider() != provider) return emptyList()
+        val data = (info as? Resource.Success)?.data ?: return emptyList()
+        val list = data.episodes.orEmpty().values.flatten()
+            .sortedWith(compareBy({ it.season }, { it.episodeNum }))
+            .map { e ->
+                val runtime = MovieChannelSchedule.parseSeconds(e.info?.durationSecs) ?: MovieChannelSchedule.parseDuration(e.info?.duration)
+                Title(
+                    "e${e.id}", "S${e.season} E${e.episodeNum} · ${e.title.trim()}", cover, e.containerExtension, runtime,
+                    episodeId = e.id, seriesName = seriesName,
+                )
+            }
+        synchronized(episodesBySeries) {
+            if (episodesBySeries.size > MAX_SERIES_CACHED) episodesBySeries.clear()
+            episodesBySeries[key] = list
+        }
+        return list
+    }
+
+    // ---- Running times: looked up once per movie and kept per provider login ----
+
+    private fun runtimesFile(provider: String): File {
+        val hash = MessageDigest.getInstance("SHA-256").digest(provider.toByteArray())
+            .take(8).joinToString("") { "%02x".format(it) }
+        return File(context.filesDir, "movie_channels/runtimes-$hash.json")
+    }
+
+    private suspend fun loadRuntimes(provider: String) = runtimesLock.withLock {
+        if (runtimesProvider == provider) return@withLock
+        runtimes.clear()
+        runtimesProvider = provider
+        try {
+            val f = runtimesFile(provider)
+            if (f.exists()) {
+                val o = JSONObject(f.readText())
+                for (k in o.keys()) runtimes[k] = o.optInt(k)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private suspend fun saveRuntimes(provider: String) = runtimesLock.withLock {
+        if (runtimesProvider != provider) return@withLock
+        try {
+            val f = runtimesFile(provider)
+            f.parentFile?.mkdirs()
+            val tmp = File(f.path + ".tmp")
+            tmp.writeText(JSONObject(runtimes.filterValues { it >= 0 } as Map<*, *>).toString())
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        } catch (_: Exception) {
+        }
+    }
+
+    private suspend fun prefetchRuntimes(provider: String, titles: List<Title>) = coroutineScope {
+        val missing = runtimesLock.withLock { titles.filter { it.id !in runtimes } }
+        if (missing.isEmpty()) return@coroutineScope
+        missing.map { t -> async { fetchRuntime(provider, t) } }.awaitAll()
+        saveRuntimes(provider)
+    }
+
+    /** A movie's running time in seconds, or null when the provider doesn't say. */
+    private suspend fun runtime(provider: String, t: Title): Int? {
+        val known = runtimesLock.withLock { runtimes[t.id] }
+        val sec = known ?: fetchRuntime(provider, t).also { saveRuntimes(provider) }
+        return sec.takeIf { it > 0 }
+    }
+
+    /**
+     * Asks the provider once. A "don't know" answer is kept as 0 (a running time that turned up
+     * later would move the rest of the day's schedule while people were watching it). A failed
+     * call is kept as [FAILED] for this run only, so it's asked again after a restart.
+     */
+    private suspend fun fetchRuntime(provider: String, t: Title): Int {
+        val info = network.withPermit { repository.fetchVodInfo(t.vodStreamId) }
+        // The login changed while asking: the answer may be another provider's. Keep nothing.
+        if (repository.movieChannelProvider() != provider) return FAILED
+        val sec = if (info is Resource.Success) {
+            val detail = info.data.info
+            MovieChannelSchedule.parseSeconds(detail?.durationSecs) ?: MovieChannelSchedule.parseDuration(detail?.duration) ?: 0
+        } else FAILED
+        runtimesLock.withLock { if (runtimesProvider == provider) runtimes[t.id] = sec }
+        return sec
+    }
+
+    companion object {
+        const val EXTRA_CHANNEL = "movie_channel"
+        const val EXTRA_SLOT_START = "movie_channel_slot_start"
+        const val EXTRA_SLOT_END = "movie_channel_slot_end"
+        /** Set when the player changes channel itself: no controls pop up, so Up/Down keeps surfing. */
+        const val EXTRA_ZAP = "movie_channel_zap"
+        /** A sleep timer's bedtime (wall clock), carried to the next title's player. */
+        const val EXTRA_SLEEP_AT = "movie_channel_sleep_at"
+        const val MARATHON_EPISODES = 6
+        private const val PREFETCH = 14
+        private const val MAX_REQUESTS = 6
+        private const val MAX_LINEUPS = 160
+        private const val MAX_SERIES_CACHED = 200
+        private const val LAST_MINUTE_MS = 60_000L
+        private const val FAILED = -1
+        /** A pick that took longer than this (loading a schedule) is worked out again. */
+        private const val FRESH_MS = 1_000L
+    }
+}
