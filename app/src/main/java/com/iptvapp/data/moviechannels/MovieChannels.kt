@@ -133,9 +133,11 @@ class MovieChannels @Inject constructor(
                     Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd)
                 }
             }
+            // Built while the login changed: it may mix two providers' answers, so it isn't kept.
+            val sameLogin = repository.movieChannelProvider() == provider
             lineupLock.withLock {
                 // An empty line-up may be a provider hiccup: build it again next time.
-                if (slots.isNotEmpty()) lineups[cacheKey] = slots
+                if (slots.isNotEmpty() && sameLogin) lineups[cacheKey] = slots
                 buildLocks.remove(cacheKey)
             }
             slots
@@ -178,6 +180,8 @@ class MovieChannels @Inject constructor(
         val key = "${provider.hashCode()}|$seriesId"
         synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
         val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
+        // Asked with whatever login is current: if that's no longer [provider], it isn't this one's.
+        if (repository.movieChannelProvider() != provider) return emptyList()
         val data = (info as? Resource.Success)?.data ?: return emptyList()
         val list = data.episodes.orEmpty().values.flatten()
             .sortedWith(compareBy({ it.season }, { it.episodeNum }))
@@ -250,6 +254,8 @@ class MovieChannels @Inject constructor(
      */
     private suspend fun fetchRuntime(provider: String, t: Title): Int {
         val info = network.withPermit { repository.fetchVodInfo(t.vodStreamId) }
+        // The login changed while asking: the answer may be another provider's. Keep nothing.
+        if (repository.movieChannelProvider() != provider) return FAILED
         val sec = if (info is Resource.Success) {
             val detail = info.data.info
             MovieChannelSchedule.parseSeconds(detail?.durationSecs) ?: MovieChannelSchedule.parseDuration(detail?.duration) ?: 0

@@ -63,6 +63,7 @@ class MovieChannelsTest {
         "1":[{"id":"91","episode_num":1,"title":"Elsewhere","container_extension":"mkv","season":1,"info":{"duration_secs":900}}]}}"""
 
     private lateinit var prefs: PreferencesManager
+    @Volatile private var switchLoginOnVodInfo: String? = null
 
     @Before
     fun setUp() {
@@ -72,7 +73,11 @@ class MovieChannelsTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val body = when (request.url.queryParameter("action")) {
-                "get_vod_info" -> { vodInfoCalls.incrementAndGet(); vodInfo(request.url.queryParameter("vod_id")!!.toInt()) }
+                "get_vod_info" -> {
+                    vodInfoCalls.incrementAndGet()
+                    switchLoginOnVodInfo?.let { url -> switchLoginOnVodInfo = null; runBlocking { prefs.saveCredentials(url, "u2", "p2") } }
+                    vodInfo(request.url.queryParameter("vod_id")!!.toInt())
+                }
                 "get_series_info" -> {
                     seriesInfoCalls.incrementAndGet()
                     // Another provider's series 7 is a different show with its own episode ids.
@@ -226,6 +231,22 @@ class MovieChannelsTest {
         assertTrue(mc.lineup(action, System.currentTimeMillis()).any { it.item.vodStreamId == 5 })
         prefs.setActiveProfileKids(true)
         assertTrue(mc.lineup(action, System.currentTimeMillis()).none { it.item.vodStreamId == 5 })
+    }
+
+    @Test
+    fun answersArrivingAfterALoginChangeAreNotKeptForTheOldOne() = runBlocking {
+        val mc = channels()
+        val action = mc.channels().first()
+        // The login changes while the first running time is being asked for.
+        switchLoginOnVodInfo = "http://other.test"
+        mc.lineup(action, System.currentTimeMillis())
+        // Back on the first login: the answer that came in after the change was not kept for it, so
+        // at least that movie is asked again (the others may have answered before the change).
+        prefs.saveCredentials("http://provider.test", "u", "p")
+        vodInfoCalls.set(0)
+        val again = channels()
+        again.lineup(again.channels().first(), System.currentTimeMillis())
+        assertTrue(vodInfoCalls.get() >= 1)
     }
 
     @Test

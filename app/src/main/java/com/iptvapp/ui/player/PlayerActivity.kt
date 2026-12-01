@@ -813,14 +813,21 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     /**
      * A Movie Channel moves on when its title's slot ends, as TV does, even if the file runs
-     * longer, was paused, or the day's line-up changes at 5 a.m. Only while this screen is shown:
-     * coming back to it after the slot ended moves on at once.
+     * longer, was paused, or the day's line-up changes at 5 a.m. Only while this screen is shown.
+     * Coming back to it from the background rejoins the channel where the schedule is now (the
+     * player was released meanwhile and would otherwise start the title over).
      */
     private fun followMovieChannelSchedule() {
         val end = movieChannelSlotEnd
         if (movieChannelKey == null || end <= 0L) return
+        var startedBefore = false
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                if (startedBefore) {
+                    tuneMovieChannel(0, rejoin = true)
+                    return@repeatOnLifecycle
+                }
+                startedBefore = true
                 val wait = end - System.currentTimeMillis()
                 if (wait > 0) kotlinx.coroutines.delay(wait)
                 tuneMovieChannel(0)
@@ -834,7 +841,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
      * file shorter than its listed running time doesn't start the same title again). A channel
      * with nothing to play is skipped.
      */
-    private fun tuneMovieChannel(delta: Int) {
+    private fun tuneMovieChannel(delta: Int, rejoin: Boolean = false) {
         val key = movieChannelKey ?: return
         if (movieChannelTuning) return
         movieChannelTuning = true
@@ -846,7 +853,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 val step = if (delta < 0) -1 else 1
                 for (attempt in 0 until list.size) {
                     if (delta != 0 || attempt > 0) i = Math.floorMod(i + step, list.size)
-                    val at = if (delta == 0 && attempt == 0) maxOf(System.currentTimeMillis(), movieChannelSlotEnd) else System.currentTimeMillis()
+                    // A rejoin takes the channel as it is now; an ended title, from its scheduled end.
+                    val at = if (delta == 0 && attempt == 0 && !rejoin) maxOf(System.currentTimeMillis(), movieChannelSlotEnd) else System.currentTimeMillis()
                     val tune = try { movieChannels.tune(list[i], at) } catch (_: Exception) { null } ?: continue
                     com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this@PlayerActivity, tune.channel.key)
                     val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune)
