@@ -236,8 +236,16 @@ class MovieChannels @Inject constructor(
         val rows = channel.categoryIds.flatMap { repository.movieChannelMovies(it) } +
             if (channel.titleSearchIds.isEmpty()) emptyList()
             else repository.movieChannelHolidayCandidates(channel.titleSearchIds).filter { MovieGenres.isHolidayTitle(it.name) }
+        // [Channel.categoryIds] is in HD-first order already (see channels()), but the title search
+        // comes back newest first. [Channel.titleSearchIds] holds every category, HD first: put all
+        // rows in that order (a stable sort), so the copy kept is the HD one.
+        val ordered = if (channel.titleSearchIds.isEmpty()) rows else {
+            val position = HashMap<String, Int>()
+            channel.titleSearchIds.forEachIndexed { i, id -> position.putIfAbsent(id, i) }
+            rows.sortedBy { position[it.categoryId] ?: Int.MAX_VALUE }
+        }
         val seen = HashSet<String>()
-        return rows.filter { seen.add(MovieGenres.sameFilmKey(it.name).ifEmpty { "#${it.streamId}" }) }
+        return ordered.filter { seen.add(MovieGenres.sameFilmKey(it.name).ifEmpty { "#${it.streamId}" }) }
     }
 
     private suspend fun movieLineup(

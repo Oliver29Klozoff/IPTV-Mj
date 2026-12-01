@@ -175,6 +175,9 @@ class MovieChannelsTest {
             movie(42, "10").copy(name = "Elf (2003)"),
             movie(43, "10").copy(name = "Self Reliance"),
         ))
+        // A newer 4K copy of film 41: the HD one is still the copy that plays.
+        db.categoryDao().upsertCategories(listOf(CategoryEntity("40", "4K MOVIES", 0, "vod")))
+        db.vodDao().upsertVod(listOf(movie(44, "40").copy(name = "The Christmas Chronicles [4K]", added = "9999999999")))
         val mc = channels()
         assertTrue(mc.channels(july).none { it.key == "g:christmas" })
         val christmas = mc.channels(december).first()
