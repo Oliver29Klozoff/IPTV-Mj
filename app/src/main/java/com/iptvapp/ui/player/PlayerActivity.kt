@@ -2913,6 +2913,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             actions.add {}
             labels.add("    Off")
             actions.add {
+                // A subtitle still being fetched must not turn them back on.
+                subtitleGeneration++
+                subtitleJob?.cancel()
                 p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                     .build()
@@ -5585,7 +5588,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 Toast.makeText(this@PlayerActivity, "OpenSubtitles didn't answer.", Toast.LENGTH_LONG).show()
                 return@launch
             }
-            if (generation != subtitleGeneration || forUrl != streamUrl) {
+            // A quiet fetch nobody asked for: if subtitles were turned off meanwhile, that stands.
+            if (generation != subtitleGeneration || forUrl != streamUrl || (quiet && !prefs.subtitlesEnabledNow())) {
                 file.delete()
                 return@launch
             }
