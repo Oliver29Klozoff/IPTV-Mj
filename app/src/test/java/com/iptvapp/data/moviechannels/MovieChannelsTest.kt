@@ -11,6 +11,8 @@ import com.iptvapp.data.local.entities.CategoryEntity
 import com.iptvapp.data.local.entities.SeriesEntity
 import com.iptvapp.data.local.entities.VodEntity
 import com.iptvapp.data.repository.XtreamRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -83,7 +85,7 @@ class MovieChannelsTest {
                     // Another provider's series 7 is a different show with its own episode ids.
                     if (request.url.host == "other.test" || request.url.queryParameter("username") == "BB") otherSeriesInfo else seriesInfo
                 }
-                else -> "[]"
+                else -> providerReplies[request.url.queryParameter("action")] ?: "[]"
             }
             okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
                 .body(body.toResponseBody("application/json".toMediaType())).build()
@@ -121,6 +123,30 @@ class MovieChannelsTest {
     // US only is on by default; most of these categories carry no US or EN tag.
     private fun channels() = MovieChannels(context, repository).also { it.usOnly = false }
     private val zone = ZoneId.systemDefault()
+
+    /** What the fake provider answers for other actions (get_vod_streams and so on); "[]" when unset. */
+    private val providerReplies = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    @Test
+    fun refreshDownloadsTheCatalogAndRebuildsTheChannels() = runBlocking {
+        val mc = channels()
+        // No holiday films yet: no Christmas channels (and that finding is kept for a while).
+        assertTrue(mc.channels(december).none { it.categoryId == MovieGenres.CHRISTMAS })
+        providerReplies["get_vod_categories"] = """[{"category_id":"10","category_name":"Action","parent_id":0}]"""
+        providerReplies["get_vod_streams"] = "[" + ((1..4).map { it to "Movie $it" } + (50 to "Elf (2003)")).joinToString(",") { (id, name) ->
+            """{"num":$id,"name":"$name","stream_type":"movie","stream_id":$id,"category_id":"10","container_extension":"mp4"}"""
+        } + "]"
+        val message = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { mc.refreshed.first() }
+        mc.refresh()
+        val said = kotlinx.coroutines.withTimeout(30_000) { message.await() }
+        assertTrue(said, said.startsWith("Refreshed: 5 movies · "))
+        // The provider listed no series this time, so the stored one is kept and the message says so.
+        assertTrue(said, said.contains("1 series were kept"))
+        assertEquals(1, mc.generation.value)
+        assertTrue(!mc.refreshing.value)
+        // Elf arrived: the Christmas Classics channel shows up straight away, not minutes later.
+        assertTrue(mc.channels(december).any { it.key == MovieGenres.CHRISTMAS_CLASSICS_KEY })
+    }
 
     @Test
     fun categoriesBecomeNumberedChannelsMoviesFirst() = runBlocking {

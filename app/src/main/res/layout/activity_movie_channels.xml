@@ -55,6 +55,19 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- Refresh: download the provider's movies and series again and rebuild the channels. -->
+        <ImageButton
+            android:id="@+id/btnMovieChannelsRefresh"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/rack_row_bg"
+            android:contentDescription="Refresh movies and series"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_settings_refresh"
+            app:tint="@color/rack_text" />
+
         <!-- US only: just the categories the provider tags US or EN. Text says On/Off. -->
         <TextView
             android:id="@+id/btnMovieChannelsUsOnly"

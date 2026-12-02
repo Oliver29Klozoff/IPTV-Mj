@@ -61,6 +61,32 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
             // Focus stays on the switch, so it can be flipped back straight away.
             load(focusRow = false)
         }
+        binding.btnMovieChannelsRefresh.setOnClickListener {
+            if (movieChannels.refreshing.value) return@setOnClickListener
+            Toast.makeText(this, "Refreshing movies and series…", Toast.LENGTH_SHORT).show()
+            movieChannels.refresh()
+        }
+        // The refresh carries on without this screen (turning the phone mid-way keeps it going).
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                launch {
+                    movieChannels.refreshing.collect { busy ->
+                        binding.btnMovieChannelsRefresh.alpha = if (busy) 0.4f else 1f
+                        binding.btnMovieChannelsRefresh.contentDescription =
+                            if (busy) "Refreshing movies and series" else "Refresh movies and series"
+                    }
+                }
+                launch {
+                    movieChannels.refreshed.collect { message ->
+                        Toast.makeText(this@MovieChannelsActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                // A refresh finished (here or while the player was up): list the channels again.
+                movieChannels.generation.collect { gen ->
+                    if (loadedGeneration != -1 && gen != loadedGeneration) load(focusRow = false)
+                }
+            }
+        }
         lifecycleScope.launch {
             val accent = com.iptvapp.util.RackAccent.load(prefs)
             binding.tvMovieChannelsTitle.setTextColor(accent.start)
@@ -87,12 +113,15 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private var loadJob: Job? = null
+    /** Which refresh the rows were listed after ([MovieChannels.generation]); -1 before the first listing. */
+    private var loadedGeneration = -1
     private var allChannels: List<MovieChannels.Channel> = emptyList()
     /** The genre tab showing (a genre id), or null for All. */
     private var tab: String? = null
 
     /** Lists the channels; [focusRow] puts focus on the channel last watched. */
     private fun load(focusRow: Boolean) {
+        loadedGeneration = movieChannels.generation.value
         loadJob?.cancel()
         loadJob = lifecycleScope.launch {
             val channels = try { movieChannels.channels() }
@@ -109,8 +138,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 adapter.submit(emptyList())
                 binding.tvMovieChannelsEmpty.visibility = View.VISIBLE
                 binding.tvMovieChannelsEmpty.text =
-                    if (movieChannels.usOnly) "No categories tagged US or English. Select US ONLY at the top to show every category, or refresh the catalog in Settings."
-                    else "No movie or series categories yet. Movie Channels are made from your provider's Movies and Series: refresh the catalog in Settings, then come back."
+                    if (movieChannels.usOnly) "No categories tagged US or English. Select US ONLY at the top to show every category, or select Refresh to download your movies and series again."
+                    else "No movie or series categories yet. Movie Channels are made from your provider's Movies and Series: select Refresh at the top to download them."
                 return@launch
             }
             binding.tvMovieChannelsEmpty.visibility = View.GONE
