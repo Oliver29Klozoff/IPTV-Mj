@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.16 - 2026-12-01
+- **New**: up to **three Christmas Classics channels** (Christmas Classics, 2 and 3). Same films,
+  different rotations: each starts further along the day's line-up, so flipping between them
+  lands on a different movie. Fewer channels when your provider has only a few classics.
+
 ## v8.15 - 2026-12-01
 - **New**: **Christmas Classics** channel in Movie Channels (Nov 1 - Jan 6). It plays only the
   well-known Christmas films your provider has: Home Alone 1 & 2, Elf, The Santa Clause, A
