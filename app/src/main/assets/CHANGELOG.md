@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.17 - 2026-12-01
+- **Changed**: Christmas Classics now plays Die Hard and Bad Santa. The Polar Express, Miracle on
+  34th Street, It's a Wonderful Life, White Christmas, Holiday Inn, The Nightmare Before Christmas,
+  Jingle All the Way, Love Actually, The Holiday, Four Christmases, Fred Claus, Arthur Christmas and
+  Klaus moved off it, and so did Scrooged and A Christmas Carol; they still play on the Christmas channel.
+
 ## v8.16 - 2026-12-01
 - **New**: up to **three Christmas Classics channels** (Christmas Classics, 2 and 3). Same films,
   different rotations: each starts further along the day's line-up, so flipping between them
