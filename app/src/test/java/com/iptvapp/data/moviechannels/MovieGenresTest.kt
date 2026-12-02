@@ -40,7 +40,7 @@ class MovieGenresTest {
         assertTrue(MovieGenres.isHolidayTitle("Home Alone 2: Lost in New York"))
         assertFalse(MovieGenres.isHolidayTitle("Self Reliance"))
         assertFalse(MovieGenres.isHolidayTitle("Shelf Life"))
-        assertFalse(MovieGenres.isHolidayTitle("Die Hard"))
+        assertFalse(MovieGenres.isHolidayTitle("Die Hard 2"))
     }
 
     @Test
@@ -48,20 +48,23 @@ class MovieGenresTest {
         listOf(
             "|EN| Home Alone (1990)", "EN - Home Alone 2: Lost in New York", "Home Alone 2 - Lost in New York (1992) [4K]",
             "Elf (2003)", "Elf - 2003", "The Santa Clause", "The Santa Clause 2 (2002)", "National Lampoon's Christmas Vacation",
-            "It's a Wonderful Life", "Dr. Seuss' How the Grinch Stole Christmas", "Miracle on 34th Street (1947)", "Gremlins 4K",
+            "Dr. Seuss' How the Grinch Stole Christmas", "Gremlins 4K", "Die Hard (1988)", "|EN| Bad Santa (2003)",
         ).forEach { assertTrue(it, MovieGenres.isChristmasClassic(it)) }
         listOf(
             "Home Alone 3", "Home Alone: The Holiday Heist", "Home Sweet Home Alone", "A Very Merry Christmas Wedding",
-            "Elf Pets: A Fox Cub's Christmas Tale", "Santa Claus Conquers the Martians", "Die Hard",
+            "Elf Pets: A Fox Cub's Christmas Tale", "Santa Claus Conquers the Martians", "Die Hard 2",
+            // Taken off Classics by the owner.
+            "It's a Wonderful Life", "Miracle on 34th Street (1947)", "The Polar Express", "Klaus (2019)", "Love Actually",
         ).forEach { assertFalse(it, MovieGenres.isChristmasClassic(it)) }
-        // Classics count as holiday films too, so the Christmas channel has them.
-        assertTrue(MovieGenres.isHolidayTitle("It's a Wonderful Life"))
+        // Classics, and the films taken off them, still play on the Christmas channel.
+        listOf("Die Hard", "Bad Santa", "It's a Wonderful Life", "Klaus", "The Polar Express", "Love Actually")
+            .forEach { assertTrue(it, MovieGenres.isHolidayTitle(it)) }
     }
 
     @Test
     fun theDatabaseSearchReachesEveryClassic() {
         val words = MovieGenres.HOLIDAY_SEARCH_WORDS.map { MovieGenres.classicKey(it) }
-        MovieGenres.classics.forEach { key -> assertTrue(key, words.any { key.contains(it) }) }
+        MovieGenres.listedFilms.forEach { key -> assertTrue(key, words.any { key.contains(it) }) }
     }
 
     @Test

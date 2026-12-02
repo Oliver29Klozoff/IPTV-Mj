@@ -61,11 +61,15 @@ object MovieGenres {
         "christmas", "xmas", "x-mas", "santa", "grinch", "mistletoe", "nutcracker", "scrooge", "reindeer",
         "sleigh", "krampus", "yule", "noel", "jingle", "north pole", "elf", "polar express", "home alone",
         "holiday", "snowman", "frosty", "nativity",
-        "wonderful life", "miracle on 34th", "love actually", "gremlins", "claus", "klaus",
+        "wonderful life", "miracle on 34th", "love actually", "gremlins", "claus", "klaus", "die hard",
     )
 
     /** Whether a movie's title says it's a holiday film. */
-    fun isHolidayTitle(name: String): Boolean = holidayTitle.containsMatchIn(name) || isChristmasClassic(name)
+    fun isHolidayTitle(name: String): Boolean =
+        holidayTitle.containsMatchIn(name) || isChristmasClassic(name) || matchesList(name, otherHolidayFilms)
+
+    /** Every listed film, classics or not (a test checks the database search reaches each). */
+    internal val listedFilms: Set<String> get() = classics + otherHolidayFilms
 
     /**
      * The Christmas Classics channel's films: the well-known ones only, as bare titles (no
@@ -79,18 +83,21 @@ object MovieGenres {
         "achristmasstory",
         "christmasvacation", "nationallampoonschristmasvacation",
         "howthegrinchstolechristmas", "drseusshowthegrinchstolechristmas", "thegrinch", "drseussthegrinch",
-        "thepolarexpress", "polarexpress",
-        "miracleon34thstreet",
-        "itsawonderfullife",
-        "whitechristmas", "holidayinn",
         "scrooged", "scrooge", "achristmascarol", "themuppetchristmascarol", "disneysachristmascarol",
-        "thenightmarebeforechristmas", "timburtonsthenightmarebeforechristmas",
-        "jinglealltheway",
-        "loveactually", "theholiday",
-        "fourchristmases", "fredclaus", "arthurchristmas", "christmaswiththekranks", "klaus",
-        "gremlins",
+        "christmaswiththekranks",
+        "gremlins", "diehard", "badsanta",
         "rudolphtherednosedreindeer", "frostythesnowman", "acharliebrownchristmas",
         "santaclausthemovie",
+    )
+
+    /**
+     * Christmas films whose titles don't say so, taken off Christmas Classics at the owner's
+     * request: the Christmas channel still plays them.
+     */
+    private val otherHolidayFilms: Set<String> = setOf(
+        "thepolarexpress", "polarexpress", "miracleon34thstreet", "itsawonderfullife", "whitechristmas",
+        "holidayinn", "thenightmarebeforechristmas", "timburtonsthenightmarebeforechristmas", "jinglealltheway",
+        "loveactually", "theholiday", "fourchristmases", "fredclaus", "arthurchristmas", "klaus",
     )
 
     // "|EN| ", "EN - ", "US: " and the like in front of a provider title.
@@ -104,13 +111,15 @@ object MovieGenres {
         com.iptvapp.util.MovieSearch.compact(name.replace(qualityAndYear, " "))
 
     /** Whether [name] is one of the well-known Christmas films (Christmas Classics plays only these). */
-    fun isChristmasClassic(name: String): Boolean {
+    fun isChristmasClassic(name: String): Boolean = matchesList(name, classics)
+
+    private fun matchesList(name: String, list: Set<String>): Boolean {
         val bare = name.replace(languageTag, "")
-        if (classicKey(bare) in classics) return true
+        if (classicKey(bare) in list) return true
         // A subtitle only for a numbered sequel ("Home Alone 2: Lost in New York"): "Home Alone:
         // The Holiday Heist" is a later, different film.
         val main = classicKey(bare.replace(subtitle, ""))
-        return main.lastOrNull()?.isDigit() == true && main in classics
+        return main.lastOrNull()?.isDigit() == true && main in list
     }
 
     /** November 1 through January 6. */

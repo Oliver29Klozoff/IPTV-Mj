@@ -197,10 +197,11 @@ class MovieChannelsTest {
             movie(51, "50").copy(name = "|EN| Home Alone (1990)"),
             movie(52, "50").copy(name = "Home Alone 2: Lost in New York (1992)"),
             movie(53, "50").copy(name = "The Santa Clause"),
-            movie(54, "50").copy(name = "It's a Wonderful Life (1946)"),
+            movie(54, "50").copy(name = "Die Hard (1988)"),
             movie(55, "50").copy(name = "A Very Merry Christmas Wedding"),
             movie(56, "50").copy(name = "Home Alone: The Holiday Heist"),
-            movie(57, "50").copy(name = "Klaus (2019)"),
+            movie(57, "50").copy(name = "Bad Santa"),
+            movie(58, "50").copy(name = "It's a Wonderful Life (1946)"),
         ))
         val mc = channels()
         val list = mc.channels(december)
