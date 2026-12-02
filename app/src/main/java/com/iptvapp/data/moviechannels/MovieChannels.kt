@@ -291,8 +291,14 @@ class MovieChannels @Inject constructor(
             Title("v${it.streamId}", it.name.trim(), it.streamIcon, it.containerExtension, null, vodStreamId = it.streamId)
         }
         val shuffled = MovieChannelSchedule.order(titles, { it.id }, channel.shuffleKey, day)
-        val order = rotated(shuffled, channel.rotation, channel.rotations)
         loadRuntimes(provider)
+        val order = if (channel.rotations <= 1) shuffled else {
+            // Sisters are spaced by time, not by count: every running time is needed (the
+            // classics are a short list, and running times are kept once looked up).
+            prefetchRuntimes(provider, shuffled)
+            val secs = shuffled.map { MovieChannelSchedule.usableSec(runtime(provider, it), MovieChannelSchedule.DEFAULT_MOVIE_SEC) }
+            rotated(shuffled, rotationStart(secs, channel.rotation, channel.rotations))
+        }
         // Look the first few running times up together; most days need about this many.
         prefetchRuntimes(provider, order.take(PREFETCH))
         return MovieChannelSchedule.lineup(order, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { runtime(provider, it) }
@@ -440,11 +446,34 @@ class MovieChannels @Inject constructor(
             else -> 0
         }
 
-        /** [order] started [rotation] / [rotations] of the way through (sister channels). */
-        fun <T> rotated(order: List<T>, rotation: Int, rotations: Int): List<T> {
-            if (rotations <= 1 || order.isEmpty()) return order
-            val shift = (order.size * rotation / rotations) % order.size
-            return order.drop(shift) + order.take(shift)
+        /**
+         * Where sister channel [rotation] of [rotations] starts in a line-up whose titles run
+         * [secs] long: the title that begins nearest [rotation] / [rotations] of the way through
+         * one pass, by time. Each sister then plays the same loop that much later, so two show the
+         * same film at once only when that film is longer than the gap between them.
+         */
+        fun rotationStart(secs: List<Int>, rotation: Int, rotations: Int): Int {
+            if (rotations <= 1 || rotation <= 0 || secs.size < 2) return 0
+            val total = secs.sumOf { it.toLong() }
+            val target = total * rotation / rotations
+            var start = 0L
+            var best = 1
+            var bestGap = Long.MAX_VALUE
+            for (i in secs.indices) {
+                if (i > 0 && kotlin.math.abs(start - target) < bestGap) {
+                    best = i
+                    bestGap = kotlin.math.abs(start - target)
+                }
+                start += secs[i]
+            }
+            return best
+        }
+
+        /** [order] starting at index [shift] and wrapping round. */
+        fun <T> rotated(order: List<T>, shift: Int): List<T> {
+            if (order.isEmpty()) return order
+            val s = shift.mod(order.size)
+            return order.drop(s) + order.take(s)
         }
 
         /** [channels] under tab [tabId]; every channel when that tab is gone or has none. */
