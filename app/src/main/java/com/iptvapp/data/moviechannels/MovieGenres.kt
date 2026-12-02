@@ -61,7 +61,7 @@ object MovieGenres {
         "christmas", "xmas", "x-mas", "santa", "grinch", "mistletoe", "nutcracker", "scrooge", "reindeer",
         "sleigh", "krampus", "yule", "noel", "jingle", "north pole", "elf", "polar express", "home alone",
         "holiday", "snowman", "frosty", "nativity",
-        "wonderful life", "miracle on 34th", "love actually", "gremlins", "claus",
+        "wonderful life", "miracle on 34th", "love actually", "gremlins", "claus", "klaus",
     )
 
     /** Whether a movie's title says it's a holiday film. */
@@ -72,7 +72,7 @@ object MovieGenres {
      * punctuation or spaces, see [classicKey]). A provider title matches on its whole name, or a
      * numbered sequel on the part before its subtitle ("Home Alone 2: Lost in New York").
      */
-    private val classics: Set<String> = setOf(
+    internal val classics: Set<String> = setOf(
         "homealone", "homealone2", "homealone2lostinnewyork",
         "elf",
         "thesantaclause", "santaclause", "thesantaclause2", "thesantaclause3", "thesantaclause3theescapeclause",

@@ -59,6 +59,12 @@ class MovieGenresTest {
     }
 
     @Test
+    fun theDatabaseSearchReachesEveryClassic() {
+        val words = MovieGenres.HOLIDAY_SEARCH_WORDS.map { MovieGenres.classicKey(it) }
+        MovieGenres.classics.forEach { key -> assertTrue(key, words.any { key.contains(it) }) }
+    }
+
+    @Test
     fun theHolidaySeasonRunsNovemberToTwelfthNight() {
         assertTrue(MovieGenres.inHolidaySeason(LocalDate.of(2026, 11, 1)))
         assertTrue(MovieGenres.inHolidaySeason(LocalDate.of(2026, 12, 25)))

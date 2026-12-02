@@ -200,11 +200,12 @@ class MovieChannelsTest {
             movie(54, "50").copy(name = "It's a Wonderful Life (1946)"),
             movie(55, "50").copy(name = "A Very Merry Christmas Wedding"),
             movie(56, "50").copy(name = "Home Alone: The Holiday Heist"),
+            movie(57, "50").copy(name = "Klaus (2019)"),
         ))
         val mc = channels()
         val list = mc.channels(december)
         val classics = list.first { it.key == MovieGenres.CHRISTMAS_CLASSICS_KEY }
-        assertEquals(setOf(51, 52, 53, 54), mc.lineup(classics, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet())
+        assertEquals(setOf(51, 52, 53, 54, 57),mc.lineup(classics, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet())
         // Both sit in the Christmas tab, and there's one Christmas tab.
         assertEquals(1, MovieChannels.tabs(list).count { it.id == MovieGenres.CHRISTMAS })
         assertTrue(MovieChannels.channelsInTab(list, MovieGenres.CHRISTMAS).map { it.key }
