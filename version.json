@@ -1,7 +1,7 @@
 {
-  "versionCode": 657,
-  "versionName": "8.19",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.19/MKTV.apk",
-  "apkSha256": "5777bd6894ee53066b1377ce58fc14065442b05bcafae4ac3bc7ac72dbe4ea09",
-  "changelog": "Movie Channels: no subtitle question (auto-fetch with a key); eight Christmas Classics channels."
+  "versionCode": 658,
+  "versionName": "8.20",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.20/MKTV.apk",
+  "apkSha256": "ff9879e7d41b2bd4e559f476a6e2ae65d1614ffb39973f0182a002166bad45cb",
+  "changelog": "Movie Channels: Refresh button downloads movies and series again and rebuilds the channels."
 }

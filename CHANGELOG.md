@@ -1,5 +1,9 @@
 # IPTV App - Changelog
 
+## v8.20 - 2026-12-02
+- **Added**: a Refresh button at the top of Movie Channels. It downloads your provider's movies and
+  series again and rebuilds the channels, so new films (and Christmas Classics) show up straight away.
+
 ## v8.19 - 2026-12-02
 - **Changed**: Movie Channels no longer ask about subtitles when a film has none. With subtitles
   on and an OpenSubtitles key saved (Settings, Audio & subtitles), the best match loads by itself.
