@@ -44,6 +44,21 @@ class MovieGenresTest {
     }
 
     @Test
+    fun christmasClassicsAreTheWellKnownFilms() {
+        listOf(
+            "|EN| Home Alone (1990)", "EN - Home Alone 2: Lost in New York", "Home Alone 2 - Lost in New York (1992) [4K]",
+            "Elf (2003)", "Elf - 2003", "The Santa Clause", "The Santa Clause 2 (2002)", "National Lampoon's Christmas Vacation",
+            "It's a Wonderful Life", "Dr. Seuss' How the Grinch Stole Christmas", "Miracle on 34th Street (1947)", "Gremlins 4K",
+        ).forEach { assertTrue(it, MovieGenres.isChristmasClassic(it)) }
+        listOf(
+            "Home Alone 3", "Home Alone: The Holiday Heist", "Home Sweet Home Alone", "A Very Merry Christmas Wedding",
+            "Elf Pets: A Fox Cub's Christmas Tale", "Santa Claus Conquers the Martians", "Die Hard",
+        ).forEach { assertFalse(it, MovieGenres.isChristmasClassic(it)) }
+        // Classics count as holiday films too, so the Christmas channel has them.
+        assertTrue(MovieGenres.isHolidayTitle("It's a Wonderful Life"))
+    }
+
+    @Test
     fun theHolidaySeasonRunsNovemberToTwelfthNight() {
         assertTrue(MovieGenres.inHolidaySeason(LocalDate.of(2026, 11, 1)))
         assertTrue(MovieGenres.inHolidaySeason(LocalDate.of(2026, 12, 25)))

@@ -249,19 +249,13 @@ interface VodDao {
     /** Categories that hold at least one movie (Movie Channels skips empty ones). */
     @Query("SELECT DISTINCT categoryId FROM vod_streams WHERE categoryId IS NOT NULL")
     suspend fun getCategoryIdsWithVod(): List<String>
-    /** Movies in [categoryIds] whose name may be a holiday film: a rough first cut, which Movie
-     * Channels narrows to whole words (MovieGenres.isHolidayTitle). */
-    @Query(
-        "SELECT * FROM vod_streams WHERE categoryId IN (:categoryIds) AND (" +
-            "name LIKE '%christmas%' OR name LIKE '%xmas%' OR name LIKE '%x-mas%' OR name LIKE '%santa%' OR " +
-            "name LIKE '%grinch%' OR name LIKE '%mistletoe%' OR name LIKE '%nutcracker%' OR name LIKE '%scrooge%' OR " +
-            "name LIKE '%reindeer%' OR name LIKE '%sleigh%' OR name LIKE '%krampus%' OR name LIKE '%yule%' OR " +
-            "name LIKE '%noel%' OR name LIKE '%jingle%' OR name LIKE '%north pole%' OR name LIKE '%elf%' OR " +
-            "name LIKE '%polar express%' OR name LIKE '%home alone%' OR name LIKE '%holiday%' OR " +
-            "name LIKE '%snowman%' OR name LIKE '%frosty%' OR name LIKE '%nativity%') " +
-            "ORDER BY added DESC, name ASC"
-    )
-    suspend fun getVodHolidayCandidates(categoryIds: List<String>): List<VodEntity>
+    /**
+     * Movies matching a query built at run time (Movie Channels' holiday-film search, a long chain
+     * of LIKEs). Raw on purpose: Room's build-time SQL checker takes exponential time on long OR
+     * chains and stalled the build for over an hour.
+     */
+    @RawQuery
+    suspend fun getVodRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<VodEntity>
     // Backs the TV home landing screen's "Recently Added" row — same added-string ordering
     // getAllVod already uses (Xtream's "added" field is a Unix-timestamp string; consistent
     // digit-length means lexicographic ORDER BY already sorts newest-first correctly), just

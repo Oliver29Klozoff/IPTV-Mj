@@ -54,6 +54,8 @@ class MovieChannels @Inject constructor(
         val categoryId: String,
         val categoryIds: List<String> = listOf(categoryId),
         val titleSearchIds: List<String> = emptyList(),
+        /** Christmas Classics: only the well-known films ([MovieGenres.isChristmasClassic]) from the title search. */
+        val classicsOnly: Boolean = false,
     )
 
     /** One thing a channel plays: a movie, or one episode of a series. */
@@ -88,7 +90,7 @@ class MovieChannels @Inject constructor(
     private var runtimesProvider: String? = null
     private val runtimesLock = Mutex()
     private val episodesBySeries = HashMap<String, List<Title>>()
-    private var holidayCheck: Pair<String, Boolean>? = null
+    private var holidayCheck: Pair<String, HolidayFinds>? = null
     private var holidayCheckedAt = 0L
 
     private val settings get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -116,27 +118,36 @@ class MovieChannels @Inject constructor(
             if (genre.id == MovieGenres.CHRISTMAS) {
                 if (!MovieGenres.inHolidaySeason(today)) return@mapNotNull null
                 val all = hdFirst.map { it.categoryId }
-                if (named.isEmpty() && !hasHolidayTitles(all)) return@mapNotNull null
-                Channel("g:${genre.id}", 0, genre.name, Kind.GENRE, genre.id, named, all)
+                val found = holidayTitles(all)
+                val christmas = if (named.isEmpty() && !found.any) null
+                    else Channel("g:${genre.id}", 0, genre.name, Kind.GENRE, genre.id, named, all)
+                // Christmas Classics: only the well-known films, found by title in every category.
+                val classics = if (!found.classics) null
+                    else Channel(MovieGenres.CHRISTMAS_CLASSICS_KEY, 0, "Christmas Classics", Kind.GENRE, genre.id, emptyList(), all, classicsOnly = true)
+                listOfNotNull(classics, christmas).ifEmpty { null }
             } else {
                 if (named.isEmpty()) return@mapNotNull null
-                Channel("g:${genre.id}", 0, genre.name, Kind.GENRE, genre.id, named)
+                listOf(Channel("g:${genre.id}", 0, genre.name, Kind.GENRE, genre.id, named))
             }
-        }
+        }.flatten()
         var n = 0
         genres.map { it.copy(number = ++n) } +
             movies.map { Channel("v:${it.categoryId}", ++n, it.categoryName.trim(), Kind.MOVIES, it.categoryId) } +
             series.map { Channel("s:${it.categoryId}", ++n, it.categoryName.trim(), Kind.SERIES, it.categoryId) }
     }
 
-    /** Whether any movie in [categoryIds] is a holiday film (checked again after a few minutes). */
-    private suspend fun hasHolidayTitles(categoryIds: List<String>): Boolean {
+    /** Whether [categoryIds] hold any holiday film ([any]) and any Christmas classic ([classics]). */
+    private data class HolidayFinds(val any: Boolean, val classics: Boolean)
+
+    /** What holiday films [categoryIds] hold (checked again after a few minutes). */
+    private suspend fun holidayTitles(categoryIds: List<String>): HolidayFinds {
         val key = "${repository.movieChannelProvider()}|${repository.movieChannelKidsSafe()}|${categoryIds.joinToString(",")}"
         synchronized(this) {
             val held = holidayCheck
             if (held != null && held.first == key && System.currentTimeMillis() - holidayCheckedAt < HOLIDAY_CHECK_MS) return held.second
         }
-        val found = repository.movieChannelHolidayCandidates(categoryIds).any { MovieGenres.isHolidayTitle(it.name) }
+        val names = repository.movieChannelHolidayCandidates(categoryIds).map { it.name }
+        val found = HolidayFinds(names.any { MovieGenres.isHolidayTitle(it) }, names.any { MovieGenres.isChristmasClassic(it) })
         synchronized(this) {
             holidayCheck = key to found
             holidayCheckedAt = System.currentTimeMillis()
@@ -235,7 +246,9 @@ class MovieChannels @Inject constructor(
     private suspend fun genreMovies(channel: Channel): List<VodEntity> {
         val rows = channel.categoryIds.flatMap { repository.movieChannelMovies(it) } +
             if (channel.titleSearchIds.isEmpty()) emptyList()
-            else repository.movieChannelHolidayCandidates(channel.titleSearchIds).filter { MovieGenres.isHolidayTitle(it.name) }
+            else repository.movieChannelHolidayCandidates(channel.titleSearchIds).filter {
+                if (channel.classicsOnly) MovieGenres.isChristmasClassic(it.name) else MovieGenres.isHolidayTitle(it.name)
+            }
         // [Channel.categoryIds] is in HD-first order already (see channels()), but the title search
         // comes back newest first. [Channel.titleSearchIds] holds every category, HD first: put all
         // rows in that order (a stable sort), so the copy kept is the HD one.
@@ -388,7 +401,7 @@ class MovieChannels @Inject constructor(
 
         /** The genre tabs [channels] has, in order: one per genre channel. */
         fun tabs(channels: List<Channel>): List<MovieGenres.Genre> =
-            channels.filter { it.kind == Kind.GENRE }.mapNotNull { MovieGenres.byId(it.categoryId) }
+            channels.filter { it.kind == Kind.GENRE }.mapNotNull { MovieGenres.byId(it.categoryId) }.distinctBy { it.id }
 
         /**
          * Whether [channel] shows under genre tab [tabId] (null: All): the genre channel itself, and
