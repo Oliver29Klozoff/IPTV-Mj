@@ -135,7 +135,8 @@ class MovieChannels @Inject constructor(
             val said = try {
                 // A failed category list still lets the titles download, as the Movies screen does.
                 val movies = repository.fetchVodCategories().takeIf { it.wasSuperseded() } ?: repository.fetchVodStreams()
-                val series = repository.fetchSeries()
+                // Series channels come from the series categories, so those download too.
+                val series = repository.fetchSeriesCategories().takeIf { it.wasSuperseded() } ?: repository.fetchSeries()
                 refreshMessage(describe(movies, "movies"), describe(series, "series"))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -157,9 +158,19 @@ class MovieChannels @Inject constructor(
         else -> result.keptCatalogMessage() ?: "$kind didn't download"
     }
 
+    /**
+     * Goes up when a refresh drops the cached line-ups, holiday films and episode lists: anything
+     * worked out under an older count isn't kept (it may hold films the refresh removed).
+     */
+    @Volatile private var catalogGen = 0
+
     /** Drops what was worked out from the old catalog: line-ups, holiday films, episode lists. */
     private suspend fun forgetCatalog() {
-        lineupLock.withLock { lineups.clear() }
+        // Counted first: work begun on the old catalog and finishing after this keeps nothing.
+        lineupLock.withLock {
+            catalogGen++
+            lineups.clear()
+        }
         synchronized(this) { holidayCheck = null }
         synchronized(episodesBySeries) { episodesBySeries.clear() }
     }
@@ -229,6 +240,7 @@ class MovieChannels @Inject constructor(
             val held = holidayCheck
             if (held != null && held.first == key && System.currentTimeMillis() - holidayCheckedAt < HOLIDAY_CHECK_MS) return held.second
         }
+        val gen = catalogGen
         val names = repository.movieChannelHolidayCandidates(categoryIds).map { it.name }
         val found = HolidayFinds(
             names.any { MovieGenres.isHolidayTitle(it) },
@@ -238,8 +250,10 @@ class MovieChannels @Inject constructor(
             },
         )
         synchronized(this) {
-            holidayCheck = key to found
-            holidayCheckedAt = System.currentTimeMillis()
+            if (gen == catalogGen) {
+                holidayCheck = key to found
+                holidayCheckedAt = System.currentTimeMillis()
+            }
         }
         return found
     }
@@ -309,8 +323,9 @@ class MovieChannels @Inject constructor(
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
         // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
         val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }
-        return buildLock.withLock {
-            lineupLock.withLock { lineups[cacheKey] }?.let { return@withLock it }
+        return buildLock.withLock build@{
+            val (held, gen) = lineupLock.withLock { lineups[cacheKey] to catalogGen }
+            if (held != null) return@build held
             val dayEnd = MovieChannelSchedule.nextDayStartMs(dayStart, zone)
             val slots = withContext(Dispatchers.IO) {
                 when (channel.kind) {
@@ -323,7 +338,8 @@ class MovieChannels @Inject constructor(
             val sameLogin = repository.movieChannelProvider() == provider
             lineupLock.withLock {
                 // An empty line-up may be a provider hiccup: build it again next time.
-                if (slots.isNotEmpty() && sameLogin) lineups[cacheKey] = slots
+                // Begun before a refresh finished: may play removed films, so build it again next time.
+                if (slots.isNotEmpty() && sameLogin && gen == catalogGen) lineups[cacheKey] = slots
                 buildLocks.remove(cacheKey)
             }
             if (sameLogin) slots else emptyList()
@@ -401,6 +417,7 @@ class MovieChannels @Inject constructor(
     private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> {
         val key = "$provider|$seriesId"
         synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
+        val gen = catalogGen
         val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
         // Asked with whatever login is current: if that's no longer [provider], it isn't this one's.
         if (repository.movieChannelProvider() != provider) return emptyList()
@@ -416,7 +433,7 @@ class MovieChannels @Inject constructor(
             }
         synchronized(episodesBySeries) {
             if (episodesBySeries.size > MAX_SERIES_CACHED) episodesBySeries.clear()
-            episodesBySeries[key] = list
+            if (gen == catalogGen) episodesBySeries[key] = list
         }
         return list
     }
