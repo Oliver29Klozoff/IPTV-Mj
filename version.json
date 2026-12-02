@@ -1,7 +1,7 @@
 {
-  "versionCode": 652,
-  "versionName": "8.14",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.14/MKTV.apk",
-  "apkSha256": "3c1fac3d4d88c4c3144c03427efa999e0883150bb95e4435ba5dc7b7ae8fc100",
-  "changelog": "Movie Channels: genre tabs along the top; Up/Down stays inside the tab."
+  "versionCode": 653,
+  "versionName": "8.15",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.15/MKTV.apk",
+  "apkSha256": "5e9162511b865406ac1ac0d9c22517719562af094d2f25bf3301be71287f4ddf",
+  "changelog": "Movie Channels: a Christmas Classics channel (Home Alone, Elf, The Santa Clause and more)."
 }

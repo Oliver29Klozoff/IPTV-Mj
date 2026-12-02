@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.15 - 2026-12-01
+- **New**: **Christmas Classics** channel in Movie Channels (Nov 1 - Jan 6). It plays only the
+  well-known Christmas films your provider has: Home Alone 1 & 2, Elf, The Santa Clause, A
+  Christmas Story, Christmas Vacation, The Grinch, The Polar Express, It's a Wonderful Life and more.
+  It sits first, in the Christmas tab, next to the Christmas channel that plays everything.
+- The Christmas channel now also finds classics whose titles don't say Christmas
+  (It's a Wonderful Life, Miracle on 34th Street, Gremlins, Love Actually).
+
 ## v8.14 - 2026-12-01
 - **New**: **genre tabs** in Movie Channels. A row along the top (All, Christmas, Action,
   Thriller, Horror and the rest your provider has) shows just that genre: its genre channel and
