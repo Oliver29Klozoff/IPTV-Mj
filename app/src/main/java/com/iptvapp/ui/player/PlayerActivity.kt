@@ -5426,7 +5426,48 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (!hasPictureOrSound) return
         subtitleOfferShown = true
         if (hasText || isFinishing) return
+        // A Movie Channel changes film on its own every couple of hours: no question each time.
+        // With subtitles on and an OpenSubtitles key saved, the best match is fetched quietly.
+        if (movieChannelKey != null) {
+            autoFindSubtitles()
+            return
+        }
         showExternalSubtitleOffer()
+    }
+
+    /** Movie Channels: the top OpenSubtitles match, without asking, when subtitles are on. Silent on failure. */
+    private fun autoFindSubtitles() {
+        if (!prefs.subtitlesEnabledNow()) return
+        // Series channels' titles are episode names, which don't search well: movies only.
+        if (movieChannelKey?.startsWith("s:") == true) return
+        val generation = ++subtitleGeneration
+        val forUrl = streamUrl
+        val title = com.iptvapp.data.moviechannels.MovieGenres.withoutLanguageTag(streamTitle)
+        subtitleJob?.cancel()
+        subtitleJob = lifecycleScope.launch {
+            val apiKey = prefs.opensubtitlesApiKey.first().trim()
+            if (apiKey.isEmpty()) return@launch
+            val language = prefs.preferredSubtitleLanguage.first()
+            val search = ExternalSubtitles.searchFor(title, "", -1, -1, language)
+            val userAgent = "MKTV ${com.iptvapp.BuildConfig.VERSION_NAME}"
+            val hit = try {
+                withContext(Dispatchers.IO) {
+                    val client = OpenSubtitlesClient()
+                    val username = prefs.opensubtitlesUsername.first().trim()
+                    val password = prefs.opensubtitlesPassword.first()
+                    val token = if (username.isNotEmpty() && password.isNotEmpty()) {
+                        runCatching { client.login(apiKey, userAgent, username, password) }.getOrNull()
+                    } else null
+                    client.search(apiKey, userAgent, ExternalSubtitles.queryParams(search), token).firstOrNull()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            if (generation != subtitleGeneration || forUrl != streamUrl) return@launch
+            downloadOpenSubtitle(hit.fileId, apiKey, userAgent, generation, forUrl, quiet = true)
+        }
     }
 
     private fun showExternalSubtitleOffer() {
@@ -5518,7 +5559,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
     }
 
-    private fun downloadOpenSubtitle(fileId: Long, apiKey: String, userAgent: String, generation: Int, forUrl: String) {
+    /** [quiet]: a Movie Channel's own fetch; a failure shows nothing (nobody asked for it). */
+    private fun downloadOpenSubtitle(fileId: Long, apiKey: String, userAgent: String, generation: Int, forUrl: String, quiet: Boolean = false) {
         subtitleJob?.cancel()
         subtitleJob = lifecycleScope.launch {
             val file = try {
@@ -5535,11 +5577,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: ExternalSubtitles.Rejected) {
-                if (generation != subtitleGeneration || forUrl != streamUrl) return@launch
+                if (generation != subtitleGeneration || forUrl != streamUrl || quiet) return@launch
                 Toast.makeText(this@PlayerActivity, e.message, Toast.LENGTH_LONG).show()
                 return@launch
             } catch (_: Exception) {
-                if (generation != subtitleGeneration || forUrl != streamUrl) return@launch
+                if (generation != subtitleGeneration || forUrl != streamUrl || quiet) return@launch
                 Toast.makeText(this@PlayerActivity, "OpenSubtitles didn't answer.", Toast.LENGTH_LONG).show()
                 return@launch
             }
@@ -5549,7 +5591,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             }
             applyExternalSubtitle(file, file.extension)
             discardOtherSubtitles(file)
-            Toast.makeText(this@PlayerActivity, "Subtitles on.", Toast.LENGTH_SHORT).show()
+            if (!quiet) Toast.makeText(this@PlayerActivity, "Subtitles on.", Toast.LENGTH_SHORT).show()
         }
     }
 
