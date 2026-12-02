@@ -180,11 +180,37 @@ class MovieChannelsTest {
         db.vodDao().upsertVod(listOf(movie(44, "40").copy(name = "The Christmas Chronicles [4K]", added = "9999999999")))
         val mc = channels()
         assertTrue(mc.channels(july).none { it.key == "g:christmas" })
-        val christmas = mc.channels(december).first()
+        // Elf is a classic, so Christmas Classics comes first and plays only it.
+        val (classics, christmas) = mc.channels(december).take(2)
+        assertEquals(MovieGenres.CHRISTMAS_CLASSICS_KEY, classics.key)
         assertEquals("g:christmas", christmas.key)
-        assertEquals(1, christmas.number)
+        assertEquals(listOf(1, 2), listOf(classics.number, christmas.number))
         val ids = mc.lineup(christmas, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet()
         assertEquals(setOf(41, 42), ids)
+        assertEquals(setOf(42), mc.lineup(classics, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet())
+    }
+
+    @Test
+    fun christmasClassicsPlaysOnlyTheWellKnownFilms() = runBlocking {
+        db.categoryDao().upsertCategories(listOf(CategoryEntity("50", "|EN| COMEDY", 0, "vod")))
+        db.vodDao().upsertVod(listOf(
+            movie(51, "50").copy(name = "|EN| Home Alone (1990)"),
+            movie(52, "50").copy(name = "Home Alone 2: Lost in New York (1992)"),
+            movie(53, "50").copy(name = "The Santa Clause"),
+            movie(54, "50").copy(name = "It's a Wonderful Life (1946)"),
+            movie(55, "50").copy(name = "A Very Merry Christmas Wedding"),
+            movie(56, "50").copy(name = "Home Alone: The Holiday Heist"),
+            movie(57, "50").copy(name = "Klaus (2019)"),
+        ))
+        val mc = channels()
+        val list = mc.channels(december)
+        val classics = list.first { it.key == MovieGenres.CHRISTMAS_CLASSICS_KEY }
+        assertEquals(setOf(51, 52, 53, 54, 57),mc.lineup(classics, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet())
+        // Both sit in the Christmas tab, and there's one Christmas tab.
+        assertEquals(1, MovieChannels.tabs(list).count { it.id == MovieGenres.CHRISTMAS })
+        assertTrue(MovieChannels.channelsInTab(list, MovieGenres.CHRISTMAS).map { it.key }
+            .containsAll(listOf(MovieGenres.CHRISTMAS_CLASSICS_KEY, "g:christmas")))
+        assertTrue(mc.channels(july).none { it.key == MovieGenres.CHRISTMAS_CLASSICS_KEY })
     }
 
     @Test

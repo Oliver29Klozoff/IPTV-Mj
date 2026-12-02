@@ -17,6 +17,8 @@ object MovieGenres {
     data class Genre(val id: String, val name: String, val category: Regex)
 
     const val CHRISTMAS = "christmas"
+    /** The Christmas Classics channel's key; it sits in the Christmas tab. */
+    const val CHRISTMAS_CLASSICS_KEY = "g:christmas-classics"
 
     private fun words(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
@@ -50,8 +52,66 @@ object MovieGenres {
             """yule(tide)?|noel|jingle|north pole|elf|polar express|home alone|holidays?|snowman|frosty|nativity)\b"""
     )
 
+    /**
+     * The database's rough first cut for holiday films (any name containing one of these), which
+     * [isHolidayTitle] and [isChristmasClassic] narrow down. The last few are classics whose titles
+     * don't say Christmas.
+     */
+    val HOLIDAY_SEARCH_WORDS: List<String> = listOf(
+        "christmas", "xmas", "x-mas", "santa", "grinch", "mistletoe", "nutcracker", "scrooge", "reindeer",
+        "sleigh", "krampus", "yule", "noel", "jingle", "north pole", "elf", "polar express", "home alone",
+        "holiday", "snowman", "frosty", "nativity",
+        "wonderful life", "miracle on 34th", "love actually", "gremlins", "claus", "klaus",
+    )
+
     /** Whether a movie's title says it's a holiday film. */
-    fun isHolidayTitle(name: String): Boolean = holidayTitle.containsMatchIn(name)
+    fun isHolidayTitle(name: String): Boolean = holidayTitle.containsMatchIn(name) || isChristmasClassic(name)
+
+    /**
+     * The Christmas Classics channel's films: the well-known ones only, as bare titles (no
+     * punctuation or spaces, see [classicKey]). A provider title matches on its whole name, or a
+     * numbered sequel on the part before its subtitle ("Home Alone 2: Lost in New York").
+     */
+    internal val classics: Set<String> = setOf(
+        "homealone", "homealone2", "homealone2lostinnewyork",
+        "elf",
+        "thesantaclause", "santaclause", "thesantaclause2", "thesantaclause3", "thesantaclause3theescapeclause",
+        "achristmasstory",
+        "christmasvacation", "nationallampoonschristmasvacation",
+        "howthegrinchstolechristmas", "drseusshowthegrinchstolechristmas", "thegrinch", "drseussthegrinch",
+        "thepolarexpress", "polarexpress",
+        "miracleon34thstreet",
+        "itsawonderfullife",
+        "whitechristmas", "holidayinn",
+        "scrooged", "scrooge", "achristmascarol", "themuppetchristmascarol", "disneysachristmascarol",
+        "thenightmarebeforechristmas", "timburtonsthenightmarebeforechristmas",
+        "jinglealltheway",
+        "loveactually", "theholiday",
+        "fourchristmases", "fredclaus", "arthurchristmas", "christmaswiththekranks", "klaus",
+        "gremlins",
+        "rudolphtherednosedreindeer", "frostythesnowman", "acharliebrownchristmas",
+        "santaclausthemovie",
+    )
+
+    // "|EN| ", "EN - ", "US: " and the like in front of a provider title.
+    // Only a known code without the pipes: "Elf - 2003" must keep its title.
+    private val languageTag = Regex("""^\s*(\|\s*[A-Za-z]{2,3}\s*\||(EN|ENG|US|USA|UK|CA|AU)\s*[|:-])\s*""", RegexOption.IGNORE_CASE)
+    private val subtitle = Regex("""\s*(:|\s-\s).*$""")
+    private val qualityAndYear = Regex("""\b((19|20)\d{2}|4k|uhd|fhd|hd|sd|\d{3,4}p|hdr|remastered|extended)\b""", RegexOption.IGNORE_CASE)
+
+    /** [name] as the classics list spells titles: lowercase letters and digits only. */
+    internal fun classicKey(name: String): String =
+        com.iptvapp.util.MovieSearch.compact(name.replace(qualityAndYear, " "))
+
+    /** Whether [name] is one of the well-known Christmas films (Christmas Classics plays only these). */
+    fun isChristmasClassic(name: String): Boolean {
+        val bare = name.replace(languageTag, "")
+        if (classicKey(bare) in classics) return true
+        // A subtitle only for a numbered sequel ("Home Alone 2: Lost in New York"): "Home Alone:
+        // The Holiday Heist" is a later, different film.
+        val main = classicKey(bare.replace(subtitle, ""))
+        return main.lastOrNull()?.isDigit() == true && main in classics
+    }
 
     /** November 1 through January 6. */
     fun inHolidaySeason(date: LocalDate): Boolean =

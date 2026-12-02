@@ -988,7 +988,13 @@ class XtreamRepository @Inject constructor(
 
     /** Movies in [categoryIds] that may be holiday films (the Christmas channel narrows them further). */
     suspend fun movieChannelHolidayCandidates(categoryIds: List<String>): List<VodEntity> {
-        val rows = categoryIds.chunked(500).flatMap { db.vodDao().getVodHolidayCandidates(it) }
+        val words = com.iptvapp.data.moviechannels.MovieGenres.HOLIDAY_SEARCH_WORDS
+        val rows = categoryIds.chunked(500).flatMap { ids ->
+            val sql = "SELECT * FROM vod_streams WHERE categoryId IN (" + ids.joinToString(",") { "?" } + ") AND (" +
+                words.joinToString(" OR ") { "name LIKE ?" } + ") ORDER BY added DESC, name ASC"
+            val args: Array<Any?> = (ids + words.map { "%$it%" }).toTypedArray()
+            db.vodDao().getVodRaw(androidx.sqlite.db.SimpleSQLiteQuery(sql, args))
+        }
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
     }
 
