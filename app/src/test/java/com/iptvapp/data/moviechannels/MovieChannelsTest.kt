@@ -202,18 +202,29 @@ class MovieChannelsTest {
             movie(56, "50").copy(name = "Home Alone: The Holiday Heist"),
             movie(57, "50").copy(name = "Bad Santa"),
             movie(58, "50").copy(name = "It's a Wonderful Life (1946)"),
+            movie(59, "50").copy(name = "The Grinch (2018)"),
+            movie(60, "50").copy(name = "A Christmas Story"),
         ))
         val mc = channels()
         val list = mc.channels(december)
-        val classics = list.first { it.key == MovieGenres.CHRISTMAS_CLASSICS_KEY }
         val now = System.currentTimeMillis()
-        assertEquals(setOf(51, 52, 53, 54, 57), mc.lineup(classics, now).map { it.item.vodStreamId }.toSet())
-        // Five classics make two sister channels: the same films, a different one on first.
-        val sister = list.first { it.key == MovieGenres.CHRISTMAS_CLASSICS_KEY + "-2" }
-        assertEquals("Christmas Classics 2", sister.name)
-        assertEquals(listOf(1, 2), list.take(2).map { it.number })
-        assertEquals(setOf(51, 52, 53, 54, 57), mc.lineup(sister, now).map { it.item.vodStreamId }.toSet())
-        assertTrue(mc.lineup(classics, now).first().item.id != mc.lineup(sister, now).first().item.id)
+        suspend fun films(n: Int) = mc.lineup(list[n], now).map { it.item.vodStreamId }.toSet()
+        // The owner's layout: 1-2 Home Alone/Elf/Santa Clause/Vacation, 3-4 Gremlins/Die Hard/Bad
+        // Santa/specials, 5 the Grinch, 6 the rest; then the Christmas channel.
+        val k = MovieGenres.CHRISTMAS_CLASSICS_KEY
+        assertEquals(listOf(k, "$k-2", "$k-3", "$k-4", "$k-5", "$k-6", "g:christmas"), list.take(7).map { it.key })
+        assertEquals(listOf("Christmas Classics", "Christmas Classics 2", "Christmas Classics 6"), listOf(0, 1, 5).map { list[it].name })
+        assertEquals((1..7).toList(), list.take(7).map { it.number })
+        assertEquals(setOf(51, 52, 53), films(0))
+        assertEquals(setOf(51, 52, 53), films(1))
+        assertEquals(setOf(54, 57), films(2))
+        assertEquals(setOf(54, 57), films(3))
+        assertEquals(setOf(59), films(4))
+        assertEquals(setOf(60), films(5))
+        // Sisters: the same films, a different one on first.
+        assertTrue(mc.lineup(list[0], now).first().item.id != mc.lineup(list[1], now).first().item.id)
+        assertTrue(mc.lineup(list[2], now).first().item.id != mc.lineup(list[3], now).first().item.id)
+        val classics = list[0]
         // Both sit in the Christmas tab, and there's one Christmas tab.
         assertEquals(1, MovieChannels.tabs(list).count { it.id == MovieGenres.CHRISTMAS })
         assertTrue(MovieChannels.channelsInTab(list, MovieGenres.CHRISTMAS).map { it.key }
