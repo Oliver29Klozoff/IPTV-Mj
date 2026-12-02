@@ -6,11 +6,20 @@ import com.iptvapp.data.repository.XtreamRepository
 import com.iptvapp.util.CategoryLanguage
 import com.iptvapp.util.Resource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.iptvapp.data.repository.keptCatalogMessage
+import com.iptvapp.data.repository.wasSuperseded
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -102,6 +111,70 @@ class MovieChannels @Inject constructor(
 
     private val settings get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // ---- Refresh: download the provider's movies and series again ----
+
+    /** Outlives the screen, so turning the phone mid-refresh doesn't cancel the download. */
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _refreshing = MutableStateFlow(false)
+    /** Whether a refresh is downloading. */
+    val refreshing: StateFlow<Boolean> = _refreshing
+    private val _refreshed = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val _generation = MutableStateFlow(0)
+    /** Goes up each time a refresh finishes: a screen that showed an older one lists again. */
+    val generation: StateFlow<Int> = _generation
+    /** What each finished refresh found, to tell the user. */
+    val refreshed: SharedFlow<String> = _refreshed
+
+    /**
+     * Downloads the main provider's movie and series lists again, then forgets the channels and
+     * line-ups worked out from the old ones. Does nothing while a refresh is already running.
+     */
+    fun refresh() {
+        if (!_refreshing.compareAndSet(false, true)) return
+        refreshScope.launch {
+            val said = try {
+                // A failed category list still lets the titles download, as the Movies screen does.
+                val movies = repository.fetchVodCategories().takeIf { it.wasSuperseded() } ?: repository.fetchVodStreams()
+                // Series channels come from the series categories, so those download too.
+                val series = repository.fetchSeriesCategories().takeIf { it.wasSuperseded() } ?: repository.fetchSeries()
+                refreshMessage(describe(movies, "movies"), describe(series, "series"))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                "Couldn't refresh. Check your connection and try again."
+            } finally {
+                // Part of the catalog may have changed even when something failed.
+                forgetCatalog()
+                _generation.value++
+                _refreshing.value = false
+            }
+            _refreshed.tryEmit(said)
+        }
+    }
+
+    private fun describe(result: Resource<*>, kind: String): String = when {
+        result is Resource.Success -> "%,d $kind".format((result.data as? List<*>)?.size ?: 0)
+        result.wasSuperseded() -> "$kind replaced by a newer refresh"
+        else -> result.keptCatalogMessage() ?: "$kind didn't download"
+    }
+
+    /**
+     * Goes up when a refresh drops the cached line-ups, holiday films and episode lists: anything
+     * worked out under an older count isn't kept (it may hold films the refresh removed).
+     */
+    @Volatile private var catalogGen = 0
+
+    /** Drops what was worked out from the old catalog: line-ups, holiday films, episode lists. */
+    private suspend fun forgetCatalog() {
+        // Counted first: work begun on the old catalog and finishing after this keeps nothing.
+        lineupLock.withLock {
+            catalogGen++
+            lineups.clear()
+        }
+        synchronized(this) { holidayCheck = null }
+        synchronized(episodesBySeries) { episodesBySeries.clear() }
+    }
+
     /** "US only": just the categories the provider tags US or EN (on unless switched off). */
     var usOnly: Boolean
         get() = settings.getBoolean(KEY_US_ONLY, true)
@@ -167,6 +240,7 @@ class MovieChannels @Inject constructor(
             val held = holidayCheck
             if (held != null && held.first == key && System.currentTimeMillis() - holidayCheckedAt < HOLIDAY_CHECK_MS) return held.second
         }
+        val gen = catalogGen
         val names = repository.movieChannelHolidayCandidates(categoryIds).map { it.name }
         val found = HolidayFinds(
             names.any { MovieGenres.isHolidayTitle(it) },
@@ -176,8 +250,10 @@ class MovieChannels @Inject constructor(
             },
         )
         synchronized(this) {
-            holidayCheck = key to found
-            holidayCheckedAt = System.currentTimeMillis()
+            if (gen == catalogGen) {
+                holidayCheck = key to found
+                holidayCheckedAt = System.currentTimeMillis()
+            }
         }
         return found
     }
@@ -247,8 +323,9 @@ class MovieChannels @Inject constructor(
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
         // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
         val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }
-        return buildLock.withLock {
-            lineupLock.withLock { lineups[cacheKey] }?.let { return@withLock it }
+        return buildLock.withLock build@{
+            val (held, gen) = lineupLock.withLock { lineups[cacheKey] to catalogGen }
+            if (held != null) return@build held
             val dayEnd = MovieChannelSchedule.nextDayStartMs(dayStart, zone)
             val slots = withContext(Dispatchers.IO) {
                 when (channel.kind) {
@@ -261,7 +338,8 @@ class MovieChannels @Inject constructor(
             val sameLogin = repository.movieChannelProvider() == provider
             lineupLock.withLock {
                 // An empty line-up may be a provider hiccup: build it again next time.
-                if (slots.isNotEmpty() && sameLogin) lineups[cacheKey] = slots
+                // Begun before a refresh finished: may play removed films, so build it again next time.
+                if (slots.isNotEmpty() && sameLogin && gen == catalogGen) lineups[cacheKey] = slots
                 buildLocks.remove(cacheKey)
             }
             if (sameLogin) slots else emptyList()
@@ -339,6 +417,7 @@ class MovieChannels @Inject constructor(
     private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> {
         val key = "$provider|$seriesId"
         synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
+        val gen = catalogGen
         val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
         // Asked with whatever login is current: if that's no longer [provider], it isn't this one's.
         if (repository.movieChannelProvider() != provider) return emptyList()
@@ -354,7 +433,7 @@ class MovieChannels @Inject constructor(
             }
         synchronized(episodesBySeries) {
             if (episodesBySeries.size > MAX_SERIES_CACHED) episodesBySeries.clear()
-            episodesBySeries[key] = list
+            if (gen == catalogGen) episodesBySeries[key] = list
         }
         return list
     }
@@ -437,6 +516,9 @@ class MovieChannels @Inject constructor(
         const val MARATHON_EPISODES = 6
 
         /** The genre tabs [channels] has, in order: one per genre channel. */
+        /** The message after a refresh: "Refreshed: 12,345 movies · 2,000 series". */
+        fun refreshMessage(movies: String, series: String): String = "Refreshed: $movies · $series"
+
         fun tabs(channels: List<Channel>): List<MovieGenres.Genre> =
             channels.filter { it.kind == Kind.GENRE }.mapNotNull { MovieGenres.byId(it.categoryId) }.distinctBy { it.id }
 
