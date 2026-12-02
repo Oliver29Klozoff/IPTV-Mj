@@ -83,7 +83,7 @@ object MovieGenres {
         "achristmasstory",
         "christmasvacation", "nationallampoonschristmasvacation",
         "howthegrinchstolechristmas", "drseusshowthegrinchstolechristmas", "thegrinch", "drseussthegrinch",
-        "scrooged", "scrooge", "achristmascarol", "themuppetchristmascarol", "disneysachristmascarol",
+        "scrooge", "themuppetchristmascarol",
         "christmaswiththekranks",
         "gremlins", "diehard", "badsanta",
         "rudolphtherednosedreindeer", "frostythesnowman", "acharliebrownchristmas",
@@ -98,6 +98,7 @@ object MovieGenres {
         "thepolarexpress", "polarexpress", "miracleon34thstreet", "itsawonderfullife", "whitechristmas",
         "holidayinn", "thenightmarebeforechristmas", "timburtonsthenightmarebeforechristmas", "jinglealltheway",
         "loveactually", "theholiday", "fourchristmases", "fredclaus", "arthurchristmas", "klaus",
+        "scrooged", "achristmascarol", "disneysachristmascarol",
     )
 
     // "|EN| ", "EN - ", "US: " and the like in front of a provider title.

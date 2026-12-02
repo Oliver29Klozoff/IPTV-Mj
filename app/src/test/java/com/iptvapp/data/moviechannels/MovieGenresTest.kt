@@ -55,9 +55,10 @@ class MovieGenresTest {
             "Elf Pets: A Fox Cub's Christmas Tale", "Santa Claus Conquers the Martians", "Die Hard 2",
             // Taken off Classics by the owner.
             "It's a Wonderful Life", "Miracle on 34th Street (1947)", "The Polar Express", "Klaus (2019)", "Love Actually",
+            "Scrooged (1988)", "A Christmas Carol (2009)", "Disney's A Christmas Carol",
         ).forEach { assertFalse(it, MovieGenres.isChristmasClassic(it)) }
         // Classics, and the films taken off them, still play on the Christmas channel.
-        listOf("Die Hard", "Bad Santa", "It's a Wonderful Life", "Klaus", "The Polar Express", "Love Actually")
+        listOf("Die Hard", "Bad Santa", "It's a Wonderful Life", "Klaus", "The Polar Express", "Love Actually", "Scrooged")
             .forEach { assertTrue(it, MovieGenres.isHolidayTitle(it)) }
     }
 
