@@ -1,5 +1,15 @@
 # IPTV App - Changelog
 
+## v8.19 - 2026-12-02
+- **Changed**: Movie Channels no longer ask about subtitles when a film has none. With subtitles
+  on and an OpenSubtitles key saved (Settings, Audio & subtitles), the best match loads by itself.
+- **Changed**: eight Christmas Classics channels:
+  - Classics 1-4: Home Alone 1 & 2, Elf, The Santa Clause 1-3, Christmas Vacation, each on its own rotation.
+  - Classics 5-6: Gremlins, Die Hard, Bad Santa, Rudolph, Frosty, A Charlie Brown Christmas.
+  - Classics 7: The Grinch, every version.
+  - Classics 8: A Christmas Story, Scrooge, The Muppet Christmas Carol, Christmas with the Kranks,
+    Santa Claus: The Movie.
+
 ## v8.18 - 2026-12-02
 - **Changed**: six Christmas Classics channels, each with its own films:
   - Classics 1 and 2: Home Alone 1 & 2, Elf, The Santa Clause 1-3, Christmas Vacation.
