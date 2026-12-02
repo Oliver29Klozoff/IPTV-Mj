@@ -54,8 +54,8 @@ class MovieChannels @Inject constructor(
         val categoryId: String,
         val categoryIds: List<String> = listOf(categoryId),
         val titleSearchIds: List<String> = emptyList(),
-        /** Christmas Classics: only the well-known films ([MovieGenres.isChristmasClassic]) from the title search. */
-        val classicsOnly: Boolean = false,
+        /** Christmas Classics: only that group's films ([MovieGenres.CLASSIC_GROUPS]) from the title search; -1 otherwise. */
+        val classicGroup: Int = -1,
         /**
          * Sister channels sharing one line-up order ([shuffleKey]): this one starts [rotation] /
          * [rotations] of the way through it, so each sister is on a different film.
@@ -128,15 +128,22 @@ class MovieChannels @Inject constructor(
                 val found = holidayTitles(all)
                 val christmas = if (named.isEmpty() && !found.any) null
                     else Channel("g:${genre.id}", 0, genre.name, Kind.GENRE, genre.id, named, all)
-                // Christmas Classics: only the well-known films, found by title in every category.
-                // Up to three sister channels play them, each on a different rotation.
-                val sisters = classicChannelCount(found.classics)
-                val classics = (0 until sisters).map { i ->
-                    Channel(
-                        if (i == 0) MovieGenres.CHRISTMAS_CLASSICS_KEY else "${MovieGenres.CHRISTMAS_CLASSICS_KEY}-${i + 1}", 0,
-                        if (i == 0) "Christmas Classics" else "Christmas Classics ${i + 1}", Kind.GENRE, genre.id, emptyList(), all,
-                        classicsOnly = true, shuffleKey = MovieGenres.CHRISTMAS_CLASSICS_KEY, rotation = i, rotations = sisters,
-                    )
+                // Christmas Classics: the owner's groups of well-known films (MovieGenres.CLASSIC_GROUPS),
+                // found by title in every category. A group's sister channels play its films on
+                // different rotations; a group the provider has none of has no channel.
+                var k = 0
+                val classics = MovieGenres.CLASSIC_GROUPS.flatMapIndexed { g, group ->
+                    val films = found.classics.getOrElse(g) { 0 }
+                    // Sisters need two films at least, or they'd show the same one.
+                    val sisters = if (films == 0) 0 else if (films == 1) 1 else group.sisters
+                    (0 until sisters).map { i ->
+                        val index = k++
+                        Channel(
+                            if (index == 0) MovieGenres.CHRISTMAS_CLASSICS_KEY else "${MovieGenres.CHRISTMAS_CLASSICS_KEY}-${index + 1}", 0,
+                            if (index == 0) "Christmas Classics" else "Christmas Classics ${index + 1}", Kind.GENRE, genre.id, emptyList(), all,
+                            classicGroup = g, shuffleKey = "${MovieGenres.CHRISTMAS_CLASSICS_KEY}/$g", rotation = i, rotations = sisters,
+                        )
+                    }
                 }
                 (classics + listOfNotNull(christmas)).ifEmpty { null }
             } else {
@@ -150,8 +157,8 @@ class MovieChannels @Inject constructor(
             series.map { Channel("s:${it.categoryId}", ++n, it.categoryName.trim(), Kind.SERIES, it.categoryId) }
     }
 
-    /** Whether [categoryIds] hold any holiday film ([any]), and how many different Christmas classics. */
-    private data class HolidayFinds(val any: Boolean, val classics: Int)
+    /** Whether [categoryIds] hold any holiday film ([any]), and how many different films of each classics group. */
+    private data class HolidayFinds(val any: Boolean, val classics: List<Int>)
 
     /** What holiday films [categoryIds] hold (checked again after a few minutes). */
     private suspend fun holidayTitles(categoryIds: List<String>): HolidayFinds {
@@ -164,7 +171,9 @@ class MovieChannels @Inject constructor(
         val found = HolidayFinds(
             names.any { MovieGenres.isHolidayTitle(it) },
             // HD and 4K copies of one film count once.
-            names.filter { MovieGenres.isChristmasClassic(it) }.map { MovieGenres.sameFilmKey(it) }.toSet().size,
+            MovieGenres.CLASSIC_GROUPS.indices.map { g ->
+                names.filter { MovieGenres.classicGroupOf(it) == g }.map { MovieGenres.sameFilmKey(it) }.toSet().size
+            },
         )
         synchronized(this) {
             holidayCheck = key to found
@@ -230,7 +239,9 @@ class MovieChannels @Inject constructor(
         val kidsSafe = repository.movieChannelKidsSafe()
         // A genre channel's movies depend on the categories it was made from (US only changes them).
         val pool = if (channel.kind != Kind.GENRE) "" else
-            channel.categoryIds.joinToString(",") + "/" + channel.titleSearchIds.joinToString(",")
+            channel.categoryIds.joinToString(",") + "/" + channel.titleSearchIds.joinToString(",") +
+                // A classics channel's key can move to another group when the provider's films change.
+                "/${channel.classicGroup}:${channel.rotation}of${channel.rotations}"
         // The whole login, not a hash of it: two logins can share a hash.
         val cacheKey = "$provider|$kidsSafe|${channel.key}|$pool|$day"
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
@@ -265,7 +276,8 @@ class MovieChannels @Inject constructor(
         val rows = channel.categoryIds.flatMap { repository.movieChannelMovies(it) } +
             if (channel.titleSearchIds.isEmpty()) emptyList()
             else repository.movieChannelHolidayCandidates(channel.titleSearchIds).filter {
-                if (channel.classicsOnly) MovieGenres.isChristmasClassic(it.name) else MovieGenres.isHolidayTitle(it.name)
+                if (channel.classicGroup >= 0) MovieGenres.classicGroupOf(it.name) == channel.classicGroup
+                else MovieGenres.isHolidayTitle(it.name)
             }
         // [Channel.categoryIds] is in HD-first order already (see channels()), but the title search
         // comes back newest first. [Channel.titleSearchIds] holds every category, HD first: put all
@@ -436,14 +448,6 @@ class MovieChannels @Inject constructor(
             if (tabId == null) return true
             if (channel.kind == Kind.GENRE) return channel.categoryId == tabId
             return MovieGenres.byId(tabId)?.category?.containsMatchIn(channel.name) == true
-        }
-
-        /** How many Christmas Classics channels [films] different classics make: one to three. */
-        fun classicChannelCount(films: Int): Int = when {
-            films >= 9 -> 3
-            films >= 4 -> 2
-            films >= 1 -> 1
-            else -> 0
         }
 
         /**

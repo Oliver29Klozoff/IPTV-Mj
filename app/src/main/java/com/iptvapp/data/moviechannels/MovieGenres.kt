@@ -71,24 +71,40 @@ object MovieGenres {
     /** Every listed film, classics or not (a test checks the database search reaches each). */
     internal val listedFilms: Set<String> get() = classics + otherHolidayFilms
 
+    /** One set of Christmas Classics channels: [sisters] channels playing [films] on different rotations. */
+    data class ClassicGroup(val sisters: Int, val films: Set<String>)
+
     /**
-     * The Christmas Classics channel's films: the well-known ones only, as bare titles (no
-     * punctuation or spaces, see [classicKey]). A provider title matches on its whole name, or a
-     * numbered sequel on the part before its subtitle ("Home Alone 2: Lost in New York").
+     * The Christmas Classics channels, in channel order, as the owner laid them out. Films are bare
+     * titles (no punctuation or spaces, see [classicKey]). A provider title matches on its whole
+     * name, or a numbered sequel on the part before its subtitle ("Home Alone 2: Lost in New York").
      */
-    internal val classics: Set<String> = setOf(
-        "homealone", "homealone2", "homealone2lostinnewyork",
-        "elf",
-        "thesantaclause", "santaclause", "thesantaclause2", "thesantaclause3", "thesantaclause3theescapeclause",
-        "achristmasstory",
-        "christmasvacation", "nationallampoonschristmasvacation",
-        "howthegrinchstolechristmas", "drseusshowthegrinchstolechristmas", "thegrinch", "drseussthegrinch",
-        "scrooge", "themuppetchristmascarol",
-        "christmaswiththekranks",
-        "gremlins", "diehard", "badsanta",
-        "rudolphtherednosedreindeer", "frostythesnowman", "acharliebrownchristmas",
-        "santaclausthemovie",
+    val CLASSIC_GROUPS: List<ClassicGroup> = listOf(
+        // Classics 1 and 2.
+        ClassicGroup(2, setOf(
+            "homealone", "homealone2", "homealone2lostinnewyork",
+            "elf",
+            "thesantaclause", "santaclause", "thesantaclause2", "thesantaclause3", "thesantaclause3theescapeclause",
+            "christmasvacation", "nationallampoonschristmasvacation",
+        )),
+        // Classics 3 and 4.
+        ClassicGroup(2, setOf(
+            "gremlins", "diehard", "badsanta",
+            "rudolphtherednosedreindeer", "frostythesnowman", "acharliebrownchristmas",
+        )),
+        // Classics 5: the Grinch, every version.
+        ClassicGroup(1, setOf("howthegrinchstolechristmas", "drseusshowthegrinchstolechristmas", "thegrinch", "drseussthegrinch")),
+        // Classics 6: the rest.
+        ClassicGroup(1, setOf(
+            "achristmasstory", "scrooge", "themuppetchristmascarol", "christmaswiththekranks", "santaclausthemovie",
+        )),
     )
+
+    /** Every Christmas Classics film. */
+    internal val classics: Set<String> = CLASSIC_GROUPS.flatMap { it.films }.toSet()
+
+    /** Which of [CLASSIC_GROUPS] [name] belongs to, or -1 when it isn't a classic. */
+    fun classicGroupOf(name: String): Int = CLASSIC_GROUPS.indexOfFirst { matchesList(name, it.films) }
 
     /**
      * Christmas films whose titles don't say so, taken off Christmas Classics at the owner's

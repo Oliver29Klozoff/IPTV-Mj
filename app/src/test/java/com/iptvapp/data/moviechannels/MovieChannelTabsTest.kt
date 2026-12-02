@@ -36,7 +36,6 @@ class MovieChannelTabsTest {
         assertEquals(listOf(4, 5, 6, 7, 8, 9, 1, 2, 3), MovieChannels.rotated(order, 3))
         assertEquals(order, MovieChannels.rotated(order, 9))
         assertEquals(emptyList<Int>(), MovieChannels.rotated(emptyList<Int>(), 1))
-        assertEquals(listOf(0, 1, 1, 2, 2, 3, 3), listOf(0, 1, 3, 4, 8, 9, 40).map { MovieChannels.classicChannelCount(it) })
         // Equal films: a third of the way by time is a third of the way by count.
         val even = List(9) { 100 }
         assertEquals(listOf(0, 3, 6), (0 until 3).map { MovieChannels.rotationStart(even, it, 3) })
