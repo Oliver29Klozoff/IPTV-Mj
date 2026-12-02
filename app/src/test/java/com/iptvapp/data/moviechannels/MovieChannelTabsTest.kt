@@ -31,6 +31,16 @@ class MovieChannelTabsTest {
     }
 
     @Test
+    fun sisterChannelsStartPartWayThroughTheSameOrder() {
+        val order = (1..9).toList()
+        assertEquals(order, MovieChannels.rotated(order, 0, 3))
+        assertEquals(listOf(4, 5, 6, 7, 8, 9, 1, 2, 3), MovieChannels.rotated(order, 1, 3))
+        assertEquals(listOf(7, 8, 9, 1, 2, 3, 4, 5, 6), MovieChannels.rotated(order, 2, 3))
+        assertEquals(emptyList<Int>(), MovieChannels.rotated(emptyList<Int>(), 1, 3))
+        assertEquals(listOf(0, 1, 1, 2, 2, 3, 3), listOf(0, 1, 3, 4, 8, 9, 40).map { MovieChannels.classicChannelCount(it) })
+    }
+
+    @Test
     fun allAndMissingTabsShowEverything() {
         assertEquals(channels, MovieChannels.channelsInTab(channels, null))
         assertEquals(channels, MovieChannels.channelsInTab(channels, "western"))
