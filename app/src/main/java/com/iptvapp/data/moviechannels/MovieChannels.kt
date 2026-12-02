@@ -134,8 +134,8 @@ class MovieChannels @Inject constructor(
                 var k = 0
                 val classics = MovieGenres.CLASSIC_GROUPS.flatMapIndexed { g, group ->
                     val films = found.classics.getOrElse(g) { 0 }
-                    // Sisters need two films at least, or they'd show the same one.
-                    val sisters = if (films == 0) 0 else if (films == 1) 1 else group.sisters
+                    // No more sisters than films, or two would show the same one.
+                    val sisters = minOf(films, group.sisters)
                     (0 until sisters).map { i ->
                         val index = k++
                         Channel(
@@ -172,7 +172,7 @@ class MovieChannels @Inject constructor(
             names.any { MovieGenres.isHolidayTitle(it) },
             // HD and 4K copies of one film count once.
             MovieGenres.CLASSIC_GROUPS.indices.map { g ->
-                names.filter { MovieGenres.classicGroupOf(it) == g }.map { MovieGenres.sameFilmKey(it) }.toSet().size
+                names.filter { MovieGenres.inClassicGroup(it, g) }.map { MovieGenres.sameFilmKey(it) }.toSet().size
             },
         )
         synchronized(this) {
@@ -276,7 +276,7 @@ class MovieChannels @Inject constructor(
         val rows = channel.categoryIds.flatMap { repository.movieChannelMovies(it) } +
             if (channel.titleSearchIds.isEmpty()) emptyList()
             else repository.movieChannelHolidayCandidates(channel.titleSearchIds).filter {
-                if (channel.classicGroup >= 0) MovieGenres.classicGroupOf(it.name) == channel.classicGroup
+                if (channel.classicGroup >= 0) MovieGenres.inClassicGroup(it.name, channel.classicGroup)
                 else MovieGenres.isHolidayTitle(it.name)
             }
         // [Channel.categoryIds] is in HD-first order already (see channels()), but the title search
