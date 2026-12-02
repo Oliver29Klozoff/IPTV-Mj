@@ -1,5 +1,14 @@
 # IPTV App - Changelog
 
+## v8.18 - 2026-12-02
+- **Changed**: six Christmas Classics channels, each with its own films:
+  - Classics 1 and 2: Home Alone 1 & 2, Elf, The Santa Clause 1-3, Christmas Vacation.
+  - Classics 3 and 4: Gremlins, Die Hard, Bad Santa, Rudolph, Frosty, A Charlie Brown Christmas.
+  - Classics 5: The Grinch, every version.
+  - Classics 6: A Christmas Story, Scrooge, The Muppet Christmas Carol, Christmas with the Kranks,
+    Santa Claus: The Movie.
+  Paired channels play the same films on different rotations.
+
 ## v8.17 - 2026-12-01
 - **Changed**: Christmas Classics now plays Die Hard and Bad Santa. The Polar Express, Miracle on
   34th Street, It's a Wonderful Life, White Christmas, Holiday Inn, The Nightmare Before Christmas,

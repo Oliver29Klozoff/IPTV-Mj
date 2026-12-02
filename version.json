@@ -1,7 +1,7 @@
 {
-  "versionCode": 655,
-  "versionName": "8.17",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.17/MKTV.apk",
-  "apkSha256": "38b50322dbecc7b2761bb68c2c48f3b2c91fac5be8d98955a0810ff75f64ca3c",
-  "changelog": "Christmas Classics: Die Hard and Bad Santa added; some films moved to the Christmas channel."
+  "versionCode": 656,
+  "versionName": "8.18",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.18/MKTV.apk",
+  "apkSha256": "40083f8088d328b06f760b7b1533a9d00c1afbbef7c8638edabc1007781419ec",
+  "changelog": "Six Christmas Classics channels, each with its own films."
 }
