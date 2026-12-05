@@ -623,7 +623,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         setContentView(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
-        scoreBug = ScoreBug(this, binding.root, db, prefs).also { bug ->
+        watchForFrozenPicture()
+        scoreBug =ScoreBug(this, binding.root, db, prefs).also { bug ->
             bug.start {
                 when {
                     isVod -> null
@@ -4129,6 +4130,42 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             prefs.credentials.first().serverUrl
         } else {
             prefs.getExtraServersWithNick().getOrNull(serverIndex)?.getOrNull(0) ?: ""
+        }
+    }
+
+    /**
+     * Reconnects when the picture stops while the player still says it's playing (see
+     * [FrozenPictureDetector]): the provider's stream jumped in time and the picture is waiting
+     * for the sound, which no error or buffering spinner reports. Checked once a second while
+     * this screen shows.
+     */
+    private fun watchForFrozenPicture() {
+        val detector = FrozenPictureDetector()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                detector.reset()
+                while (true) {
+                    delay(1_000L)
+                    val p = player
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    val counters = p?.videoDecoderCounters
+                    // Paused, no picture, or a reconnect, channel change or seek under way.
+                    if (p == null || counters == null || !p.isPlaying || p.videoFormat == null || audioOnly ||
+                        channelSwitchJob?.isActive == true || retryJob?.isActive == true || now - lastSeekAtMs < 5_000L
+                    ) {
+                        detector.reset()
+                        continue
+                    }
+                    counters.ensureUpdated()
+                    if (!detector.onSample(counters.renderedOutputBufferCount, now)) continue
+                    com.iptvapp.IptvApplication.logPlaybackEvent(
+                        applicationContext,
+                        "FROZEN PICTURE: isVod=$isVod streamId=$streamId playing but no new frames for " +
+                            "${FrozenPictureDetector.FROZEN_MS / 1000}s — reconnecting"
+                    )
+                    scheduleRetry()
+                }
+            }
         }
     }
 
