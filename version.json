@@ -1,7 +1,7 @@
 {
-  "versionCode": 658,
-  "versionName": "8.20",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.20/MKTV.apk",
-  "apkSha256": "ff9879e7d41b2bd4e559f476a6e2ae65d1614ffb39973f0182a002166bad45cb",
-  "changelog": "Movie Channels: Refresh button downloads movies and series again and rebuilds the channels."
+  "versionCode": 659,
+  "versionName": "8.21",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.21/MKTV.apk",
+  "apkSha256": "0c7a477dcc71033355d09b17de58045b4b8772734e43ac3d69526844b049b621",
+  "changelog": "Frozen picture with good stats now reconnects by itself after about 5 seconds."
 }

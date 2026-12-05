@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.21 - 2026-12-04
+- **Fixed**: a channel whose picture froze while the sound and stream stats looked fine now
+  reconnects by itself after about 5 seconds. Some provider streams jump in time, and the picture
+  then waited (up to 25 seconds) for the sound to catch up.
+
 ## v8.20 - 2026-12-02
 - **Added**: a Refresh button at the top of Movie Channels. It downloads your provider's movies and
   series again and rebuilds the channels, so new films (and Christmas Classics) show up straight away.
