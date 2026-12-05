@@ -19,12 +19,13 @@ class FrozenPictureDetector(
     private var lastFrames = -1
     private var lastAtMs = 0L
     private var stillSinceMs = 0L
-    private var wasMoving = false
+    /** When the count last moved at a normal frame rate; -1 when it hasn't since the last reset. */
+    private var lastFastAtMs = -1L
 
     /** Forget everything: paused, no picture, a reconnect under way or a seek. */
     fun reset() {
         lastFrames = -1
-        wasMoving = false
+        lastFastAtMs = -1L
     }
 
     /** [frames] rendered so far at [nowMs]. True when the picture is frozen (then starts over). */
@@ -34,17 +35,20 @@ class FrozenPictureDetector(
             lastFrames = frames
             lastAtMs = nowMs
             stillSinceMs = nowMs
-            wasMoving = false
+            lastFastAtMs = -1L
             return false
         }
         if (frames != lastFrames) {
             val secs = ((nowMs - lastAtMs).coerceAtLeast(1L)) / 1000.0
-            wasMoving = (frames - lastFrames) / secs >= minFramesPerSec
+            if ((frames - lastFrames) / secs >= minFramesPerSec) lastFastAtMs = nowMs
             lastFrames = frames
             lastAtMs = nowMs
             stillSinceMs = nowMs
             return false
         }
+        // Moving at a normal rate up to a moment before it stopped: the last sample may hold only
+        // the few frames shown before the freeze, so one slow sample doesn't count against it.
+        val wasMoving = lastFastAtMs >= 0 && stillSinceMs - lastFastAtMs <= FAST_GRACE_MS
         if (wasMoving && nowMs - stillSinceMs >= frozenMs) {
             reset()
             return true
@@ -55,5 +59,7 @@ class FrozenPictureDetector(
     companion object {
         const val FROZEN_MS = 5_000L
         const val MIN_FRAMES_PER_SEC = 10
+        /** A moving picture may show a slow sample this long before it stops. */
+        private const val FAST_GRACE_MS = 2_500L
     }
 }

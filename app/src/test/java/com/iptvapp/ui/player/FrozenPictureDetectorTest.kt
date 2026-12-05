@@ -20,6 +20,14 @@ class FrozenPictureDetectorTest {
     }
 
     @Test
+    fun aFreezePartWayThroughASampleIsStillCaught() {
+        val d = FrozenPictureDetector()
+        // Only 5 frames in the last second before it stopped: still a moving picture that froze.
+        val frames = listOf(0, 30, 60, 65) + List(8) { 65 }
+        assertEquals(listOf(8), run(d, frames))
+    }
+
+    @Test
     fun aPlayingPictureIsNeverFrozen() {
         val d = FrozenPictureDetector()
         assertEquals(emptyList<Int>(), run(d, (0..60).map { it * 30 }))
