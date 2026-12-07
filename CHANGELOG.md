@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.22 - 2026-12-07
+- **Fixed**: opening Movie Channels on a Fire Stick closed MKTV and went back to the home screen.
+  Fire Sticks run an older Android that was missing a date library Movie Channels needs; MKTV now
+  brings its own.
+
 ## v8.21 - 2026-12-04
 - **Fixed**: a channel whose picture froze while the sound and stream stats looked fine now
   reconnects by itself after about 5 seconds. Some provider streams jump in time, and the picture

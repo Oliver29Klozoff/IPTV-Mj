@@ -1,7 +1,7 @@
 {
-  "versionCode": 659,
-  "versionName": "8.21",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.21/MKTV.apk",
-  "apkSha256": "0c7a477dcc71033355d09b17de58045b4b8772734e43ac3d69526844b049b621",
-  "changelog": "Frozen picture with good stats now reconnects by itself after about 5 seconds."
+  "versionCode": 660,
+  "versionName": "8.22",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.22/MKTV.apk",
+  "apkSha256": "4508f49650db99881aad89e0b2a79cb53666095488b4125eacca99cfde48ac7d",
+  "changelog": "Movie Channels no longer closes MKTV on a Fire Stick."
 }
