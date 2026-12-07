@@ -160,6 +160,8 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+        // Fire Sticks run Android 7.1 (API 25), which has no java.time: ship it in the app.
+        coreLibraryDesugaringEnabled true
     }
 
     kotlinOptions {
@@ -229,6 +231,7 @@ tasks.configureEach { task ->
 }
 
 dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.work:work-runtime-ktx:2.10.0'
