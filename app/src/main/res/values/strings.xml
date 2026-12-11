@@ -11,6 +11,17 @@
     <string name="quick_peek_loading">Loading…</string>
     <string name="quick_peek_pick_list">Lists</string>
     <string name="quick_peek_list_description">%1$s, %2$d channels. Left and right change the list.</string>
+    <!-- Quick Peek on a Movie Channel (MovieChannelPeekPanel) -->
+    <string name="movie_peek_loading_row">Loading what\'s on…</string>
+    <string name="movie_peek_nothing_on">Nothing to show on this channel right now</string>
+    <string name="movie_peek_empty">No Movie Channels yet. Select CHANNELS, then Refresh.</string>
+    <string name="movie_peek_hint">◀ ▶ change genre  ·  OK to watch  ·  MENU or BACK to close</string>
+    <string name="movie_peek_list_description">%1$s, %2$d channels. Left and right change the genre.</string>
+    <string name="movie_peek_channels">CHANNELS</string>
+    <string name="movie_peek_channels_description">Open the Movie Channels list</string>
+    <string name="movie_peek_pick_tab">Genres</string>
+    <string name="movie_peek_previous_tab">Previous genre</string>
+    <string name="movie_peek_next_tab">Next genre</string>
     <!-- Viewing personas: Customize Home's one-press presets (ViewingPersona, PersonaPresets) -->
     <string name="persona_heading">VIEWING STYLE</string>
     <string name="persona_classic_cable_title">Classic Cable Box</string>
