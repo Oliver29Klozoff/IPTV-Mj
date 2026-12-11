@@ -107,6 +107,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var player: ExoPlayer? = null
     private val hideHandler = Handler(Looper.getMainLooper())
     private lateinit var quickPeek: QuickPeekPanel
+    // Quick Peek on a Movie Channel (MovieChannelPeekPanel); null on any other playback.
+    private var moviePeek: MovieChannelPeekPanel? = null
     // Recent Channels: the quick-switcher drawer (RecentChannelsDrawer).
     private lateinit var recents: RecentChannelsDrawer
     // OK held on bare live TV opens Recent Channels; a tap still opens the controls (on key up).
@@ -801,6 +803,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (movieChannelKey != null) {
             showMovieChannelOsd()
             followMovieChannelSchedule()
+            setupMovieChannelPeek()
             // A sleep timer set before the channel moved on keeps its bedtime.
             val bedtime = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, 0L)
             if (bedtime > 0L && savedInstanceState == null) armSleepTimer((bedtime - System.currentTimeMillis()).coerceAtLeast(1_000L))
@@ -918,14 +921,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     // Put away while this loaded: don't open a player in the background. Coming
                     // back rejoins the channel (followMovieChannelSchedule).
                     if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
-                    com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this@PlayerActivity, tune.channel.key)
-                    val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this@PlayerActivity, tune, zap = true, tab = tab)
-                    // This screen's sleep timer ends with it: the next one takes over the bedtime.
-                    if (sleepTimer != null && sleepDeadlineMs > 0L) {
-                        next.putExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, sleepDeadlineMs)
-                    }
-                    finish()
-                    startActivity(next)
+                    openMovieChannelPlayer(tune, tab)
                     return true
                 }
             } finally {
@@ -934,6 +930,86 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
         if (!quiet) Toast.makeText(this@PlayerActivity, "Nothing is on Movie Channels right now.", Toast.LENGTH_LONG).show()
         return false
+    }
+
+    /**
+     * Replaces this screen with the player for [tune] (how every Movie Channel change happens): CH +/-
+     * there walks genre tab [tab] (null: every channel), and a sleep timer keeps its bedtime.
+     */
+    private fun openMovieChannelPlayer(tune: com.iptvapp.data.moviechannels.MovieChannels.Tune, tab: String?) {
+        com.iptvapp.ui.moviechannels.MovieChannelsActivity.rememberChannel(this, tune.channel.key)
+        val next = com.iptvapp.ui.moviechannels.MovieChannelsActivity.playerIntent(this, tune, zap = true, tab = tab)
+        // This screen's sleep timer ends with it: the next one takes over the bedtime.
+        if (sleepTimer != null && sleepDeadlineMs > 0L) {
+            next.putExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, sleepDeadlineMs)
+        }
+        finish()
+        startActivity(next)
+    }
+
+    // ─── Quick Peek on a Movie Channel (see MovieChannelPeekPanel) ───────
+
+    private fun moviePeekAvailable(): Boolean =
+        movieChannelKey != null && moviePeek != null && !isLocked && !isRecordingPlayback &&
+            castSession == null && castChannels.isEmpty()
+
+    /** A Movie Channel's player: the mini guide lists Movie Channels instead of live TV. */
+    private fun setupMovieChannelPeek() {
+        val panel = MovieChannelPeekPanel(this, binding, movieChannels, object : MovieChannelPeekPanel.Host {
+            override fun playingKey() = movieChannelKey
+
+            override fun playerTab(): String? = intent.getStringExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_TAB)
+
+            override fun tune(channel: com.iptvapp.data.moviechannels.MovieChannels.Channel, tab: String?): Boolean =
+                tuneMovieChannelFromPeek(channel, tab)
+
+            override fun openMovieChannels() {
+                // Back to the list this channel was picked from (usually right under this screen).
+                startActivity(
+                    Intent(this@PlayerActivity, com.iptvapp.ui.moviechannels.MovieChannelsActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+                finish()
+            }
+
+            override fun onOpening() {
+                hideHandler.removeCallbacks(hideRunnable)
+                hideRunnable.run()
+            }
+        })
+        panel.setAccent(playerAccent)
+        moviePeek = panel
+        binding.btnGuide.setOnClickListener { if (moviePeekAvailable()) panel.toggle() }
+    }
+
+    /**
+     * A Quick Peek pick: tunes [channel] the way CH +/- does (one channel change at a time; one
+     * already under way, such as the title ending, wins and this returns false). Nothing on there
+     * says so and leaves this channel playing.
+     */
+    private fun tuneMovieChannelFromPeek(channel: com.iptvapp.data.moviechannels.MovieChannels.Channel, tab: String?): Boolean {
+        if (movieChannelKey == null || movieChannelTuning) return false
+        movieChannelTuning = true
+        movieChannelTuneJob = lifecycleScope.launch {
+            var opened = false
+            try {
+                val tune = try { movieChannels.tune(channel) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                // Put away while this loaded: don't open a player in the background.
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
+                if (tune == null) {
+                    Toast.makeText(this@PlayerActivity, "Nothing is playing on ${channel.name} right now. Try another channel.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                openMovieChannelPlayer(tune, tab)
+                opened = true
+            } finally {
+                movieChannelTuning = false
+                if (!opened) moviePeek?.tuneFinished()
+            }
+        }
+        return true
     }
 
     // Data for whichever advance action is actually available right now (next episode in the
@@ -3422,6 +3498,15 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             }
             peekOwnsGesture = true
         }
+        // Movie Channels' Quick Peek the same way: a tap beside it closes it and does nothing else.
+        val movieMiniGuide = moviePeek
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && !peekOwnsGesture && movieMiniGuide != null && movieMiniGuide.isOpen) {
+            if (movieMiniGuide.touchOutside(ev.rawX, ev.rawY)) {
+                peekSwallowGesture = true
+                return true
+            }
+            peekOwnsGesture = true
+        }
         val ended = ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL
         if (peekSwallowGesture) {
             if (ended) peekSwallowGesture = false
@@ -4520,6 +4605,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     }
 
     private fun stopLocalAndCast(session: CastSession) {
+        // Casting: the mini guide can't change what the TV plays, so it goes away.
+        moviePeek?.stop()
         if (streamUrl.isBlank()) return
         // Cast opens the provider URL itself. The timeshift pump must let go of that connection.
         stopTimeshift()
@@ -7097,7 +7184,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         binding.tvOsdLive.visibility = if (isVod) View.GONE else View.VISIBLE
         binding.epgOverlay.visibility = View.VISIBLE
         binding.btnBack.visibility = View.VISIBLE
-        binding.btnGuide.visibility = if (quickPeekAvailable()) View.VISIBLE else View.GONE
+        binding.btnGuide.visibility = if (quickPeekAvailable() || moviePeekAvailable()) View.VISIBLE else View.GONE
         binding.btnRecents.visibility = if (quickPeekAvailable()) View.VISIBLE else View.GONE
         binding.btnPlayPause.visibility = View.VISIBLE
         binding.bottomControls.visibility = View.VISIBLE
@@ -7219,6 +7306,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         playerAccent = accent
         paintPlayButton()
         if (::quickPeek.isInitialized) quickPeek.setAccent(accent)
+        moviePeek?.setAccent(accent)
         binding.seekBar.progressTintList = android.content.res.ColorStateList.valueOf(accent.start)
         if (binding.liveProgramBar.visibility == View.VISIBLE) com.iptvapp.util.RackAccent.paintProgress(binding.liveProgramProgress, accent)
     }
@@ -7245,6 +7333,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             hideHandler.removeCallbacks(hideRunnable)
             hideRunnable.run()
             quickPeek.stop()
+            moviePeek?.stop()
             if (::recents.isInitialized) recents.stop()
             flashUnlock()
         } else {
@@ -7854,6 +7943,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
             ) return super.onKeyDown(keyCode, event)
         }
+        // Movie Channels' Quick Peek open: the same, so CH +/- still changes Movie Channel with it open.
+        moviePeek?.takeIf { it.isOpen }?.let { panel ->
+            if (panel.onKeyDown(keyCode, event)) return true
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+                keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+            ) return super.onKeyDown(keyCode, event)
+        }
         // Recent Channels open: it takes the D-pad, OK and Back; CH +/-, volume and media carry on below.
         if (::recents.isInitialized && recents.isOpen) {
             if (recents.onKeyDown(keyCode, event)) return true
@@ -8015,13 +8111,17 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             // GUIDE on live TV opens Quick Peek; pressed again there, the full guide. Android TV keeps
             // GUIDE for its own Live Channels app (a global key), so there, and on the Shield, MENU
             // opens it too.
+            // On a Movie Channel, GUIDE and MENU open its own Quick Peek the same way.
             KeyEvent.KEYCODE_GUIDE -> {
                 if (quickPeekAvailable()) quickPeek.open()
+                else if (moviePeekAvailable()) moviePeek?.open()
                 else if (!isOverlayVisible) showOverlay()
                 true
             }
             KeyEvent.KEYCODE_MENU -> {
-                if (quickPeekAvailable()) { quickPeek.open(); true } else super.onKeyDown(keyCode, event)
+                if (quickPeekAvailable()) { quickPeek.open(); true }
+                else if (moviePeekAvailable()) { moviePeek?.open(); true }
+                else super.onKeyDown(keyCode, event)
             }
             // Real remotes' dedicated LAST/RECALL button — see recallLastChannel's kdoc. The OSD
             // is shown from inside recallLastChannel itself (after its async swap actually
@@ -8223,6 +8323,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             binding.playerTopScrim.visibility = View.GONE
             binding.playerBottomScrim.visibility = View.GONE
             quickPeek.stop()
+            moviePeek?.stop()
             if (::recents.isInitialized) recents.stop()
             binding.epgOverlay.visibility = View.GONE
             binding.btnBack.visibility = View.GONE
@@ -8618,6 +8719,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // the sender must hear it isn't playing (it keeps playing itself).
         handoffTx?.let { com.iptvapp.handoff.Handoff.receiver(this).onPlayerClosed(it) }
         if (::quickPeek.isInitialized) quickPeek.stop()
+        moviePeek?.stop()
         if (::recents.isInitialized) recents.stop()
         // Out of sight: no place is being chosen, and no picture is being made for a player that's gone.
         cancelSeekPreview()

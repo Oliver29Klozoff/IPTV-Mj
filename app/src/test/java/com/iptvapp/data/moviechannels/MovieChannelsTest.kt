@@ -329,6 +329,51 @@ class MovieChannelsTest {
     }
 
     @Test
+    fun justBeforeFiveAmWhatsNextIsTheNewDaysFirstTitle() = runBlocking {
+        val mc = channels()
+        val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
+        val fiveAm = MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(System.currentTimeMillis(), zone), zone)
+        val airing = mc.airing(action, fiveAm - 60_000L)!!
+        // The day's last title stops at 5 a.m., and the next day's line-up starts there.
+        assertEquals(fiveAm, airing.now.endMs)
+        assertEquals(fiveAm, airing.next!!.startMs)
+        assertEquals(mc.lineup(action, fiveAm).first().item.id, airing.next!!.item.id)
+        // At 5 a.m. that title is on.
+        assertEquals(airing.next!!.item.id, mc.airing(action, fiveAm)!!.now.item.id)
+    }
+
+    @Test
+    fun theNightTheClocksGoBackIsOneScheduleWithoutAGap() = runBlocking {
+        val saved = java.util.TimeZone.getDefault()
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/New_York"))
+        try {
+            val ny = ZoneId.of("America/New_York")
+            val mc = channels()
+            val action = mc.channels().first { it.kind == MovieChannels.Kind.MOVIES }
+            val dayStart = java.time.LocalDate.of(2026, 10, 31).atTime(5, 0).atZone(ny).toInstant().toEpochMilli()
+            val dayEnd = java.time.LocalDate.of(2026, 11, 1).atTime(5, 0).atZone(ny).toInstant().toEpochMilli()
+            assertEquals(25 * 3_600_000L, dayEnd - dayStart)
+            // 1:30 a.m. comes twice that night; both are in the same day's line-up, one after the other.
+            val oneThirty = java.time.LocalDateTime.of(2026, 11, 1, 1, 30).atZone(ny)
+            val first = oneThirty.withEarlierOffsetAtOverlap().toInstant().toEpochMilli()
+            val second = oneThirty.withLaterOffsetAtOverlap().toInstant().toEpochMilli()
+            val a1 = mc.airing(action, first)!!
+            val a2 = mc.airing(action, second)!!
+            assertTrue(a1.now.contains(first) && a2.now.contains(second))
+            assertTrue(a1.now.startMs >= dayStart && a2.now.endMs <= dayEnd)
+            val slots = mc.lineup(action, first)
+            assertEquals(dayStart, slots.first().startMs)
+            assertEquals(dayEnd, slots.last().endMs)
+            assertTrue(slots.zipWithNext().all { (a, b) -> a.endMs == b.startMs })
+            val last = mc.airing(action, dayEnd - 60_000L)!!
+            assertEquals(dayEnd, last.now.endMs)
+            assertEquals(dayEnd, last.next!!.startMs)
+        } finally {
+            java.util.TimeZone.setDefault(saved)
+        }
+    }
+
+    @Test
     fun aSeriesChannelRunsMarathonsInEpisodeOrder() = runBlocking {
         val mc = channels()
         val series = mc.channels().first { it.kind == MovieChannels.Kind.SERIES }
