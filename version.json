@@ -1,7 +1,7 @@
 {
-  "versionCode": 660,
-  "versionName": "8.22",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.22/MKTV.apk",
-  "apkSha256": "4508f49650db99881aad89e0b2a79cb53666095488b4125eacca99cfde48ac7d",
-  "changelog": "Movie Channels no longer closes MKTV on a Fire Stick."
+  "versionCode": 661,
+  "versionName": "8.23",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.23/MKTV.apk",
+  "apkSha256": "514ddb8cf0b6a8cd34766da388ddbd6db5d27a6ef2913d2ab9cbb99e63200da3",
+  "changelog": "Quick Peek on Movie Channels: browse every channel by genre while a movie keeps playing."
 }

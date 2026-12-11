@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.23 - 2026-12-10
+- **New**: Quick Peek on Movie Channels. While a Movie Channel plays, press GUIDE or MENU (or the
+  Guide button on screen) to browse every Movie Channel by genre, with what's on now, how long is
+  left and what's next, without stopping the movie. OK or a tap changes channel; CH+/- then stays
+  in that genre. CHANNELS opens the full Movie Channels list.
+
 ## v8.22 - 2026-12-07
 - **Fixed**: opening Movie Channels on a Fire Stick closed MKTV and went back to the home screen.
   Fire Sticks run an older Android that was missing a date library Movie Channels needs; MKTV now
