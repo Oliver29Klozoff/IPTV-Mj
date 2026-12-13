@@ -54,6 +54,9 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rvMovieChannels.adapter = adapter
         binding.rvMovieChannels.itemAnimator = null
 
+        // A narrow phone: the header's buttons need the room, so the one-line title stays and the
+        // description goes (as on the guide), keeping the list on screen.
+        if (resources.configuration.screenWidthDp < 480) binding.tvMovieChannelsSubtitle.visibility = View.GONE
         binding.btnMovieChannelsGuide.setOnClickListener {
             saveLayout(this, com.iptvapp.data.moviechannels.MovieChannelGuide.Layout.GRID)
             startActivity(Intent(this, MovieChannelGuideActivity::class.java))
@@ -111,7 +114,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun showUsOnly() {
         val on = movieChannels.usOnly
-        binding.btnMovieChannelsUsOnly.text = if (on) "US ONLY · ON" else "US ONLY · OFF"
+        binding.btnMovieChannelsUsOnly.text =
+            if (resources.configuration.screenWidthDp < 480) (if (on) "US · ON" else "US · OFF") else if (on) "US ONLY · ON" else "US ONLY · OFF"
         binding.btnMovieChannelsUsOnly.contentDescription =
             if (on) "US only is on: just categories tagged US or English. Select to show every category."
             else "US only is off: every category. Select to show just categories tagged US or English."

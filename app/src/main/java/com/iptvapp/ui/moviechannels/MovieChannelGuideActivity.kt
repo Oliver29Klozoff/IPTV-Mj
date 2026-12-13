@@ -221,7 +221,7 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun showUsOnly() {
         val on = movieChannels.usOnly
-        binding.btnMcgUsOnly.text = if (on) "US ONLY · ON" else "US ONLY · OFF"
+        binding.btnMcgUsOnly.text = if (narrow) (if (on) "US · ON" else "US · OFF") else if (on) "US ONLY · ON" else "US ONLY · OFF"
         binding.btnMcgUsOnly.contentDescription =
             if (on) "US only is on: just categories tagged US or English. Select to show every category."
             else "US only is off: every category. Select to show just categories tagged US or English."
