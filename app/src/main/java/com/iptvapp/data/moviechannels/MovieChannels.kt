@@ -258,6 +258,16 @@ class MovieChannels @Inject constructor(
         return found
     }
 
+    /**
+     * Whose schedules [lineup] builds right now: the provider login and the kids-safe setting, the
+     * parts of its cache key that aren't the channel or the day. A screen holding line-ups compares
+     * this to drop them when either changes. Null when there's no main provider.
+     */
+    suspend fun scheduleOwner(): String? {
+        val provider = repository.movieChannelProvider() ?: return null
+        return "$provider|${repository.movieChannelKidsSafe()}"
+    }
+
     /** What [channel] shows now and next, or null when it has nothing to play. */
     suspend fun airing(channel: Channel, nowMs: Long = System.currentTimeMillis()): Airing? {
         val slots = lineup(channel, nowMs)

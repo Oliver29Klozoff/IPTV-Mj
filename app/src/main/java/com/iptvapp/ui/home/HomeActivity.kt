@@ -5235,7 +5235,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
         }
         // Movie Channels plays its pick itself.
         binding.btnMovieChannelsRow?.setOnClickListener {
-            startActivity(Intent(this, com.iptvapp.ui.moviechannels.MovieChannelsActivity::class.java))
+            startActivity(com.iptvapp.ui.moviechannels.MovieChannelsActivity.openIntent(this))
         }
         binding.btnGuideRefreshRow?.setOnClickListener {
             Toast.makeText(this, "Refreshing guide…", Toast.LENGTH_SHORT).show()

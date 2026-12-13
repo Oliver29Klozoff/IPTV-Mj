@@ -2824,7 +2824,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
         // Movie Channels plays its pick itself, so it opens like any other screen.
         binding.btnTvMovieChannels.setOnClickListener {
-            startActivity(Intent(this, com.iptvapp.ui.moviechannels.MovieChannelsActivity::class.java))
+            startActivity(com.iptvapp.ui.moviechannels.MovieChannelsActivity.openIntent(this))
         }
         // Search also hands a channel or replay back like the guide grid does.
         binding.btnTvSearch.setOnClickListener {

@@ -41,6 +41,8 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/barlow_condensed_bold"
                 android:letterSpacing="0.12"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:text="MOVIE CHANNELS"
                 android:textColor="@color/oled_cyan_primary"
                 android:textSize="20sp" />
@@ -49,7 +51,9 @@
                 android:id="@+id/tvMovieChannelsSubtitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:fontFamily="@font/barlow"
+                android:maxLines="2"
                 android:text="Genre channels and your provider's movies and series, playing around the clock. Pick one to join what's on."
                 android:textColor="@color/rack_text_secondary"
                 android:textSize="13sp" />
@@ -67,6 +71,13 @@
             android:scaleType="fitCenter"
             android:src="@drawable/ic_settings_refresh"
             app:tint="@color/rack_text" />
+
+        <!-- The programme guide instead of this list (remembered). -->
+        <TextView
+            android:id="@+id/btnMovieChannelsGuide"
+            style="@style/McgTopButton"
+            android:contentDescription="@string/movie_guide_grid_description"
+            android:text="@string/movie_guide_grid" />
 
         <!-- US only: just the categories the provider tags US or EN. Text says On/Off. -->
         <TextView

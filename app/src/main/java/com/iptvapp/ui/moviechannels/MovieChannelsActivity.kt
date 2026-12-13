@@ -54,6 +54,14 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rvMovieChannels.adapter = adapter
         binding.rvMovieChannels.itemAnimator = null
 
+        // A narrow phone: the header's buttons need the room, so the one-line title stays and the
+        // description goes (as on the guide), keeping the list on screen.
+        if (resources.configuration.screenWidthDp < 480) binding.tvMovieChannelsSubtitle.visibility = View.GONE
+        binding.btnMovieChannelsGuide.setOnClickListener {
+            saveLayout(this, com.iptvapp.data.moviechannels.MovieChannelGuide.Layout.GRID)
+            startActivity(Intent(this, MovieChannelGuideActivity::class.java))
+            finish()
+        }
         showUsOnly()
         binding.btnMovieChannelsUsOnly.setOnClickListener {
             movieChannels.usOnly = !movieChannels.usOnly
@@ -106,7 +114,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun showUsOnly() {
         val on = movieChannels.usOnly
-        binding.btnMovieChannelsUsOnly.text = if (on) "US ONLY · ON" else "US ONLY · OFF"
+        binding.btnMovieChannelsUsOnly.text =
+            if (resources.configuration.screenWidthDp < 480) (if (on) "US · ON" else "US · OFF") else if (on) "US ONLY · ON" else "US ONLY · OFF"
         binding.btnMovieChannelsUsOnly.contentDescription =
             if (on) "US only is on: just categories tagged US or English. Select to show every category."
             else "US only is off: every category. Select to show just categories tagged US or English."
@@ -334,6 +343,24 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         private const val PREFS = "movie_channels"
         private const val KEY_LAST = "last_channel"
         private const val KEY_TAB = "tab"
+        private const val KEY_LAYOUT = "layout"
+
+        /** How Movie Channels opens: the channel list (the default) or the programme guide. */
+        fun savedLayout(context: Context): com.iptvapp.data.moviechannels.MovieChannelGuide.Layout =
+            com.iptvapp.data.moviechannels.MovieChannelGuide.layoutOf(
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAYOUT, null)
+            )
+
+        fun saveLayout(context: Context, layout: com.iptvapp.data.moviechannels.MovieChannelGuide.Layout) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAYOUT, layout.name).apply()
+        }
+
+        /** Opens Movie Channels the way it was last shown: the list or the guide. */
+        fun openIntent(context: Context): Intent = Intent(
+            context,
+            if (savedLayout(context) == com.iptvapp.data.moviechannels.MovieChannelGuide.Layout.GRID) MovieChannelGuideActivity::class.java
+            else MovieChannelsActivity::class.java,
+        )
 
         /** The genre tab picked last (a genre id), or null for All. */
         fun savedTab(context: Context): String? =
