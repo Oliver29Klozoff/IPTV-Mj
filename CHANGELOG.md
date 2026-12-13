@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.24 - 2026-12-13
+- **New**: Movie Channels guide. A TV-style programme grid of every Movie Channel, today and
+  tomorrow (schedule days run 5 AM to 5 AM), with titles, times, a now-line and genre and US ONLY
+  filters. Pick what's on to see it and Watch Now (it joins where the channel is); a later film
+  shows when it starts. GUIDE / LIST at the top switches between the guide and the channel list,
+  and Movie Channels remembers which you used last. On a remote, Up/Down keep the time and
+  Left/Right step through the films, on into tomorrow.
+
 ## v8.23 - 2026-12-10
 - **New**: Quick Peek on Movie Channels. While a Movie Channel plays, press GUIDE or MENU (or the
   Guide button on screen) to browse every Movie Channel by genre, with what's on now, how long is

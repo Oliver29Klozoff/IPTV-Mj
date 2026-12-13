@@ -1,7 +1,7 @@
 {
-  "versionCode": 661,
-  "versionName": "8.23",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.23/MKTV.apk",
-  "apkSha256": "514ddb8cf0b6a8cd34766da388ddbd6db5d27a6ef2913d2ab9cbb99e63200da3",
-  "changelog": "Quick Peek on Movie Channels: browse every channel by genre while a movie keeps playing."
+  "versionCode": 662,
+  "versionName": "8.24",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.24/MKTV.apk",
+  "apkSha256": "c0f22310d9662bc307acf39f355052c7b3c420554ce10062f48ddd91ef92d0b5",
+  "changelog": "Movie Channels guide: a programme grid of every Movie Channel, today and tomorrow."
 }
