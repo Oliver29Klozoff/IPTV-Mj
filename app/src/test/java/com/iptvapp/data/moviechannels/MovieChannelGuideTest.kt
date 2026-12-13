@@ -91,6 +91,22 @@ class MovieChannelGuideTest {
     }
 
     @Test
+    fun switchingDaysKeepsTheClockTimeEvenAcrossAClockChange() {
+        val ordinary = MovieChannelGuide.days(at(2026, 12, 12, 21), ny)
+        assertEquals(at(2026, 12, 13, 21), MovieChannelGuide.sameClockTime(at(2026, 12, 12, 21), ordinary[0], ordinary[1], ny))
+        assertEquals(at(2026, 12, 12, 21), MovieChannelGuide.sameClockTime(at(2026, 12, 13, 21), ordinary[1], ordinary[0], ny))
+        // Spring forward (Sun 8 Mar 2026, 2 a.m. -> 3 a.m.): 4 a.m. Sunday is 4 a.m. Monday, not 3.
+        val spring = MovieChannelGuide.days(at(2026, 3, 7, 22), ny)
+        assertEquals(at(2026, 3, 9, 4), MovieChannelGuide.sameClockTime(at(2026, 3, 8, 4), spring[0], spring[1], ny))
+        // Fall back (Sun 1 Nov 2026): 9 p.m. Saturday is 9 p.m. Sunday.
+        val fall = MovieChannelGuide.days(at(2026, 10, 31, 22), ny)
+        assertEquals(at(2026, 11, 1, 21), MovieChannelGuide.sameClockTime(at(2026, 10, 31, 21), fall[0], fall[1], ny))
+        // Always inside the page it lands on.
+        val moved = MovieChannelGuide.sameClockTime(ordinary[0].endMs - 1, ordinary[0], ordinary[1], ny)
+        assertTrue(moved in ordinary[1].startMs until ordinary[1].endMs)
+    }
+
+    @Test
     fun aLineupRunningPastTheClockChangeStillMeetsEdgeToEdge() = runTest {
         val day = MovieChannelGuide.days(at(2026, 10, 31, 22), ny)[0]
         val slots = MovieChannelSchedule.lineup(listOf("a", "b", "c"), day.startMs, day.endMs, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { 100 * 60 }

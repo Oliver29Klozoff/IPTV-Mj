@@ -359,11 +359,8 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
     // ---- Days ----
 
     /** The viewer's time moved to [target], keeping the time of day (the same evening, tomorrow). */
-    private fun sameTimeOn(target: MovieChannelGuide.Day): Long {
-        val from = day
-        val offset = ((anchorMs ?: nowMs) - from.startMs).coerceAtLeast(0L)
-        return (target.startMs + offset).coerceIn(target.startMs, target.endMs - 60_000L)
-    }
+    private fun sameTimeOn(target: MovieChannelGuide.Day): Long =
+        MovieChannelGuide.sameClockTime(anchorMs ?: nowMs, day, target, zone)
 
     private fun switchDay(index: Int, anchor: Long, focusKey: String?) {
         dayIndex = index

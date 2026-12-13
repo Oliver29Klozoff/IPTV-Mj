@@ -40,6 +40,19 @@ object MovieChannelGuide {
         return out
     }
 
+    /**
+     * The viewer's time [anchorMs] on page [from], moved to page [to] at the same clock time (9 p.m.
+     * today becomes 9 p.m. tomorrow, also across a clock change), kept inside [to].
+     */
+    fun sameClockTime(anchorMs: Long, from: Day, to: Day, zone: ZoneId): Long {
+        val fromDate = java.time.Instant.ofEpochMilli(from.startMs).atZone(zone).toLocalDate()
+        val toDate = java.time.Instant.ofEpochMilli(to.startMs).atZone(zone).toLocalDate()
+        val shift = java.time.temporal.ChronoUnit.DAYS.between(fromDate, toDate)
+        val local = java.time.Instant.ofEpochMilli(anchorMs.coerceIn(from.startMs, from.endMs - 1)).atZone(zone).toLocalDateTime()
+        val moved = local.plusDays(shift).atZone(zone).toInstant().toEpochMilli()
+        return moved.coerceIn(to.startMs, to.endMs - 60_000L)
+    }
+
     // ---- Geometry: where a time sits on the grid ----
 
     /**
