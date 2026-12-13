@@ -359,8 +359,10 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
     // ---- Days ----
 
     /** The viewer's time moved to [target], keeping the time of day (the same evening, tomorrow). */
-    private fun sameTimeOn(target: MovieChannelGuide.Day): Long =
-        MovieChannelGuide.sameClockTime(anchorMs ?: nowMs, day, target, zone)
+    private fun sameTimeOn(target: MovieChannelGuide.Day): Long {
+        val browsed = MovieChannelGuide.browsedTime(anchorMs, day, pxPerMin, sharedScrollX, visibleTimeWidth(), dp(SCROLL_LEAD_DP))
+        return MovieChannelGuide.sameClockTime(browsed, day, target, zone)
+    }
 
     private fun switchDay(index: Int, anchor: Long, focusKey: String?) {
         dayIndex = index
@@ -440,7 +442,7 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun scrollToTime(ms: Long) {
         if (days.isEmpty()) return
-        val x = MovieChannelGuide.scrollTo(ms, day, pxPerMin, dp(90f), visibleTimeWidth())
+        val x = MovieChannelGuide.scrollTo(ms, day, pxPerMin, dp(SCROLL_LEAD_DP), visibleTimeWidth())
         setSharedScroll(x, null)
     }
 
@@ -996,6 +998,8 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
     companion object {
         private const val REDRAW = "redraw"
         private const val READ_AHEAD = 2
+        /** How far in from the left a time scrolled to sits. */
+        private const val SCROLL_LEAD_DP = 90f
         /** The narrowest a pinned title gets before it stops following the screen edge. */
         private const val LABEL_MIN_DP = 72f
         private const val SCROLL_SETTLE_MS = 150L

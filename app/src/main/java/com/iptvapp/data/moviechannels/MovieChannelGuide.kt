@@ -92,6 +92,22 @@ object MovieChannelGuide {
     fun labelInset(left: Int, width: Int, scrollX: Int, keepPx: Int): Int =
         (scrollX - left).coerceIn(0, (width - keepPx).coerceAtLeast(0))
 
+    /** The time at [px] across [window] (the inverse of [x]). */
+    fun timeAt(px: Int, window: Day, pxPerMin: Float): Long =
+        (window.startMs + px / pxPerMin.toDouble() * 60_000.0).toLong().coerceIn(window.startMs, window.endMs - 1)
+
+    /**
+     * The time the viewer is looking at: [anchorMs] (where remote focus put them) while it's on
+     * screen; otherwise, after touch scrolling elsewhere, the time [leadPx] in from the left edge,
+     * the spot [scrollTo] puts a time back at.
+     */
+    fun browsedTime(anchorMs: Long?, window: Day, pxPerMin: Float, scrollX: Int, visibleWidth: Int, leadPx: Int): Long {
+        val from = timeAt(scrollX, window, pxPerMin)
+        val to = timeAt(scrollX + visibleWidth, window, pxPerMin)
+        if (anchorMs != null && anchorMs in from..to) return anchorMs
+        return timeAt(scrollX + leadPx, window, pxPerMin)
+    }
+
     /** The whole day's width: the ruler and every row are this wide. */
     fun width(window: Day, pxPerMin: Float): Int = x(window.endMs, window.startMs, pxPerMin)
 

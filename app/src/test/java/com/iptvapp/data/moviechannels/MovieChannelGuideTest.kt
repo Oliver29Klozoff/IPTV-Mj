@@ -107,6 +107,21 @@ class MovieChannelGuideTest {
     }
 
     @Test
+    fun aTouchScrollIsWhatTheNextDayOpensOn() {
+        val day = Day(0L, 24 * hour)
+        // Remote focus at 3:00, still on screen (scrolled to 2:00, 1000 px = 5.5 h wide): kept.
+        assertEquals(3 * hour, MovieChannelGuide.browsedTime(3 * hour, day, 3f, scrollX = 360, visibleWidth = 1000, leadPx = 90))
+        // Swiped on to 10:00 by touch: the anchor is off screen, so 10:00 plus the 30 min lead.
+        val browsed = MovieChannelGuide.browsedTime(3 * hour, day, 3f, scrollX = 1800, visibleWidth = 1000, leadPx = 90)
+        assertEquals(10 * hour + 30 * min, browsed)
+        // Scrolling back to that time puts the view where it was.
+        assertEquals(1800, MovieChannelGuide.scrollTo(browsed, day, 3f, leadPx = 90, visibleWidth = 1000))
+        // No anchor yet (touch from the start): the screen decides.
+        assertEquals(30 * min, MovieChannelGuide.browsedTime(null, day, 3f, 0, 1000, 90))
+        assertEquals(10 * hour, MovieChannelGuide.timeAt(1800, day, 3f))
+    }
+
+    @Test
     fun aLineupRunningPastTheClockChangeStillMeetsEdgeToEdge() = runTest {
         val day = MovieChannelGuide.days(at(2026, 10, 31, 22), ny)[0]
         val slots = MovieChannelSchedule.lineup(listOf("a", "b", "c"), day.startMs, day.endMs, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { 100 * 60 }
