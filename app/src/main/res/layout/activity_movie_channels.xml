@@ -68,6 +68,13 @@
             android:src="@drawable/ic_settings_refresh"
             app:tint="@color/rack_text" />
 
+        <!-- The programme guide instead of this list (remembered). -->
+        <TextView
+            android:id="@+id/btnMovieChannelsGuide"
+            style="@style/McgTopButton"
+            android:contentDescription="@string/movie_guide_grid_description"
+            android:text="@string/movie_guide_grid" />
+
         <!-- US only: just the categories the provider tags US or EN. Text says On/Off. -->
         <TextView
             android:id="@+id/btnMovieChannelsUsOnly"

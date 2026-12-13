@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Movie Channels guide (MovieChannelGuideActivity): every Movie Channel against the clock, one
+     schedule day (5 a.m. to 5 a.m.) at a time. Top bar, a chip row (days, then genres), the time
+     ruler with a NOW pill, and the channel rows with the now-line over them. Chips, ruler marks and
+     programme blocks are built in code. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rack_bg"
+    android:orientation="vertical"
+    android:theme="@style/ThemeOverlay.HomeRack">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="6dp">
+
+        <ImageButton
+            android:id="@+id/btnMcgBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/rack_row_bg"
+            android:contentDescription="Back"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_player_back"
+            app:tint="@color/rack_text" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvMcgTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:letterSpacing="0.12"
+                android:maxLines="1"
+                android:text="MOVIE GUIDE"
+                android:textColor="@color/oled_cyan_primary"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/tvMcgSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow"
+                android:maxLines="1"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Back to the current time on today's page. -->
+        <TextView
+            android:id="@+id/btnMcgNow"
+            style="@style/McgTopButton"
+            android:contentDescription="@string/movie_guide_now_description"
+            android:text="@string/movie_guide_now" />
+
+        <!-- The channel list instead of the grid (remembered). -->
+        <TextView
+            android:id="@+id/btnMcgList"
+            style="@style/McgTopButton"
+            android:contentDescription="@string/movie_guide_list_description"
+            android:text="@string/movie_guide_list" />
+
+        <TextView
+            android:id="@+id/btnMcgUsOnly"
+            style="@style/McgTopButton"
+            android:text="US ONLY · ON" />
+    </LinearLayout>
+
+    <!-- Days (Today, Tomorrow), a divider, then genres (All, Action, ...). -->
+    <HorizontalScrollView
+        android:id="@+id/scrollMcgChips"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:paddingHorizontal="12dp"
+        android:paddingBottom="8dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/rowMcgChips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- Time ruler: the channel column's label, then the scrolling marks; the NOW pill over it. -->
+    <FrameLayout
+        android:id="@+id/mcgHeader"
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:background="@color/rack_surface">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="@dimen/guide_channel_col"
+                android:layout_height="match_parent"
+                android:fontFamily="@font/barlow_condensed_semibold"
+                android:gravity="center_vertical"
+                android:letterSpacing="0.16"
+                android:paddingStart="12dp"
+                android:text="CHANNELS"
+                android:textColor="@color/rack_text_muted"
+                android:textSize="11sp" />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:background="@color/rack_border" />
+
+            <HorizontalScrollView
+                android:id="@+id/mcgRulerScroll"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <FrameLayout
+                    android:id="@+id/mcgRuler"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent" />
+            </HorizontalScrollView>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvMcgNowPill"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:layout_gravity="center_vertical"
+            android:background="@drawable/guide_now_pill_bg"
+            android:fontFamily="@font/barlow_condensed_bold"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:paddingHorizontal="7dp"
+            android:textColor="#FF000000"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/mcgGridArea"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvMcg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingBottom="12dp"
+            android:scrollbars="none" />
+
+        <View
+            android:id="@+id/viewMcgNeedle"
+            android:layout_width="2dp"
+            android:layout_height="match_parent"
+            android:background="@color/rack_danger_text"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvMcgEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:fontFamily="@font/barlow"
+            android:gravity="center"
+            android:padding="24dp"
+            android:text="@string/movie_guide_loading"
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="15sp" />
+    </FrameLayout>
+</LinearLayout>

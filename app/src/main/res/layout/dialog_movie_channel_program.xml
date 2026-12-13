@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Movie Channels guide programme: what it is, when it airs, and Watch Now while it's on. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mcpCard"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:padding="18dp"
+    android:theme="@style/ThemeOverlay.HomeRack">
+
+    <ImageView
+        android:id="@+id/ivMcpPoster"
+        android:layout_width="96dp"
+        android:layout_height="144dp"
+        android:layout_marginEnd="16dp"
+        android:background="@color/rack_bg"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvMcpEyebrow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_condensed_semibold"
+            android:letterSpacing="0.14"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvMcpTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/barlow_semibold"
+            android:maxLines="3"
+            android:ellipsize="end"
+            android:textColor="@color/rack_text"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/tvMcpTimes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="@font/barlow"
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/tvMcpStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:fontFamily="@font/barlow_condensed_bold"
+            android:letterSpacing="0.08"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/tvMcpNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="@font/barlow"
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnMcpWatch"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:gravity="center"
+                android:letterSpacing="0.1"
+                android:minWidth="132dp"
+                android:paddingHorizontal="18dp"
+                android:text="@string/movie_guide_watch_now"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/btnMcpClose"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/rack_row_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:gravity="center"
+                android:letterSpacing="0.1"
+                android:minWidth="112dp"
+                android:paddingHorizontal="18dp"
+                android:text="@string/movie_guide_close"
+                android:textColor="@color/rack_text"
+                android:textSize="16sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

@@ -964,9 +964,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 tuneMovieChannelFromPeek(channel, tab)
 
             override fun openMovieChannels() {
-                // Back to the list this channel was picked from (usually right under this screen).
+                // Back to the list or guide this channel was picked from (usually right under this screen).
                 startActivity(
-                    Intent(this@PlayerActivity, com.iptvapp.ui.moviechannels.MovieChannelsActivity::class.java)
+                    com.iptvapp.ui.moviechannels.MovieChannelsActivity.openIntent(this@PlayerActivity)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 )
                 finish()

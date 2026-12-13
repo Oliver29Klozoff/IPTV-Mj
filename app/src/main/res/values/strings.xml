@@ -18,10 +18,32 @@
     <string name="movie_peek_hint">◀ ▶ change genre  ·  OK to watch  ·  MENU or BACK to close</string>
     <string name="movie_peek_list_description">%1$s, %2$d channels. Left and right change the genre.</string>
     <string name="movie_peek_channels">CHANNELS</string>
-    <string name="movie_peek_channels_description">Open the Movie Channels list</string>
+    <string name="movie_peek_channels_description">Open Movie Channels</string>
     <string name="movie_peek_pick_tab">Genres</string>
     <string name="movie_peek_previous_tab">Previous genre</string>
     <string name="movie_peek_next_tab">Next genre</string>
+    <!-- Movie Channels guide (MovieChannelGuideActivity) -->
+    <string name="movie_guide_now">NOW</string>
+    <string name="movie_guide_now_description">Go to the current time</string>
+    <string name="movie_guide_list">LIST</string>
+    <string name="movie_guide_list_description">Show Movie Channels as a list</string>
+    <string name="movie_guide_grid">GUIDE</string>
+    <string name="movie_guide_grid_description">Show Movie Channels as a programme guide</string>
+    <string name="movie_guide_loading">Loading channels…</string>
+    <string name="movie_guide_loading_row">Loading schedule…</string>
+    <string name="movie_guide_nothing_row">Nothing scheduled on this channel</string>
+    <string name="movie_guide_watch_now">WATCH NOW</string>
+    <string name="movie_guide_close">CLOSE</string>
+    <string name="movie_guide_subtitle">%1$s · schedule days run 5 AM to 5 AM</string>
+    <string name="movie_guide_on_now">ON NOW · %1$s LEFT</string>
+    <string name="movie_guide_starts">STARTS %1$s · IN %2$s</string>
+    <string name="movie_guide_ended">ENDED %1$s</string>
+    <string name="movie_guide_note_now">Joins %1$s in, where the channel is now.</string>
+    <string name="movie_guide_note_now_start">Starts from the beginning: it has only just begun.</string>
+    <string name="movie_guide_note_later">Movie Channels play on a schedule, so this can\'t be watched here before %1$s. To watch it from the start now, find it in Movies or Series.</string>
+    <string name="movie_guide_note_ended">Movie Channels don\'t keep past airings. Find it in Movies or Series to watch it.</string>
+    <string name="movie_guide_note_nothing">This channel has nothing scheduled for this day. Try again later, or Refresh on the Movie Channels list.</string>
+    <string name="movie_guide_schedule_changed">The schedule changed. The guide has been updated: pick again.</string>
     <!-- Viewing personas: Customize Home's one-press presets (ViewingPersona, PersonaPresets) -->
     <string name="persona_heading">VIEWING STYLE</string>
     <string name="persona_classic_cable_title">Classic Cable Box</string>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One Movie Channels guide row: the fixed channel cell (number, kind, name; a tap watches the
+     channel) and the day's programme blocks, which MovieChannelGuideActivity builds in code. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/guide_row_height"
+    android:orientation="horizontal">
+
+    <LinearLayout
+        android:id="@+id/mcgChannelCell"
+        android:layout_width="@dimen/guide_channel_col"
+        android:layout_height="match_parent"
+        android:background="@color/rack_surface"
+        android:clickable="true"
+        android:focusable="false"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp">
+
+        <TextView
+            android:id="@+id/tvMcgChannelKind"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_condensed_semibold"
+            android:letterSpacing="0.08"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/tvMcgChannelName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_semibold"
+            android:maxLines="2"
+            android:textColor="@color/rack_text"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="@color/rack_border" />
+
+    <HorizontalScrollView
+        android:id="@+id/mcgRowScroll"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/mcgRowBlocks"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+</LinearLayout>

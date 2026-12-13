@@ -54,6 +54,11 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rvMovieChannels.adapter = adapter
         binding.rvMovieChannels.itemAnimator = null
 
+        binding.btnMovieChannelsGuide.setOnClickListener {
+            saveLayout(this, com.iptvapp.data.moviechannels.MovieChannelGuide.Layout.GRID)
+            startActivity(Intent(this, MovieChannelGuideActivity::class.java))
+            finish()
+        }
         showUsOnly()
         binding.btnMovieChannelsUsOnly.setOnClickListener {
             movieChannels.usOnly = !movieChannels.usOnly
@@ -334,6 +339,24 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         private const val PREFS = "movie_channels"
         private const val KEY_LAST = "last_channel"
         private const val KEY_TAB = "tab"
+        private const val KEY_LAYOUT = "layout"
+
+        /** How Movie Channels opens: the channel list (the default) or the programme guide. */
+        fun savedLayout(context: Context): com.iptvapp.data.moviechannels.MovieChannelGuide.Layout =
+            com.iptvapp.data.moviechannels.MovieChannelGuide.layoutOf(
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAYOUT, null)
+            )
+
+        fun saveLayout(context: Context, layout: com.iptvapp.data.moviechannels.MovieChannelGuide.Layout) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAYOUT, layout.name).apply()
+        }
+
+        /** Opens Movie Channels the way it was last shown: the list or the guide. */
+        fun openIntent(context: Context): Intent = Intent(
+            context,
+            if (savedLayout(context) == com.iptvapp.data.moviechannels.MovieChannelGuide.Layout.GRID) MovieChannelGuideActivity::class.java
+            else MovieChannelsActivity::class.java,
+        )
 
         /** The genre tab picked last (a genre id), or null for All. */
         fun savedTab(context: Context): String? =

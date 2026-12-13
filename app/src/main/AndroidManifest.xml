@@ -182,6 +182,12 @@
             android:exported="false"
             android:screenOrientation="unspecified" />
 
+        <!-- Movie Channels guide: the channels against the clock, today and tomorrow. -->
+        <activity
+            android:name=".ui.moviechannels.MovieChannelGuideActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
         <!-- Watch stats: live viewing over 30 days and channels that keep dropping (WatchStats). -->
         <activity
             android:name=".ui.stats.WatchStatsActivity"
