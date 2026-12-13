@@ -188,6 +188,17 @@ class MovieChannelGuideTest {
     }
 
     @Test
+    fun aFilmThatBeganOffScreenShowsItsTitleAtTheScreenEdge() {
+        // A 2-hour film at 3 px a minute (0..360), scrolled 270 px in: the title moves 270 px in.
+        assertEquals(270, MovieChannelGuide.labelInset(left = 0, width = 360, scrollX = 270, keepPx = 80))
+        // Never so far that the title has under 80 px left.
+        assertEquals(280, MovieChannelGuide.labelInset(left = 0, width = 360, scrollX = 340, keepPx = 80))
+        // A block starting on screen, or narrower than the room needed, keeps its title at its start.
+        assertEquals(0, MovieChannelGuide.labelInset(left = 400, width = 360, scrollX = 270, keepPx = 80))
+        assertEquals(0, MovieChannelGuide.labelInset(left = 0, width = 60, scrollX = 30, keepPx = 80))
+    }
+
+    @Test
     fun scrollingToATimeLeavesALeadAndStaysInsideTheDay() {
         val day = Day(0L, 24 * hour)
         assertEquals(3 * 180 - 90, MovieChannelGuide.scrollTo(3 * hour, day, 3f, leadPx = 90, visibleWidth = 1000))

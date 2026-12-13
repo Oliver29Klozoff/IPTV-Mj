@@ -71,6 +71,14 @@ object MovieChannelGuide {
         return out
     }
 
+    /**
+     * How far into a block (left edge [left], [width] wide) its title moves so it starts at the
+     * screen's left edge ([scrollX]) when the block began off screen; never so far that less than
+     * [keepPx] of the block is left for it.
+     */
+    fun labelInset(left: Int, width: Int, scrollX: Int, keepPx: Int): Int =
+        (scrollX - left).coerceIn(0, (width - keepPx).coerceAtLeast(0))
+
     /** The whole day's width: the ruler and every row are this wide. */
     fun width(window: Day, pxPerMin: Float): Int = x(window.endMs, window.startMs, pxPerMin)
 

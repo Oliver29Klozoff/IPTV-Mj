@@ -114,7 +114,7 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
     // ---- Horizontal scroll, shared by the ruler and every row ----
     private var sharedScrollX = 0
     private var syncing = false
-    private val rowScrolls = LinkedHashSet<HorizontalScrollView>()
+    private val rowHolders = LinkedHashSet<Holder>()
 
     private val usesRemote by lazy { resources.configuration.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH }
     private val narrow by lazy { resources.configuration.screenWidthDp < 480 }
@@ -431,7 +431,10 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
         syncing = true
         sharedScrollX = x
         if (source !== binding.mcgRulerScroll) binding.mcgRulerScroll.scrollTo(x, 0)
-        rowScrolls.forEach { if (it !== source) it.scrollTo(x, 0) }
+        rowHolders.forEach {
+            if (it.scroll !== source) it.scroll.scrollTo(x, 0)
+            it.stickLabels()
+        }
         syncing = false
         updateNowLine()
     }
@@ -473,13 +476,19 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
                     if (days.isNotEmpty() && nowMs >= days[0].endMs) {
                         val showing = day.startMs
                         days = MovieChannelGuide.days(nowMs, zone)
-                        dayIndex = days.indexOfFirst { it.startMs == showing }.coerceAtLeast(0)
+                        val kept = days.indexOfFirst { it.startMs == showing }
+                        dayIndex = kept.coerceAtLeast(0)
                         if (anchorMs?.let { it < days[0].startMs } == true) anchorMs = nowMs
                         buildChips()
                         buildRuler()
                         showSubtitle()
                         adapter.redrawAll()
-                        binding.rvMcg.post { loadVisible() }
+                        // The page shown has gone (it was today): over to the new day at the current
+                        // time. Tomorrow's page, now today's, keeps its scroll: it's the same times.
+                        binding.rvMcg.post {
+                            if (kept < 0) scrollToTime(nowMs)
+                            loadVisible()
+                        }
                     }
                     updateNowLine()
                     val minute = nowMs / 60_000L
@@ -741,7 +750,7 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
         override fun onBindViewHolder(holder: Holder, position: Int) = holder.bind(items[position])
 
         override fun onViewRecycled(holder: Holder) {
-            rowScrolls.remove(holder.scroll)
+            rowHolders.remove(holder)
         }
     }
 
@@ -798,7 +807,8 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
                 strip.minimumWidth = MovieChannelGuide.width(d, pxPerMin)
             }
             rebuilding = false
-            rowScrolls += scroll
+            rowHolders += this
+            stickLabels()
             scroll.scrollTo(sharedScrollX, 0)
             scroll.setOnScrollChangeListener { _, x, _, _, _ -> setSharedScroll(x, scroll) }
 
@@ -829,6 +839,21 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
         }
 
         fun isBlock(v: View): Boolean = v in views
+
+        /**
+         * Keeps each block's title in its visible part: a film that began off to the left shows
+         * its name at the screen's edge, not out of sight at its start.
+         */
+        fun stickLabels() {
+            val base = dp(8f)
+            val keep = dp(LABEL_MIN_DP)
+            for (i in views.indices) {
+                val b = blocks.getOrNull(i) ?: break
+                val v = views[i]
+                val left = base + MovieChannelGuide.labelInset(b.left, b.width, sharedScrollX, keep + 2 * base)
+                if (v.paddingLeft != left) v.setPadding(left, v.paddingTop, v.paddingRight, v.paddingBottom)
+            }
+        }
 
         /** Moves focus to the next focusable block [direction]-wards; false at the row's end. */
         fun step(focused: View, direction: Int): Boolean {
@@ -974,6 +999,8 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
     companion object {
         private const val REDRAW = "redraw"
         private const val READ_AHEAD = 2
+        /** The narrowest a pinned title gets before it stops following the screen edge. */
+        private const val LABEL_MIN_DP = 72f
         private const val SCROLL_SETTLE_MS = 150L
         private const val STATE_DAY = "mcg_day"
         private const val STATE_ANCHOR = "mcg_anchor"
