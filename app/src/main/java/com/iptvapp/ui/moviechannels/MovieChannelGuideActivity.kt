@@ -323,6 +323,10 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
                 })
             }
         }
+        // My Channels: make and manage your own channels (they come back as their own tab).
+        row.addView(chip("＋ MY CHANNELS", "act:mine", selected = false, desc = "Create and manage your own channels") {
+            startActivity(CustomChannelsActivity.intent(this))
+        })
         if (focusedTag != null) for (i in 0 until row.childCount) {
             if (row.getChildAt(i).tag == focusedTag) { row.getChildAt(i).requestFocus(); break }
         }
@@ -779,6 +783,7 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
                 c.kind == MovieChannels.Kind.GENRE && c.categoryId == com.iptvapp.data.moviechannels.MovieGenres.CHRISTMAS -> "HOLIDAY"
                 c.kind == MovieChannels.Kind.GENRE -> "GENRE"
                 c.kind == MovieChannels.Kind.SERIES -> "SERIES"
+                c.kind == MovieChannels.Kind.CUSTOM -> "MY CHANNEL"
                 else -> "MOVIES"
             }
             name.text = c.name

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One of My Channels: icon, name, what it plays, then its buttons. The row itself isn't
+     focusable: Up/Down on a remote moves between rows' buttons, Left/Right along them. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="10dp"
+    android:background="@drawable/rack_group_bg"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/tvCcIcon"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:textSize="24sp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvCcName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:letterSpacing="0.04"
+                android:maxLines="1"
+                android:textColor="@color/rack_text"
+                android:textSize="19sp" />
+
+            <TextView
+                android:id="@+id/tvCcSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/barlow"
+                android:maxLines="2"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView android:id="@+id/btnCcEdit" style="@style/CcButton" android:text="EDIT" />
+            <TextView android:id="@+id/btnCcUp" style="@style/CcButton" android:text="▲ UP" />
+            <TextView android:id="@+id/btnCcDown" style="@style/CcButton" android:text="▼ DOWN" />
+            <TextView android:id="@+id/btnCcToggle" style="@style/CcButton" android:text="TURN OFF" />
+            <TextView android:id="@+id/btnCcDelete" style="@style/CcButton" android:text="DELETE" />
+        </LinearLayout>
+    </HorizontalScrollView>
+</LinearLayout>

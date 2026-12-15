@@ -188,6 +188,17 @@
             android:exported="false"
             android:screenOrientation="unspecified" />
 
+        <!-- My Channels: the user's own Movie Channels, and the four-step editor that makes them. -->
+        <activity
+            android:name=".ui.moviechannels.CustomChannelsActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+        <activity
+            android:name=".ui.moviechannels.CustomChannelEditorActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <!-- Watch stats: live viewing over 30 days and channels that keep dropping (WatchStats). -->
         <activity
             android:name=".ui.stats.WatchStatsActivity"

@@ -1,0 +1,268 @@
+package com.iptvapp.data.moviechannels
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.iptvapp.data.api.XtreamApiService
+import com.iptvapp.data.local.IptvDatabase
+import com.iptvapp.data.local.PreferencesManager
+import com.iptvapp.data.local.entities.CategoryEntity
+import com.iptvapp.data.local.entities.SeriesEntity
+import com.iptvapp.data.local.entities.VodEntity
+import com.iptvapp.data.repository.XtreamRepository
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
+
+/** My Channels against a real (in-memory) catalog and a fake provider, through MovieChannels. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class CustomMovieChannelsTest {
+    private lateinit var context: Context
+    private lateinit var db: IptvDatabase
+    private lateinit var repository: XtreamRepository
+    private lateinit var prefs: PreferencesManager
+    private val vodInfoCalls = AtomicInteger()
+
+    // Eight half-hour episodes, listed out of order across two seasons.
+    private val seriesInfo = """{"info":{"name":"Show"},"episodes":{
+        "2":[{"id":"21","episode_num":1,"title":"Back","container_extension":"mkv","season":2,"info":{"duration_secs":1800}},
+             {"id":"22","episode_num":2,"title":"Again","container_extension":"mkv","season":2,"info":{"duration_secs":1800}}],
+        "1":[{"id":"13","episode_num":3,"title":"Third","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"11","episode_num":1,"title":"Pilot","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"12","episode_num":2,"title":"Second","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"14","episode_num":4,"title":"Fourth","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"15","episode_num":5,"title":"Fifth","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
+             {"id":"16","episode_num":6,"title":"Sixth","container_extension":"mkv","season":1,"info":{"duration_secs":1800}}]}}"""
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.filesDir.resolve("movie_channels").deleteRecursively()
+        context.getSharedPreferences(CustomChannelStore.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences(MovieChannels.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        db = Room.inMemoryDatabaseBuilder(context, IptvDatabase::class.java).allowMainThreadQueries().build()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = when (request.url.queryParameter("action")) {
+                "get_vod_info" -> { vodInfoCalls.incrementAndGet(); """{"info":{"duration_secs":5400}}""" }
+                "get_series_info" -> seriesInfo
+                else -> "[]"
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val api = Retrofit.Builder().baseUrl("http://localhost/").client(client)
+            .addConverterFactory(GsonConverterFactory.create()).build()
+            .create(XtreamApiService::class.java)
+        prefs = PreferencesManager(context)
+        runBlocking {
+            prefs.saveCredentials("http://provider.test", "u", "p")
+            db.categoryDao().upsertCategories(listOf(
+                CategoryEntity("10", "Action", 0, "vod"),
+                CategoryEntity("30", "4K Action", 0, "vod"),
+                CategoryEntity("66", "XXX Adults", 0, "vod"),
+                CategoryEntity("20", "Comedy Series", 0, "series"),
+            ))
+            db.vodDao().upsertVod((1..4).map { movie(it, "10") } + listOf(
+                movie(66, "66").copy(name = "Grown-ups only"),
+                movie(40, "10").copy(name = "Star Wars: A New Hope (1977)"),
+                movie(41, "30").copy(name = "Star Wars: A New Hope (1977) [4K]"),
+                movie(42, "10").copy(name = "Star Trek (2009)"),
+            ))
+            db.seriesDao().upsertSeries(listOf(
+                SeriesEntity(seriesId = 7, name = "Show", cover = null, plot = null, genre = null, rating = null, categoryId = "20"),
+            ))
+        }
+        repository = XtreamRepository(api, db, prefs, client)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        context.filesDir.resolve("movie_channels").deleteRecursively()
+    }
+
+    private fun movie(id: Int, category: String) = VodEntity(
+        streamId = id, name = "Movie $id", streamIcon = null, categoryId = category, rating = null,
+        containerExtension = "mp4", added = null,
+    )
+
+    private fun mc() = MovieChannels(context, repository).also { it.usOnly = false }
+    private val zone = ZoneId.systemDefault()
+    private val july = java.time.LocalDate.of(2026, 7, 15).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+    private val julyDay = MovieChannelSchedule.dayNumber(MovieChannelSchedule.dayStartMs(july, zone), zone)
+
+    private fun def(vararg picks: String, name: String = "Mine", order: CustomChannel.Order = CustomChannel.Order.SHUFFLE) =
+        CustomChannel(id = CustomChannel.newId(), name = name, picks = picks.toList(), order = order, createdDay = julyDay)
+
+    private suspend fun MovieChannels.custom(id: String) = channels(july).first { it.key == id }
+
+    private fun ids(slots: List<MovieChannelSchedule.Slot<MovieChannels.Title>>) = slots.map { it.item.id }
+
+    @Test
+    fun builtInChannelsKeepTheirKeysAndNumbers() = runBlocking {
+        val m = mc()
+        val before = m.channels(july)
+        m.saveCustom(def("v1"))!!
+        val after = m.channels(july)
+        assertEquals(before.map { it.key to it.number }, after.dropLast(1).map { it.key to it.number })
+        assertEquals(MovieChannels.Kind.CUSTOM, after.last().kind)
+        assertEquals(1001, after.last().number)
+    }
+
+    @Test
+    fun aChannelIsKeptAcrossRestarts() = runBlocking {
+        val saved = mc().saveCustom(def("v1", "s7", name = "Saturday"))!!
+        // A new MovieChannels: the app started again.
+        val again = mc().customDefinitions()
+        assertEquals(listOf(saved), again)
+    }
+
+    @Test
+    fun aChannelTurnedOffLeavesTheListButIsKept() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("v1"))!!
+        m.setCustomEnabled(c.id, false)
+        assertTrue(m.channels(july).none { it.key == c.id })
+        assertFalse(m.customDefinitions().single().enabled)
+        m.setCustomEnabled(c.id, true)
+        assertNotNull(m.channels(july).firstOrNull { it.key == c.id })
+        m.deleteCustom(c.id)
+        assertTrue(m.customDefinitions().isEmpty())
+    }
+
+    @Test
+    fun aChannelPlaysOnlyItsPicksTheSameOnEveryDevice() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("v1", "v2"))!!
+        val slots = m.lineup(m.custom(c.id), july)
+        assertTrue(slots.isNotEmpty())
+        assertEquals(setOf("v1", "v2"), ids(slots).toSet())
+        // Another device (a fresh MovieChannels) works out the same day.
+        assertEquals(ids(slots), ids(mc().lineup(mc().custom(c.id), july)))
+        val tune = m.tune(m.custom(c.id), july)!!
+        assertTrue(tune.url.contains("/movie/"))
+        assertTrue(tune.offsetMs >= 0)
+    }
+
+    @Test
+    fun anEditRebuildsOnlyThatChannelAndAnOldRevisionIsNeverServedAsTheNewOne() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("v1", "v2"))!!
+        val action = m.channels(july).first { it.key == "g:action" }
+        val actionDay = m.lineup(action, july)
+        val oldChannel = m.custom(c.id)
+        val oldDay = m.lineup(oldChannel, july)
+
+        m.saveCustom(c.copy(picks = listOf("v3")))
+        val newChannel = m.custom(c.id)
+        assertEquals(c.revision + 1, newChannel.custom!!.revision)
+        assertEquals(setOf("v3"), ids(m.lineup(newChannel, july)).toSet())
+        // The old revision's day is its own; the other channel's day wasn't built again.
+        assertEquals(ids(oldDay), ids(m.lineup(oldChannel, july)))
+        assertSame(actionDay, m.lineup(action, july))
+    }
+
+    @Test
+    fun aSeriesPlaysItsEpisodesInOrder() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("s7", order = CustomChannel.Order.IN_ORDER))!!
+        val order = listOf("e11", "e12", "e13", "e14", "e15", "e16", "e21", "e22")
+        for (day in listOf(july, july + 86_400_000L, july + 3 * 86_400_000L)) {
+            val got = ids(m.lineup(m.custom(c.id), day))
+            assertTrue(got.size > 8)
+            // Each episode is followed by the next one (back to the first after the last).
+            got.zipWithNext().forEach { (a, b) -> assertEquals("$a then $b", order[(order.indexOf(a) + 1) % order.size], b) }
+        }
+    }
+
+    @Test
+    fun kidsSafeKeepsRestrictedTitlesOffAChannel() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("v66", "v1").copy(categoryIds = listOf("66")))!!
+        assertEquals(2, m.previewCustom(c, july).movies)
+        prefs.setActiveProfileKids(true)
+        val p = m.previewCustom(c, july)
+        assertEquals(1, p.movies)
+        assertFalse(p.sample.any { it.contains("Grown-ups") })
+        assertEquals(setOf("v1"), ids(m.lineup(m.custom(c.id), july)).toSet())
+        // The picker can't offer it either.
+        assertTrue(repository.movieChannelPickMovies("Grown", 50).isEmpty())
+    }
+
+    @Test
+    fun eachProviderAndProfileHasItsOwnChannels() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("v1"))!!
+        prefs.saveCredentials("http://other.test", "u", "p")
+        assertTrue(m.customDefinitions().isEmpty())
+        assertTrue(m.channels(july).none { it.kind == MovieChannels.Kind.CUSTOM })
+        prefs.saveCredentials("http://provider.test", "u", "p")
+        assertEquals(listOf(c.id), m.customDefinitions().map { it.id })
+
+        val primaryOwner = m.scheduleOwner()
+        prefs.switchProfilePrefs("kid-profile", kids = false, removeNames = emptySet()) {}
+        assertTrue(m.customDefinitions().isEmpty())
+        // The guide starts over for another profile (its owner changed).
+        assertFalse(primaryOwner == m.scheduleOwner())
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        assertEquals(listOf(c.id), m.customDefinitions().map { it.id })
+    }
+
+    @Test
+    fun removedTitlesDropOutAndAnEmptyChannelPlaysNothing() = runBlocking {
+        val m = mc()
+        val some = m.saveCustom(def("v1", "v999", "s404"))!!
+        val p = m.previewCustom(some, july)
+        assertEquals(1, p.movies)
+        assertEquals(0, p.series)
+        val gone = m.saveCustom(def("v999"))!!
+        assertTrue(m.previewCustom(gone, july).isEmpty)
+        assertTrue(m.lineup(m.custom(gone.id), july).isEmpty())
+        assertNull(m.airing(m.custom(gone.id), july))
+        assertNull(m.tune(m.custom(gone.id), july))
+    }
+
+    @Test
+    fun favoritesAndTitleWordsFindTheirFilmsOnce() = runBlocking {
+        val m = mc()
+        db.vodDao().setFavorite(3, true)
+        val favs = m.previewCustom(def().copy(favorites = true), july)
+        assertEquals(listOf("Movie 3"), favs.sample)
+        // "Star Wars": the HD and 4K copies are one film; Star Trek isn't a match.
+        val sw = m.previewCustom(def().copy(titleMatch = "star wars"), july)
+        assertEquals(1, sw.movies)
+        assertTrue(sw.sample.single().startsWith("Star Wars"))
+        assertFalse(sw.sample.single().contains("4K"))
+    }
+
+    @Test
+    fun theGuideAndQuickPeekListMyChannelsUnderTheirTab() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("v1", name = "Movie Night"))!!
+        val channels = m.channels(july)
+        val tabs = MovieChannelPeek.tabs(channels)
+        assertTrue(tabs.any { it.id == MovieChannels.MY_CHANNELS })
+        assertEquals(listOf(c.id), MovieChannels.channelsInTab(channels, MovieChannels.MY_CHANNELS).map { it.key })
+        assertNotNull(m.airing(m.custom(c.id), july))
+    }
+}

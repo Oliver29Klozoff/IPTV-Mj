@@ -1025,6 +1025,53 @@ class XtreamRepository @Inject constructor(
 
     /** Which login the main provider is (Movie Channels keeps running times per provider), or null. */
     suspend fun movieChannelProvider(): String? = primaryGuideIdentity()
+
+    // ── My Channels (custom Movie Channels): bounded lookups, Kids-safe applied to every one ──
+
+    /** The profile watching now: My Channels are kept per profile. */
+    suspend fun movieChannelProfile(): String = prefs.activeProfileId.first()
+
+    /** Movies by id, in no particular order (a channel puts them in its own). */
+    suspend fun movieChannelMoviesByIds(ids: List<Int>): List<VodEntity> {
+        if (ids.isEmpty()) return emptyList()
+        val rows = ids.distinct().chunked(500).flatMap { db.vodDao().getVodByIds(it) }
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+    }
+
+    /** The profile's favorite movies. */
+    suspend fun movieChannelFavoriteMovies(): List<VodEntity> =
+        db.vodDao().getFavoriteVod().kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+
+    /** Movies whose title has every word of [text] (a franchise: "Star Wars"), at most [limit]. */
+    suspend fun movieChannelMoviesMatching(text: String, limit: Int): List<VodEntity> {
+        if (text.isBlank()) return emptyList()
+        val rows = db.vodDao().searchVodFiltered(ftsQuery(text), favoritesOnly = false, categoryIds = null, streamIds = null, limit = limit)
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+    }
+
+    /** Movies to pick from: [query]'s matches, or the newest when it's blank. At most [limit]. */
+    suspend fun movieChannelPickMovies(query: String, limit: Int): List<VodEntity> {
+        val rows = if (query.isBlank()) db.vodDao().getRecentlyAddedVodLimited(limit)
+            else db.vodDao().searchVodFiltered(ftsQuery(query), favoritesOnly = false, categoryIds = null, streamIds = null, limit = limit)
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+    }
+
+    /** Series to pick from: [query]'s matches, or favorites then A–Z when it's blank. At most [limit]. */
+    suspend fun movieChannelPickSeries(query: String, limit: Int): List<SeriesEntity> {
+        val rows = if (query.isBlank()) {
+            val favs = db.seriesDao().getFavoriteSeriesLimited(limit)
+            if (favs.size >= limit) favs
+            else (favs + db.seriesDao().getSeriesFirstLimited(limit)).distinctBy { it.seriesId }.take(limit)
+        } else db.seriesDao().searchSeries(ftsQuery(query)).first().take(limit)
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("series", { it.name }, { it.categoryId }).first()
+    }
+
+    /** Series by id. */
+    suspend fun movieChannelSeriesByIds(ids: List<Int>): List<SeriesEntity> {
+        if (ids.isEmpty()) return emptyList()
+        val rows = ids.distinct().chunked(500).flatMap { db.seriesDao().getSeriesByIds(it) }.filterNot { it.isHidden }
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("series", { it.name }, { it.categoryId }).first()
+    }
     fun getFavoriteVod(): Flow<List<VodEntity>> = db.vodDao().getFavoriteVod()
 
     suspend fun getVodStreamUrl(streamId: Int, containerExtension: String): String =

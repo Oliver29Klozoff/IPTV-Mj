@@ -37,6 +37,20 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
     private lateinit var binding: ActivityMovieChannelsBinding
     private val adapter = Adapter()
     private var tuneJob: Job? = null
+    /** How many of My Channels there are (on or off): the My Channels button shows when there are any. */
+    private var customCount = 0
+
+    /** Back from creating, editing or managing My Channels: show My Channels, on the channel touched. */
+    private val myChannels = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val id = result.data?.getStringExtra(CustomChannelEditorActivity.EXTRA_ID)
+        if (id != null) {
+            tab = MovieChannels.MY_CHANNELS
+            saveTab(this, MovieChannels.MY_CHANNELS)
+            rememberChannel(this, id)
+        }
+        load(focusRow = id != null)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -136,6 +150,9 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
             val channels = try { movieChannels.channels() }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { emptyList() }
+            customCount = try { movieChannels.customDefinitions().size }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { 0 }
             allChannels = channels
             // A genre channel plays different films once US only changes: look everything up again.
             adapter.forgetAirings()
@@ -169,14 +186,25 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
-    /** One tab per genre channel, after All. Hidden when there are no genre channels. */
+    /**
+     * ＋ Create channel and My Channels first, then one tab per genre channel after All (My Channels'
+     * own tab first among them). The tabs are left out when there are no genre or custom channels.
+     */
     private fun buildTabs(genres: List<com.iptvapp.data.moviechannels.MovieGenres.Genre>) {
         val row = binding.rowMovieChannelTabs
+        val focusedTag = currentFocus?.takeIf { it.parent === row }?.tag
         row.removeAllViews()
-        binding.scrollMovieChannelTabs.visibility = if (genres.isEmpty()) View.GONE else View.VISIBLE
-        if (genres.isEmpty()) return
+        binding.scrollMovieChannelTabs.visibility = View.VISIBLE
         val dp = resources.displayMetrics.density
-        (listOf<Pair<String?, String>>(null to "All") + genres.map { it.id to it.name }).forEach { (id, name) ->
+        row.addView(actionChip("＋ CREATE CHANNEL", ACTION_CREATE, "Create your own channel", primary = true) {
+            if (customCount >= com.iptvapp.data.moviechannels.CustomChannel.MAX_CHANNELS) {
+                Toast.makeText(this, "You can have up to ${com.iptvapp.data.moviechannels.CustomChannel.MAX_CHANNELS} channels. Delete one in My Channels to make another.", Toast.LENGTH_LONG).show()
+            } else myChannels.launch(CustomChannelEditorActivity.createIntent(this))
+        })
+        if (customCount > 0) row.addView(actionChip("✎ MY CHANNELS", ACTION_MANAGE, "Manage my channels: edit, reorder, turn off or delete", primary = false) {
+            myChannels.launch(CustomChannelsActivity.intent(this))
+        })
+        if (genres.isNotEmpty()) (listOf<Pair<String?, String>>(null to "All") + genres.map { it.id to it.name }).forEach { (id, name) ->
             val chip = android.widget.TextView(this).apply {
                 text = name.uppercase()
                 tag = id
@@ -203,6 +231,37 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
             ).apply { marginEnd = (8 * dp).toInt() })
         }
         styleTabs()
+        if (focusedTag != null) for (i in 0 until row.childCount) {
+            if (row.getChildAt(i).tag == focusedTag) { row.getChildAt(i).requestFocus(); break }
+        }
+    }
+
+    /** A button in the tab row (Create, My Channels): not a tab, so never shown as selected. */
+    private fun actionChip(label: String, tag: String, desc: String, primary: Boolean, onClick: () -> Unit) = android.widget.TextView(this).apply {
+        val dp = resources.displayMetrics.density
+        text = label
+        this.tag = tag
+        isFocusable = true
+        isClickable = true
+        gravity = android.view.Gravity.CENTER
+        minHeight = (44 * dp).toInt()
+        setPadding((16 * dp).toInt(), 0, (16 * dp).toInt(), 0)
+        if (primary) {
+            setBackgroundResource(com.iptvapp.R.drawable.cc_primary_bg)
+            setTextColor(getColor(com.iptvapp.R.color.rack_bg))
+            typeface = androidx.core.content.res.ResourcesCompat.getFont(context, com.iptvapp.R.font.barlow_condensed_bold)
+        } else {
+            setBackgroundResource(com.iptvapp.R.drawable.rack_row_bg)
+            setTextColor(getColor(com.iptvapp.R.color.rack_text))
+            typeface = androidx.core.content.res.ResourcesCompat.getFont(context, com.iptvapp.R.font.barlow_condensed_semibold)
+        }
+        letterSpacing = 0.06f
+        textSize = 15f
+        contentDescription = desc
+        setOnClickListener { onClick() }
+        layoutParams = android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginEnd = (8 * dp).toInt() }
     }
 
     /** The tab showing is in the accent colour and marked selected; the rest are muted. */
@@ -212,6 +271,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         val off = getColor(com.iptvapp.R.color.rack_text_secondary)
         for (i in 0 until row.childCount) {
             val chip = row.getChildAt(i) as android.widget.TextView
+            if (chip.tag == ACTION_CREATE || chip.tag == ACTION_MANAGE) continue
             val selected = chip.tag == tab
             chip.isSelected = selected
             chip.setTextColor(if (selected) on else off)
@@ -242,7 +302,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
     private inner class Adapter : RecyclerView.Adapter<Adapter.Holder>() {
         var accent = 0
         private var channels: List<MovieChannels.Channel> = emptyList()
-        private val airings = HashMap<String, MovieChannels.Airing?>()
+        // By channel, not key: an edited channel of My Channels is a different one (its revision).
+        private val airings = HashMap<MovieChannels.Channel, MovieChannels.Airing?>()
 
         fun forgetAirings() = airings.clear()
 
@@ -268,6 +329,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
         inner class Holder(val b: ItemMovieChannelBinding) : RecyclerView.ViewHolder(b.root) {
             var job: Job? = null
+            /** The number's own colour, before a custom channel tinted it (rows are reused). */
+            private var numberColor: Int? = null
 
             fun bind(channel: MovieChannels.Channel) {
                 b.tvMcNumber.text = channel.number.toString()
@@ -275,21 +338,34 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                     channel.categoryId == com.iptvapp.data.moviechannels.MovieGenres.CHRISTMAS && channel.kind == MovieChannels.Kind.GENRE -> "HOLIDAY · "
                     channel.kind == MovieChannels.Kind.GENRE -> "GENRE · "
                     channel.kind == MovieChannels.Kind.SERIES -> "SERIES · "
+                    channel.kind == MovieChannels.Kind.CUSTOM -> "MY CHANNEL · "
                     else -> "MOVIES · "
                 }
-                b.tvMcChannel.text = label + channel.name.uppercase()
+                val custom = channel.custom
+                b.tvMcChannel.text = label + (custom?.let { it.icon + " " } ?: "") + channel.name.uppercase()
+                // My Channels show their colour on the number; the others keep the theme's.
+                if (custom != null) b.tvMcNumber.setTextColor(custom.color)
+                else b.tvMcNumber.setTextColor(numberColor ?: b.tvMcNumber.currentTextColor.also { numberColor = it })
+                // Hold (long-press, or hold OK on a remote) to edit one of My Channels.
+                if (custom != null) b.root.setOnLongClickListener {
+                    myChannels.launch(CustomChannelEditorActivity.editIntent(this@MovieChannelsActivity, custom.id))
+                    true
+                } else {
+                    b.root.setOnLongClickListener(null)
+                    b.root.isLongClickable = false
+                }
                 if (accent != 0) b.pbMcNow.progressTintList = android.content.res.ColorStateList.valueOf(accent)
                 b.root.setOnClickListener { play(channel) }
                 b.root.contentDescription = null
                 val now = System.currentTimeMillis()
-                val held = airings[channel.key]
+                val held = airings[channel]
                 // A held airing that has ended is looked up again; a current one shows straight away.
                 if (held != null && held.now.contains(now)) show(channel, held) else {
                     if (held == null) showLoading()
                     job?.cancel()
                     job = lifecycleScope.launch {
                         val airing = try { movieChannels.airing(channel) } catch (_: Exception) { null }
-                        airings[channel.key] = airing
+                        airings[channel] = airing
                         if (bindingAdapterPosition != RecyclerView.NO_POSITION && channels.getOrNull(bindingAdapterPosition) == channel) {
                             if (airing == null) showNothing() else show(channel, airing)
                         }
@@ -330,7 +406,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                         append(next.item.seriesName?.let { "$it · ${next.item.name}" } ?: next.item.name)
                     }
                 }
-                b.root.contentDescription = "Channel ${channel.number}, ${channel.name}. Now: $title, $leftMin minutes left."
+                b.root.contentDescription = "Channel ${channel.number}, ${channel.name}. Now: $title, $leftMin minutes left." +
+                    if (channel.custom != null) " Hold to edit." else ""
                 val poster = slot.item.poster
                 if (poster.isNullOrBlank()) Glide.with(b.ivMcPoster).clear(b.ivMcPoster)
                 else Glide.with(b.ivMcPoster).load(poster).into(b.ivMcPoster)
@@ -340,6 +417,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
     companion object {
         private const val REFRESH = "refresh"
+        private const val ACTION_CREATE = "action:create"
+        private const val ACTION_MANAGE = "action:manage"
         private const val PREFS = "movie_channels"
         private const val KEY_LAST = "last_channel"
         private const val KEY_TAB = "tab"
