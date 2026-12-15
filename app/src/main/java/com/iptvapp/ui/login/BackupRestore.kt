@@ -17,6 +17,19 @@ object BackupRestore {
         override fun toString() = "SavedLogin(…)"
     }
 
+    /** A backup waiting for its account's sign-in to work. */
+    class Pending(val uri: Uri, private val server: String, private val username: String) {
+        /** Whether a sign-in with [server] / [username] is the backup's own account (http/https and case of the host aside). */
+        fun isFor(server: String, username: String): Boolean = sameAccount(this.server, this.username, server, username)
+        override fun toString() = "Pending(…)"
+    }
+
+    fun sameAccount(serverA: String, userA: String, serverB: String, userB: String): Boolean {
+        val a = com.iptvapp.util.ServerAddress.sameServerKey(serverA) ?: return false
+        val b = com.iptvapp.util.ServerAddress.sameServerKey(serverB) ?: return false
+        return a == b && userA.trim() == userB.trim()
+    }
+
     fun savedLogin(json: JSONObject): SavedLogin? {
         val serverUrl = json.optString("serverUrl", "")
         val username = json.optString("username", "")

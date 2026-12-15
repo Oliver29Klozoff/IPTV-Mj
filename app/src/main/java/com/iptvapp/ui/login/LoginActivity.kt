@@ -134,7 +134,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
             }
             if (importing) { showError("Wait until the playlist has been added."); return@launch }
             fillForm(saved.serverUrl, saved.username, saved.password)
-            viewModel.pendingBackupUri = uri
+            viewModel.pendingBackup = BackupRestore.Pending(uri, saved.serverUrl, saved.username)
             showPanel(Panel.FORM, focus = false)
             showPasteResult("Signing in with the login saved in your backup. Your favorites and settings are restored once you're signed in.")
             attemptLogin()
@@ -230,7 +230,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
                 panel == Panel.FORM -> {
                     viewModel.reset()
                     // Backing out abandons a backup restore that hasn't happened yet.
-                    viewModel.pendingBackupUri = null
+                    viewModel.pendingBackup = null
                     binding.tvPasteResult.visibility = View.GONE
                     showPanel(Panel.WELCOME)
                     binding.btnEnterDetails.requestFocus()
@@ -420,7 +420,6 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
             password = binding.etPassword.text.toString(),
             nickname = binding.etNickname.text.toString(),
             epgUrl = binding.etEpgUrl.text.toString(),
-            backupUri = viewModel.pendingBackupUri,
         )
     }
 

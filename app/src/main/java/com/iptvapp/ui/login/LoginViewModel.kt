@@ -3,7 +3,6 @@ package com.iptvapp.ui.login
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.iptvapp.data.local.PreferencesManager
@@ -39,15 +38,17 @@ class LoginViewModel @Inject constructor(
     val isBusy: Boolean get() = flow.isBusy
 
     /**
-     * A backup chosen on the login screen, restored by the next sign-in that works (a retry after a
-     * failed one included). Cleared once restored, or when the person backs out of the form.
+     * A backup chosen on the login screen, restored by the next sign-in that works for the backup's
+     * own account (a retry after a failed one included). Never into another account: its favorites
+     * and channel numbers are that provider's ids. Cleared once restored, or when the person backs
+     * out of the form.
      */
-    var pendingBackupUri: Uri? = null
+    var pendingBackup: BackupRestore.Pending? = null
 
     /**
      * Signs in (see [LoginFlow.start]); false when one is already running or the form has problems.
-     * [backupUri]: a backup file whose settings and favorites are restored once signed in, before
-     * the channels load, so its favorites land on them.
+     * [pendingBackup] is restored once signed in (if it's this account's), before the channels
+     * load, so its favorites land on them.
      */
     fun login(
         server: String,
@@ -55,15 +56,19 @@ class LoginViewModel @Inject constructor(
         password: String,
         nickname: String = "",
         epgUrl: String = "",
-        backupUri: Uri? = null,
-    ): Boolean = flow.start(server, username, password) {
+    ): Boolean {
+        val backup = pendingBackup?.takeIf { it.isFor(server, username) }
+        return flow.start(server, username, password) { afterSignIn(nickname, epgUrl, backup) }
+    }
+
+    private suspend fun afterSignIn(nickname: String, epgUrl: String, backup: BackupRestore.Pending?) {
         // Always, empty too: a new login must not keep the last provider's name.
         prefs.setServerNickname(nickname.trim())
         if (epgUrl.isNotBlank()) prefs.setEpgUrl(epgUrl.trim())
-        if (backupUri != null) {
+        if (backup != null) {
             try {
-                BackupRestore.restore(appContext, prefs, repository, backupUri)
-                if (pendingBackupUri == backupUri) pendingBackupUri = null
+                BackupRestore.restore(appContext, prefs, repository, backup.uri)
+                if (pendingBackup === backup) pendingBackup = null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

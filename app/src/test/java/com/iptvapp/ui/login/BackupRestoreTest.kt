@@ -26,6 +26,17 @@ class BackupRestoreTest {
     }
 
     @Test
+    fun aPendingBackupOnlyGoesToItsOwnAccount() {
+        val pending = BackupRestore.Pending(android.net.Uri.parse("content://x/backup.json"), "http://p.tv:8080", "jan")
+        assert(pending.isFor("p.tv:8080", "jan"))
+        assert(pending.isFor("HTTPS://P.tv:8080/", " jan "))
+        assertFalse(pending.isFor("other.tv:8080", "jan"))
+        assertFalse(pending.isFor("p.tv:8080", "eve"))
+        assertFalse(pending.isFor("p.tv:9090", "jan"))
+        assertFalse(pending.isFor("", "jan"))
+    }
+
+    @Test
     fun theSavedLoginNeverPrintsItself() {
         val text = BackupRestore.SavedLogin("http://p.tv", "jan", "topsecret").toString()
         assertFalse(text.contains("topsecret") || text.contains("jan") || text.contains("p.tv"))
