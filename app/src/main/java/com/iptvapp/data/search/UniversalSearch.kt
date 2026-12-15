@@ -315,8 +315,10 @@ class UniversalSearch @Inject constructor(
                     try {
                         val mc = movieChannels.get()
                         val today = mc.lineup(channel, nowMs)
-                        // The next schedule day: from the end of today's last title.
-                        val next = today.maxOfOrNull { it.endMs }?.let { mc.lineup(channel, it) }.orEmpty()
+                        // The next schedule day, asked for even when today has nothing (a
+                        // preference change may start tomorrow). Overlap with a started-over
+                        // channel's two-day line-up is dropped below.
+                        val next = mc.lineup(channel, mc.nextScheduleDayMs(channel, nowMs))
                         val slots = (today + next).distinctBy { it.startMs }
                         done[channel.key] = matchMovieChannel(q, channel, slots, nowMs)
                     } catch (e: Exception) {

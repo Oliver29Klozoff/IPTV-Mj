@@ -109,14 +109,38 @@ data class Dated<T>(val current: T, val previous: T?, val fromDay: Long) {
 }
 
 /** A movie the user isn't interested in: never put on an automatic channel from [fromDay]. */
-data class Excluded(val streamId: Int, val filmKey: String, val name: String, val fromDay: Long) {
+/**
+ * A Not Interested movie: left out of schedule days from [fromDay], until [untilDay] (exclusive;
+ * [FOREVER] until restored). Restoring one that already counts today ends it from tomorrow, so
+ * today's schedule stays as shown.
+ */
+data class Excluded(val streamId: Int, val filmKey: String, val name: String, val fromDay: Long, val untilDay: Long = FOREVER) {
+    fun on(day: Long) = day >= fromDay && day < untilDay
+    /** Still on the Not Interested list (not being restored). */
+    val listed get() = untilDay == FOREVER
+
     fun toJson(): JSONObject = JSONObject().put("id", streamId).put("film", filmKey).put("name", name).put("from", fromDay)
+        .also { if (untilDay != FOREVER) it.put("until", untilDay) }
 
     companion object {
         fun fromJson(o: JSONObject): Excluded? {
             val id = o.optInt("id", -1)
             if (id < 0) return null
-            return Excluded(id, o.optString("film"), o.optString("name"), o.optLong("from"))
+            return Excluded(id, o.optString("film"), o.optString("name"), o.optLong("from"), o.optLong("until", FOREVER))
+        }
+
+        const val FOREVER = Long.MAX_VALUE
+
+        /**
+         * [list] with [ids] restored (all when null) as of [today]: one not counting yet (marked
+         * today, for tomorrow) goes at once; one already counting ends from tomorrow.
+         */
+        fun restored(list: List<Excluded>, ids: Set<Int>?, today: Long): List<Excluded> = list.mapNotNull {
+            when {
+                ids != null && it.streamId !in ids -> it
+                it.fromDay > today -> null
+                else -> it.copy(untilDay = minOf(it.untilDay, today + 1))
+            }
         }
     }
 }
@@ -154,6 +178,7 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
     @Synchronized fun setGlobal(profile: String, value: SmartPrefs, today: Long, now: Boolean) {
         val old = datedPrefs(globalKey(profile))
         saveDated(globalKey(profile), Dated.change(old, SmartPrefs(), value, today, now))
+        if (now) startNow(today)
     }
 
     /**
@@ -178,6 +203,7 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
     @Synchronized fun setOverride(provider: String, profile: String, channel: String, value: SmartPrefs?, today: Long, now: Boolean) {
         val key = overrideKey(provider, profile, channel)
         val before = overrideOn(provider, profile, channel, today)
+        if (now) startNow(today)
         if (value == null && (now || before == null)) { prefs.edit().remove(key).commit(); return }
         val o = JSONObject().put("from", if (now) today else today + 1)
         if (value != null) o.put("cur", value.toJson())
@@ -197,8 +223,10 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
         return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(Excluded::fromJson) }
     }
 
-    @Synchronized fun setExcluded(provider: String, profile: String, list: List<Excluded>) {
+    @Synchronized fun setExcluded(provider: String, profile: String, list: List<Excluded>, today: Long? = null) {
         val key = excludedKey(provider, profile)
+        // Restores that have taken effect are forgotten.
+        @Suppress("NAME_SHADOWING") val list = if (today == null) list else list.filter { it.untilDay > today }
         if (list.isEmpty()) prefs.edit().remove(key).commit()
         else prefs.edit().putString(key, JSONArray(list.takeLast(MAX_EXCLUDED).map { it.toJson() }).toString()).commit()
     }
@@ -236,15 +264,29 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
             }
         }
         val ex = excluded(provider, profile)
-        if (ex.any { it.fromDay > today }) setExcluded(provider, profile, ex.map { if (it.fromDay > today) it.copy(fromDay = today) else it })
-        if (prefs.getLong(KEY_FROM_DAY, Long.MIN_VALUE) > today) prefs.edit().putLong(KEY_FROM_DAY, today).commit()
+        if (ex.any { it.fromDay > today || (it.untilDay != Excluded.FOREVER && it.untilDay > today) }) {
+            setExcluded(provider, profile, ex.mapNotNull {
+                when {
+                    // A restore waiting for tomorrow: done now.
+                    it.untilDay != Excluded.FOREVER && it.untilDay > today -> null
+                    it.fromDay > today -> it.copy(fromDay = today)
+                    else -> it
+                }
+            })
+        }
+        startNow(today)
+    }
+
+    /** Smart Movie Channels itself counts from [today], whether or not a schedule has been built yet. */
+    @Synchronized fun startNow(today: Long) {
+        if (!prefs.contains(KEY_FROM_DAY) || prefs.getLong(KEY_FROM_DAY, Long.MIN_VALUE) > today) prefs.edit().putLong(KEY_FROM_DAY, today).commit()
     }
 
     /** Whether anything waits for tomorrow (the screen then offers Apply now). */
     @Synchronized fun hasPending(provider: String, profile: String, today: Long): Boolean =
         (datedPrefs(globalKey(profile))?.fromDay ?: Long.MIN_VALUE) > today ||
             overriddenChannels(provider, profile).any { (readOverride(provider, profile, it)?.optLong("from") ?: 0L) > today } ||
-            excluded(provider, profile).any { it.fromDay > today }
+            excluded(provider, profile).any { it.fromDay > today || (it.untilDay != Excluded.FOREVER && it.untilDay > today) }
 
     companion object {
         const val PREFS = "movie_channel_smart"

@@ -332,4 +332,33 @@ class SmartMovieChannelsTest {
         assertFalse("v702" in ids(search.movieChannelHits("new thriller", july + day), tomorrowStart))
         m.clearExcluded()
     }
+
+    @Test
+    fun applyNowWorksBeforeAnyScheduleWasEverBuilt() = runBlocking {
+        // A fresh install: Smart Movie Channels hasn't recorded its start day yet.
+        context.getSharedPreferences(SmartPrefsStore.PREFS, Context.MODE_PRIVATE).edit().remove("smart_from_day").commit()
+        val m = mc()
+        m.setSmartPrefs(SmartPrefs(minYear = 2000), now = true)
+        val got = m.ids("g:thriller")
+        assertFalse("1995 is before 2000, applied today", "v702" in got)
+        assertTrue("v704" in got)
+    }
+
+    @Test
+    fun clearingNotInterestedKeepsTodayAndRestoresTomorrow() = runBlocking {
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        val m = mc()
+        val title = m.lineup(m.channel("v:70"), july).first { it.item.id == "v702" }.item
+        m.notInterested(title)
+        m.applySmartNow()
+        assertFalse("v702" in m.ids("v:70"))
+        m.clearExcluded()
+        assertTrue(m.excludedMovies().isEmpty())
+        assertFalse("today stays as shown", "v702" in m.ids("v:70"))
+        assertTrue("back from tomorrow", "v702" in m.ids("v:70", july + day))
+        // Apply now brings it back today too.
+        assertTrue(m.smartPending())
+        m.applySmartNow()
+        assertTrue("v702" in m.ids("v:70"))
+    }
 }

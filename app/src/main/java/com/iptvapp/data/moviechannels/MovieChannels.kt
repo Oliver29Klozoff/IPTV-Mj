@@ -315,6 +315,13 @@ class MovieChannels @Inject constructor(
         return Tune(moved, t, url, 0L, start, start + (slot.endMs - slot.startMs))
     }
 
+    /** When the schedule day after the one on at [nowMs] begins on [channel]'s clock (its delay included). */
+    fun nextScheduleDayMs(channel: Channel, nowMs: Long): Long {
+        val at = nowMs - channel.delayMs
+        val next = MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(at, zone), zone)
+        return next + channel.delayMs
+    }
+
     /** Back on the channel's own schedule (as every other device shows it). */
     suspend fun backToSchedule(channel: Channel): Channel {
         delayPrefix()?.let { settings.edit().remove(it + channel.key).commit() }
@@ -341,7 +348,7 @@ class MovieChannels @Inject constructor(
     private suspend fun smartPlan(channel: Channel, provider: String, day: Long): SmartPlan {
         if (channel.kind == Kind.SERIES) return SmartPlan(null, emptyList(), "")
         val profile = repository.movieChannelProfile()
-        val excluded = smartStore.excluded(provider, profile).filter { day >= it.fromDay }
+        val excluded = smartStore.excluded(provider, profile).filter { it.on(day) }
         val prefs: SmartPrefs? = when {
             channel.kind == Kind.CUSTOM -> if (channel.custom?.usePrefs == true) smartStore.global(profile).on(day) else null
             usesPreferences(channel) && channel.kind == Kind.DECADE -> (smartStore.overrideOn(provider, profile, channel.key, day)
@@ -474,29 +481,38 @@ class MovieChannels @Inject constructor(
         if (title.vodStreamId < 0 || title.episodeId != null) return false
         val provider = repository.movieChannelProvider() ?: return false
         val profile = repository.movieChannelProfile()
-        val list = smartStore.excluded(provider, profile).filterNot { it.streamId == title.vodStreamId }
+        val today = today()
+        val all = smartStore.excluded(provider, profile)
+        val kept = all.firstOrNull { it.streamId == title.vodStreamId }
+        val list = all.filterNot { it.streamId == title.vodStreamId }
         val name = title.name.trim()
-        smartStore.setExcluded(provider, profile, list + Excluded(title.vodStreamId, MovieGenres.sameFilmKey(name), name, today() + 1))
+        // Marked again while a restore waits for tomorrow: it simply stays out (today unchanged).
+        val entry = if (kept != null && kept.fromDay <= today) kept.copy(untilDay = Excluded.FOREVER)
+            else Excluded(title.vodStreamId, MovieGenres.sameFilmKey(name), name, today + 1)
+        smartStore.setExcluded(provider, profile, list + entry, today)
         _generation.value++
         return true
     }
 
     suspend fun excludedMovies(): List<Excluded> {
         val provider = repository.movieChannelProvider() ?: return emptyList()
-        return smartStore.excluded(provider, repository.movieChannelProfile())
+        return smartStore.excluded(provider, repository.movieChannelProfile()).filter { it.listed }
     }
 
     /** Undo / restore: [streamId] may play on Movie Channels again. */
     suspend fun restoreExcluded(streamId: Int) {
         val provider = repository.movieChannelProvider() ?: return
         val profile = repository.movieChannelProfile()
-        smartStore.setExcluded(provider, profile, smartStore.excluded(provider, profile).filterNot { it.streamId == streamId })
+        val today = today()
+        smartStore.setExcluded(provider, profile, Excluded.restored(smartStore.excluded(provider, profile), setOf(streamId), today), today)
         _generation.value++
     }
 
     suspend fun clearExcluded() {
         val provider = repository.movieChannelProvider() ?: return
-        smartStore.setExcluded(provider, repository.movieChannelProfile(), emptyList())
+        val profile = repository.movieChannelProfile()
+        val today = today()
+        smartStore.setExcluded(provider, profile, Excluded.restored(smartStore.excluded(provider, profile), null, today), today)
         _generation.value++
     }
 

@@ -175,4 +175,20 @@ class SmartRulesTest {
         assertEquals(1980, twice.on(100).minYear)
         assertEquals(2010, twice.on(101).minYear)
     }
+
+    @Test
+    fun restoringKeepsTodayAsShownAndUndoIsImmediate() {
+        val active = Excluded(1, "a", "A", fromDay = 90)
+        val markedToday = Excluded(2, "b", "B", fromDay = 101)
+        val restored = Excluded.restored(listOf(active, markedToday), null, today = 100)
+        // Marked today (counting from tomorrow): simply gone.
+        assertEquals(listOf(1), restored.map { it.streamId })
+        // Already counting today: still out today, back tomorrow, and off the list.
+        assertTrue(restored.single().on(100))
+        assertFalse(restored.single().on(101))
+        assertFalse(restored.single().listed)
+        // Restoring one leaves the rest alone.
+        assertEquals(listOf(active, markedToday).map { it.streamId }.toSet(),
+            Excluded.restored(listOf(active, markedToday), setOf(99), 100).map { it.streamId }.toSet())
+    }
 }
