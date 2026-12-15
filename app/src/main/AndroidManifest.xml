@@ -193,6 +193,11 @@
             android:name=".ui.moviechannels.CustomChannelsActivity"
             android:exported="false"
             android:screenOrientation="unspecified" />
+        <!-- Smart Movie Channels: release years, decades, quality, decade channels, Not Interested. -->
+        <activity
+            android:name=".ui.moviechannels.MovieChannelPrefsActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
         <activity
             android:name=".ui.moviechannels.CustomChannelEditorActivity"
             android:exported="false"

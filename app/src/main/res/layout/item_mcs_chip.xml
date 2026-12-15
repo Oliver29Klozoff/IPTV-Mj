@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One choice on the Movie Channel Preferences screen: a 48dp focusable button (remote, touch, Crabox). -->
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/CcButton" />

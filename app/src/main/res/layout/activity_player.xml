@@ -387,6 +387,13 @@
             android:visibility="gone" />
 
         <Button
+            android:id="@+id/btnMcNotInterested"
+            style="@style/PlayerChip"
+            android:contentDescription="Not interested. Keeps this movie off your movie channels from tomorrow; it keeps playing now."
+            android:text="Not interested"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/btnMcOnSchedule"
             style="@style/PlayerChip"
             android:contentDescription="Back to schedule. Joins the channel where its normal schedule is."

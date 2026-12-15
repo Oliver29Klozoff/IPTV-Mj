@@ -644,6 +644,14 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
                 b.btnMcpWatch.visibility = View.GONE
             }
         }
+        if (NotInterestedUi.offered(channel, slot.item)) {
+            b.btnMcpNotInterested.visibility = View.VISIBLE
+            b.btnMcpNotInterested.contentDescription = "Not interested in ${title}: keep it off your movie channels from tomorrow"
+            b.btnMcpNotInterested.setOnClickListener {
+                d.dismiss()
+                NotInterestedUi.mark(this, movieChannels, slot.item)
+            }
+        }
         showDialog(d, b)
     }
 
@@ -788,6 +796,7 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
                 c.kind == MovieChannels.Kind.GENRE -> "GENRE"
                 c.kind == MovieChannels.Kind.SERIES -> "SERIES"
                 c.kind == MovieChannels.Kind.CUSTOM -> "MY CHANNEL"
+                c.kind == MovieChannels.Kind.DECADE -> "DECADE"
                 else -> "MOVIES"
             }
             name.text = c.name

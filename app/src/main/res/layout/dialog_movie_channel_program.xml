@@ -72,10 +72,16 @@
             android:textColor="@color/rack_text_secondary"
             android:textSize="13sp" />
 
-        <LinearLayout
+        <!-- Scrolls sideways on a narrow phone rather than squeezing the buttons. -->
+        <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
+            android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:orientation="horizontal">
 
             <TextView
@@ -93,6 +99,24 @@
                 android:text="@string/movie_guide_watch_now"
                 android:textSize="16sp" />
 
+            <!-- Not Interested: off automatic Movie Channels from tomorrow's schedule (Undo in a message). -->
+            <TextView
+                android:id="@+id/btnMcpNotInterested"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/rack_row_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:gravity="center"
+                android:letterSpacing="0.1"
+                android:paddingHorizontal="18dp"
+                android:text="NOT INTERESTED"
+                android:textColor="@color/rack_text"
+                android:textSize="16sp"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/btnMcpClose"
                 android:layout_width="wrap_content"
@@ -109,5 +133,6 @@
                 android:textColor="@color/rack_text"
                 android:textSize="16sp" />
         </LinearLayout>
+        </HorizontalScrollView>
     </LinearLayout>
 </LinearLayout>

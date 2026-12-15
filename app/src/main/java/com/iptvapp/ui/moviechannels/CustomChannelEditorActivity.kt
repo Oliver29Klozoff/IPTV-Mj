@@ -124,6 +124,10 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         }
         binding.btnCceShuffle.setOnClickListener { setOrder(CustomChannel.Order.SHUFFLE) }
         binding.btnCceInOrder.setOnClickListener { setOrder(CustomChannel.Order.IN_ORDER) }
+        binding.btnCceUsePrefs.setOnClickListener {
+            draft = draft.copy(usePrefs = !draft.usePrefs)
+            showOrder()
+        }
         buildIconAndColorRows()
         buildSourceChips()
 
@@ -516,6 +520,12 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         binding.btnCceInOrder.text = (if (!shuffle) "◉  " else "○  ") + "Play in the order I chose"
         ViewCompat.setStateDescription(binding.btnCceShuffle, if (shuffle) "Selected" else "Not selected")
         ViewCompat.setStateDescription(binding.btnCceInOrder, if (!shuffle) "Selected" else "Not selected")
+        // Smart Movie Channels: only for what categories, favorites and title words bring in.
+        val hasRules = draft.categoryIds.isNotEmpty() || draft.favorites || draft.titleMatch.isNotBlank()
+        binding.btnCceUsePrefs.visibility = if (hasRules) View.VISIBLE else View.GONE
+        binding.btnCceUsePrefs.text = (if (draft.usePrefs) "☑  " else "☐  ") +
+            "Use my Movie Channel Preferences (release years, rating) for categories, favorites and title words. Your own picks always play."
+        ViewCompat.setStateDescription(binding.btnCceUsePrefs, if (draft.usePrefs) "On" else "Off")
         val picks = draft.picks
         binding.tvCceOrderNote.text = buildString {
             append("Either way it plays around the clock and starts again when it gets to the end. Series always play their episodes in order.")

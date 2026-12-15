@@ -260,6 +260,24 @@
                 android:textColor="@color/rack_text"
                 android:textSize="17sp" />
 
+            <!-- Opt in to Smart Movie Channels' preferences for categories / favorites / title words. -->
+            <TextView
+                android:id="@+id/btnCceUsePrefs"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/rack_row_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow"
+                android:minHeight="56dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:textColor="@color/rack_text"
+                android:textSize="16sp"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/tvCceOrderNote"
                 style="@style/CcBody"
