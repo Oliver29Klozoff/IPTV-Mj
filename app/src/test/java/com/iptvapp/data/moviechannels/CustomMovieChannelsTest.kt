@@ -200,6 +200,39 @@ class CustomMovieChannelsTest {
     }
 
     @Test
+    fun usOnlyOffersAndPlaysOnlyUsOrEnglishTitles() = runBlocking {
+        db.categoryDao().upsertCategories(listOf(
+            CategoryEntity("50", "|EN| Drama", 0, "vod"),
+            CategoryEntity("51", "|FR| Drame", 0, "vod"),
+            CategoryEntity("52", "US | Series", 0, "series"),
+            CategoryEntity("53", "|DE| Serien", 0, "series"),
+        ))
+        db.vodDao().upsertVod(listOf(
+            movie(500, "50").copy(name = "Heat (1995)", isFavorite = true),
+            movie(501, "51").copy(name = "Heat Francais (1995)", isFavorite = true),
+        ))
+        db.seriesDao().upsertSeries(listOf(
+            SeriesEntity(seriesId = 520, name = "Heat Show", cover = null, plot = null, genre = null, rating = null, categoryId = "52"),
+            SeriesEntity(seriesId = 530, name = "Heat Serie", cover = null, plot = null, genre = null, rating = null, categoryId = "53"),
+        ))
+        // The pickers, typed or not.
+        assertEquals(listOf(500), repository.movieChannelPickMovies("Heat", 50, englishOnly = true).map { it.streamId })
+        assertTrue(repository.movieChannelPickMovies("", 50, englishOnly = true).all { it.categoryId == "50" })
+        assertEquals(listOf(520), repository.movieChannelPickSeries("Heat", 50, englishOnly = true).map { it.seriesId })
+        assertEquals(listOf(520), repository.movieChannelPickSeries("", 50, englishOnly = true).map { it.seriesId })
+        assertEquals(listOf(500), repository.movieChannelFavoriteMovies(englishOnly = true).map { it.streamId })
+        assertEquals(setOf("50"), repository.movieChannelEnglishCategories("vod", true))
+        // Switched off: everything.
+        assertEquals(setOf(500, 501), repository.movieChannelPickMovies("Heat", 50).map { it.streamId }.toSet())
+        // A channel of favorites and title words plays only the English copies while US ONLY is on.
+        val m = mc().also { it.usOnly = true }
+        val c = m.saveCustom(def().copy(favorites = true, titleMatch = "Heat"))!!
+        assertEquals(setOf("v500"), ids(m.lineup(m.custom(c.id), july)).toSet())
+        m.usOnly = false
+        assertEquals(setOf("v500", "v501"), ids(m.lineup(m.custom(c.id), july)).toSet())
+    }
+
+    @Test
     fun kidsSafeKeepsRestrictedTitlesOffAChannel() = runBlocking {
         val m = mc()
         val c = m.saveCustom(def("v66", "v1").copy(categoryIds = listOf("66")))!!

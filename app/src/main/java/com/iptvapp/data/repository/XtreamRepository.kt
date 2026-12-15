@@ -1038,31 +1038,48 @@ class XtreamRepository @Inject constructor(
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
     }
 
-    /** The profile's favorite movies. */
-    suspend fun movieChannelFavoriteMovies(): List<VodEntity> =
-        db.vodDao().getFavoriteVod().kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+    /**
+     * With [englishOnly] (Movie Channels' US ONLY switch), the [type] ("vod" / "series") categories
+     * the provider tags US or EN; null means no filter, also when the provider tags none at all.
+     */
+    suspend fun movieChannelEnglishCategories(type: String, englishOnly: Boolean): Set<String>? {
+        if (!englishOnly) return null
+        return db.categoryDao().getCategoriesByType(type).first()
+            .filter { com.iptvapp.util.CategoryLanguage.isEnglish(it.categoryName) }
+            .map { it.categoryId }.toHashSet().ifEmpty { null }
+    }
+
+    /** The profile's favorite movies ([englishOnly]: only from US / EN categories). */
+    suspend fun movieChannelFavoriteMovies(englishOnly: Boolean = false): List<VodEntity> {
+        val allowed = movieChannelEnglishCategories("vod", englishOnly)
+        return db.vodDao().getFavoriteVod().kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+            .filter { allowed == null || it.categoryId in allowed }
+    }
 
     /** Movies whose title has every word of [text] (a franchise: "Star Wars"), at most [limit]. */
-    suspend fun movieChannelMoviesMatching(text: String, limit: Int): List<VodEntity> {
+    suspend fun movieChannelMoviesMatching(text: String, limit: Int, englishOnly: Boolean = false): List<VodEntity> {
         if (text.isBlank()) return emptyList()
-        val rows = db.vodDao().searchVodFiltered(ftsQuery(text), favoritesOnly = false, categoryIds = null, streamIds = null, limit = limit)
+        val cats = movieChannelEnglishCategories("vod", englishOnly)?.let(::sqlSet)
+        val rows = db.vodDao().searchVodFiltered(ftsQuery(text), favoritesOnly = false, categoryIds = cats, streamIds = null, limit = limit)
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
     }
 
     /** Movies to pick from: [query]'s matches, or the newest when it's blank. At most [limit]. */
-    suspend fun movieChannelPickMovies(query: String, limit: Int): List<VodEntity> {
-        val rows = if (query.isBlank()) db.vodDao().getRecentlyAddedVodLimited(limit)
-            else db.vodDao().searchVodFiltered(ftsQuery(query), favoritesOnly = false, categoryIds = null, streamIds = null, limit = limit)
+    suspend fun movieChannelPickMovies(query: String, limit: Int, englishOnly: Boolean = false): List<VodEntity> {
+        val cats = movieChannelEnglishCategories("vod", englishOnly)?.let(::sqlSet)
+        val rows = if (query.isBlank()) db.vodDao().getRecentlyAddedVodInCategories(cats, limit)
+            else db.vodDao().searchVodFiltered(ftsQuery(query), favoritesOnly = false, categoryIds = cats, streamIds = null, limit = limit)
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
     }
 
     /** Series to pick from: [query]'s matches, or favorites then A–Z when it's blank. At most [limit]. */
-    suspend fun movieChannelPickSeries(query: String, limit: Int): List<SeriesEntity> {
+    suspend fun movieChannelPickSeries(query: String, limit: Int, englishOnly: Boolean = false): List<SeriesEntity> {
+        val cats = movieChannelEnglishCategories("series", englishOnly)?.let(::sqlSet)
         val rows = if (query.isBlank()) {
-            val favs = db.seriesDao().getFavoriteSeriesLimited(limit)
+            val favs = db.seriesDao().getFavoriteSeriesInCategories(cats, limit)
             if (favs.size >= limit) favs
-            else (favs + db.seriesDao().getSeriesFirstLimited(limit)).distinctBy { it.seriesId }.take(limit)
-        } else db.seriesDao().searchSeries(ftsQuery(query)).first().take(limit)
+            else (favs + db.seriesDao().getSeriesFirstInCategories(cats, limit)).distinctBy { it.seriesId }.take(limit)
+        } else db.seriesDao().searchSeriesInCategories(ftsQuery(query), cats, limit)
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("series", { it.name }, { it.categoryId }).first()
     }
 
