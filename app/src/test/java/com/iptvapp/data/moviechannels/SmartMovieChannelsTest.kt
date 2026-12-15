@@ -1,0 +1,291 @@
+package com.iptvapp.data.moviechannels
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.iptvapp.data.api.XtreamApiService
+import com.iptvapp.data.local.IptvDatabase
+import com.iptvapp.data.local.PreferencesManager
+import com.iptvapp.data.local.entities.CategoryEntity
+import com.iptvapp.data.local.entities.VodEntity
+import com.iptvapp.data.repository.XtreamRepository
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.time.ZoneId
+
+/** Smart Movie Channels against a real (in-memory) catalog and a fake provider, through MovieChannels. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SmartMovieChannelsTest {
+    private lateinit var context: Context
+    private lateinit var db: IptvDatabase
+    private lateinit var repository: XtreamRepository
+    private lateinit var prefs: PreferencesManager
+    /** Release dates the fake provider's movie info gives (none unless set). */
+    @Volatile private var releaseOf: (Int) -> String? = { null }
+
+    private val zone = ZoneId.systemDefault()
+    private val day = 86_400_000L
+    private val july = java.time.LocalDate.of(2026, 7, 15).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+    private val julyDay = MovieChannelSchedule.dayNumber(MovieChannelSchedule.dayStartMs(july, zone), zone)
+    private fun noonOf(d: Long) = java.time.LocalDate.ofEpochDay(d).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.filesDir.resolve("movie_channels").deleteRecursively()
+        for (p in listOf(CustomChannelStore.PREFS, MovieChannels.PREFS, SmartPrefsStore.PREFS)) {
+            context.getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        // Smart Movie Channels began a month before the test day (it starts the day after an update).
+        context.getSharedPreferences(SmartPrefsStore.PREFS, Context.MODE_PRIVATE).edit().putLong("smart_from_day", julyDay - 30).commit()
+        db = Room.inMemoryDatabaseBuilder(context, IptvDatabase::class.java).allowMainThreadQueries().build()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = when (request.url.queryParameter("action")) {
+                "get_vod_info" -> {
+                    val id = request.url.queryParameter("vod_id")!!.toInt()
+                    val date = releaseOf(id)?.let { ""","releasedate":"$it"""" } ?: ""
+                    """{"info":{"duration_secs":5400$date}}"""
+                }
+                else -> "[]"
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val api = Retrofit.Builder().baseUrl("http://localhost/").client(client)
+            .addConverterFactory(GsonConverterFactory.create()).build()
+            .create(XtreamApiService::class.java)
+        prefs = PreferencesManager(context)
+        runBlocking {
+            prefs.saveCredentials("http://provider.test", "u", "p")
+            db.categoryDao().upsertCategories(listOf(
+                CategoryEntity("70", "EN | Thriller", 0, "vod"),
+                CategoryEntity("71", "EN | Thriller 4K", 0, "vod"),
+                CategoryEntity("80", "EN | Christmas Movies", 0, "vod"),
+                CategoryEntity("60", "EN | Oldies", 0, "vod"),
+                CategoryEntity("90", "EN | Nineties", 0, "vod"),
+            ))
+            db.vodDao().upsertVod(listOf(
+                movie(701, "70", "Old Thriller (1975)", "8.0"),
+                movie(702, "70", "New Thriller (1995)", "7.0"),
+                movie(703, "70", "Mystery Box", null),
+                movie(704, "70", "Fresh Thriller (2015)", "6.0"),
+                movie(712, "71", "New Thriller (1995) [4K]", "7.0"),
+                movie(713, "71", "New Thriller (2018)", "5.0"),
+                movie(801, "80", "Rudolph the Red-Nosed Reindeer (1964)", null),
+                movie(802, "80", "Frosty the Snowman (1969)", null),
+                movie(601, "60", "Black and White (1951)", null),
+                movie(602, "60", "Silver Screen (1955)", null),
+            ) + (1..100).map { movie(9000 + it, "90", "Nineties Film $it (${1990 + it % 10})", null) })
+        }
+        repository = XtreamRepository(api, db, prefs, client)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        context.filesDir.resolve("movie_channels").deleteRecursively()
+    }
+
+    private fun movie(id: Int, category: String, name: String, rating: String?) = VodEntity(
+        streamId = id, name = name, streamIcon = null, categoryId = category, rating = rating,
+        containerExtension = "mp4", added = null,
+    )
+
+    private fun mc() = MovieChannels(context, repository).also { it.usOnly = false; it.clock = { july } }
+    private suspend fun MovieChannels.channel(key: String, at: Long = july) = channels(at).first { it.key == key }
+    private suspend fun MovieChannels.ids(key: String, at: Long = july) = lineup(channel(key, at), at).map { it.item.id }.toSet()
+
+    @Test
+    fun regularChannelsPlay1980AndNewerByDefaultAndDaysBeforeKeepTheOldPick() = runBlocking {
+        val m = mc()
+        val got = m.ids("g:thriller")
+        assertFalse("1975 is before 1980", "v701" in got)
+        assertTrue("v702" in got)
+        assertTrue("unknown years play by default", "v703" in got)
+        assertTrue("v704" in got)
+        // The 4K copy of the same film plays once (the HD one); the 2018 remake is its own film.
+        assertFalse("v712" in got)
+        assertTrue("v713" in got)
+        // Before Smart Movie Channels began, the channel played its whole pool.
+        assertTrue("v701" in m.ids("g:thriller", noonOf(julyDay - 31)))
+    }
+
+    @Test
+    fun aPreferenceChangeStartsTomorrowUnlessAppliedNowAndNeverServesAnOldDay() = runBlocking {
+        val m = mc()
+        val today = m.lineup(m.channel("g:thriller"), july).map { it.item.id }
+        m.setSmartPrefs(SmartPrefs(minYear = 2010))
+        // Today, as already shown, stays.
+        assertEquals(today, m.lineup(m.channel("g:thriller"), july).map { it.item.id })
+        assertTrue(m.smartPending())
+        // Unknown years still play (the default).
+        assertEquals(setOf("v703", "v704", "v713"), m.ids("g:thriller", july + day))
+        // Apply now: today follows too.
+        m.applySmartNow()
+        assertFalse(m.smartPending())
+        assertEquals(setOf("v703", "v704", "v713"), m.ids("g:thriller"))
+        // Strict: no unknown years, applied now.
+        m.setSmartPrefs(SmartPrefs(minYear = 0, includeUnknownYear = false), now = true)
+        assertFalse("v703" in m.ids("g:thriller"))
+        assertTrue("v701" in m.ids("g:thriller"))
+    }
+
+    @Test
+    fun ratingsFilterOnlyWhenAskedAndUnknownRatingsPlay() = runBlocking {
+        val m = mc()
+        m.setSmartPrefs(SmartPrefs(minYear = 0, minRating = 6.5), now = true)
+        val got = m.ids("g:thriller")
+        assertTrue("v701" in got)
+        assertTrue("v702" in got)
+        assertTrue("unknown rating plays", "v703" in got)
+        assertFalse("6.0 is under 6.5", "v704" in got)
+        m.setSmartPrefs(SmartPrefs(minYear = 0, minRating = 6.5, includeUnknownRating = false), now = true)
+        assertFalse("v703" in m.ids("g:thriller"))
+    }
+
+    @Test
+    fun notInterestedLeavesFromTomorrowWithItsOtherCopiesAndCanBeRestored() = runBlocking {
+        val m = mc()
+        val title = m.lineup(m.channel("v:70"), july).first { it.item.id == "v702" }.item
+        assertTrue(m.notInterested(title))
+        // What's on today stays.
+        assertTrue("v702" in m.ids("v:70"))
+        // From tomorrow: gone from every automatic channel, its 4K copy too; the 2018 remake stays.
+        assertFalse("v702" in m.ids("v:70", july + day))
+        assertFalse("v702" in m.ids("g:thriller", july + day))
+        assertFalse("v712" in m.ids("v:71", july + day))
+        assertTrue("v713" in m.ids("v:71", july + day))
+        // Still in the catalog for ordinary search.
+        assertNotNull(repository.movieChannelPickMovies("New Thriller", 10).firstOrNull { it.streamId == 702 })
+        assertEquals(listOf(702), m.excludedMovies().map { it.streamId })
+        // Another profile isn't affected.
+        prefs.switchProfilePrefs("kid-profile", kids = false, removeNames = emptySet()) {}
+        assertTrue(m.excludedMovies().isEmpty())
+        assertTrue("v702" in m.ids("v:70", july + day))
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        // Undo.
+        m.restoreExcluded(702)
+        assertTrue("v702" in m.ids("v:70", july + day))
+        m.notInterested(title)
+        m.clearExcluded()
+        assertTrue(m.excludedMovies().isEmpty())
+    }
+
+    @Test
+    fun aChannelsOwnPreferencesOverrideTheGlobalOnesOnlyThere() = runBlocking {
+        val m = mc()
+        m.setChannelPrefs("v:70", SmartPrefs(minYear = 0), now = true)
+        assertEquals(0, m.channelPrefs("v:70")!!.minYear)
+        assertTrue("v701" in m.ids("v:70"))
+        assertFalse("v701" in m.ids("g:thriller"))
+        // Back to the global preferences.
+        m.setChannelPrefs("v:70", null, now = true)
+        assertNull(m.channelPrefs("v:70"))
+        assertFalse("v701" in m.ids("v:70"))
+    }
+
+    @Test
+    fun holidayCategoriesKeepTheirClassics() = runBlocking {
+        val got = mc().ids("v:80")
+        assertEquals(setOf("v801", "v802"), got)
+    }
+
+    @Test
+    fun myChannelsKeepHandPickedMoviesAndOptInForTheRest() = runBlocking {
+        val m = mc()
+        val picked = m.saveCustom(CustomChannel(CustomChannel.newId(), "Mine", picks = listOf("v701"), categoryIds = listOf("70"),
+            usePrefs = true, createdDay = julyDay))!!
+        val got = m.ids(picked.id)
+        assertTrue("picked by hand", "v701" in got)
+        assertTrue("v702" in got)
+        // Not opted in: the category's 1975 film plays too (it's the same film as the pick here, so
+        // use a channel without the pick).
+        val plain = m.saveCustom(CustomChannel(CustomChannel.newId(), "Plain", categoryIds = listOf("60"), createdDay = julyDay))!!
+        assertEquals(setOf("v601", "v602"), m.ids(plain.id))
+        val smart = m.saveCustom(plain.copy(usePrefs = true))!!
+        assertTrue(m.ids(smart.id).isEmpty())
+    }
+
+    @Test
+    fun aChannelThePreferencesEmptySaysSoAndRelaxingThemBringsItBack() = runBlocking {
+        val m = mc()
+        val oldies = m.channel("v:60")
+        assertTrue(m.lineup(oldies, july).isEmpty())
+        assertTrue(m.emptiedByPreferences(oldies))
+        m.setSmartPrefs(SmartPrefs(minYear = 0), now = true)
+        val back = m.channel("v:60")
+        assertTrue(m.lineup(back, july).isNotEmpty())
+        assertFalse(m.emptiedByPreferences(back))
+    }
+
+    @Test
+    fun decadeChannelsAppearWhenSwitchedOnWithEnoughFilmsAndMoveNothingElse() = runBlocking {
+        val m = mc()
+        val before = m.channels(july)
+        m.setDecadeChannel(1990, true)
+        m.setDecadeChannel(1980, true)
+        val after = m.channels(july)
+        val nineties = after.single { it.kind == MovieChannels.Kind.DECADE }
+        assertEquals("d:1990", nineties.key)
+        assertEquals("90s Movies", nineties.name)
+        assertEquals(CustomChannel.firstNumber(before.size) + 901, nineties.number)
+        // Every other channel keeps its key and number; the 80s have too few films for a channel.
+        assertEquals(before.map { it.key to it.number }, after.filter { it.kind != MovieChannels.Kind.DECADE }.map { it.key to it.number })
+        val ids = m.lineup(nineties, july).map { it.item.id }
+        assertTrue(ids.isNotEmpty())
+        assertTrue(ids.all { it.removePrefix("v").toInt() in 9001..9100 })
+        assertEquals(listOf(MovieChannels.DECADES_TAB), MovieChannels.tabs(after).filter { it.id == MovieChannels.DECADES_TAB_ID })
+        m.setDecadeChannel(1990, false)
+        assertTrue(m.channels(july).none { it.kind == MovieChannels.Kind.DECADE })
+    }
+
+    @Test
+    fun aFilmDoesntComeBackWithinTheStretchWhenTheChannelHasEnough() = runBlocking {
+        val m = mc()
+        val stretch = SmartSelection.stretchDays(100, true)
+        assertEquals(5, stretch)
+        val first = julyDay / stretch * stretch
+        val days = (first until first + stretch).map { d -> m.ids("v:90", noonOf(d)) }
+        val all = days.flatMap { it }
+        assertEquals(all.size, all.toSet().size)
+        // Nothing plays twice back to back inside a day either.
+        val slots = m.lineup(m.channel("v:90"), july).map { it.item.id }
+        slots.zipWithNext().forEach { (a, b) -> assertTrue(a != b) }
+    }
+
+    @Test
+    fun theSameInputsGiveTheSameScheduleOnAnotherDevice() = runBlocking {
+        val a = mc().lineup(mc().channel("v:90"), july).map { it.item.id }
+        val b = mc().lineup(mc().channel("v:90"), july).map { it.item.id }
+        assertEquals(a, b)
+    }
+
+    @Test
+    fun aReleaseDateFromTheProviderCountsFromTheNextDay() = runBlocking {
+        releaseOf = { if (it == 703) "1970-05-01" else null }
+        val m = mc()
+        // Today's schedule asks the provider for running times (and so release dates).
+        assertTrue("v703" in m.ids("v:70"))
+        assertTrue("v703" in m.ids("v:70"))
+        // Learned today: tomorrow it's a 1970 film, so the 1980 minimum leaves it out.
+        assertFalse("v703" in m.ids("v:70", july + day))
+    }
+}
