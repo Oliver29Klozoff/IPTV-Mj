@@ -570,9 +570,9 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
         val found = CredentialParser.parse(text, ::decodeShare)
         when (found.kind) {
             CredentialParser.Kind.LOGIN, CredentialParser.Kind.SHARE_CODE -> {
-                found.server?.let { binding.etServerUrl.setText(it) }
-                found.username?.let { binding.etUsername.setText(it) }
-                found.password?.let { binding.etPassword.setText(it) }
+                // A paste replaces all three: a field it left out (or gave two values for) is emptied,
+                // never left holding an earlier login.
+                fillForm(found.server.orEmpty(), found.username.orEmpty(), found.password.orEmpty())
                 clearFieldErrors()
                 val notFound = "Not found in what you pasted"
                 for (f in found.missing) when (f) {

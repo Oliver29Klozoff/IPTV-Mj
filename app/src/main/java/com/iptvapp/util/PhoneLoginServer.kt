@@ -30,6 +30,9 @@ class PhoneLoginServer(
 
     override val tracksOutcome = true
 
+    // Room for a pasted message (PASTE_MAX_CHARS) once URL-encoded: up to 9 bytes a character.
+    override val maxBodyBytes = 64 * 1024
+
     override fun parse(body: String): Login? = parseLogin(body)
 
     override fun rejectionFor(body: String): String = problemWith(body) ?: rejection
@@ -93,7 +96,7 @@ class PhoneLoginServer(
             <input type="hidden" name="a" value="parse">
             <p>Copy your provider's whole message, paste it here, and MKTV will find the details for you to check. Nothing is saved.</p>
             <label for="t">Provider's message</label>
-            <textarea id="t" name="t" rows="5" maxlength="${CredentialParser.MAX_INPUT_CHARS}" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+            <textarea id="t" name="t" rows="5" maxlength="$PASTE_MAX_CHARS" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
             <button type="submit" class="alt">Find my login details</button>
           </form>
         </details>
@@ -119,11 +122,14 @@ class PhoneLoginServer(
           <button type="submit" id="send">Send to TV</button>
         </form>
         <div class="status" id="st" role="status" aria-live="polite" hidden></div>
-        <script>${SCRIPT.replace("__T__", token)}</script>
+        <script>${SCRIPT.replace("__T__", token).replace("__MAX__", PASTE_MAX_CHARS.toString())}</script>
         """.trimIndent()
     }
 
     companion object {
+        /** Longest paste the phone page sends (well within [maxBodyBytes] once encoded). */
+        const val PASTE_MAX_CHARS = 6000
+
         private const val NOT_FOUND = "Not found in your message — type it in."
 
         /**
@@ -175,16 +181,17 @@ class PhoneLoginServer(
               function el(i){return document.getElementById(i);}
               if(!window.fetch){return;}
               function enc(o){var a=[];for(var k in o){a.push(encodeURIComponent(k)+'='+encodeURIComponent(o[k]));}return a.join('&');}
-              function post(o){return fetch(T,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:enc(o),cache:'no-store'}).then(function(r){return r.json();});}
+              function post(o){return fetch(T+'?js=1',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:enc(o),cache:'no-store'}).then(function(r){return r.json().catch(function(){return {error:'Your TV couldn\'t read that. Try again.'};});});}
               function show(id,text){var n=el(id);n.textContent=text||'';n.hidden=!text;}
               function mark(f,text){var i=el(f);if(text){i.setAttribute('aria-invalid','true');}else{i.removeAttribute('aria-invalid');}show(f+'e',text);}
               var sh=el('show');sh.hidden=false;
               sh.onclick=function(){var p=el('p');var on=p.type==='password';p.type=on?'text':'password';sh.textContent=on?'Hide':'Show';sh.setAttribute('aria-pressed',on?'true':'false');};
               function lost(){show('err','Lost touch with your TV. Make sure your phone is on the same Wi-Fi and the code is still on the TV screen.');}
               el('pf').onsubmit=function(e){e.preventDefault();show('err','');
+                if(el('t').value.length>__MAX__){show('err','That\'s too long. Paste just the part with the server, username and password.');return;}
                 post({a:'parse',t:el('t').value,js:'1'}).then(function(j){
                   if(j.error){show('err',j.error);return;}
-                  if(j.server){el('s').value=j.server;} if(j.username){el('u').value=j.username;} if(j.password){el('p').value=j.password;}
+                  if(j.found){el('s').value=j.server||'';el('u').value=j.username||'';el('p').value=j.password||'';}
                   mark('s','');mark('u','');mark('p','');
                   if(j.missing){for(var i=0;i<j.missing.length;i++){mark(j.missing[i],'$NOT_FOUND');}}
                   show('msg',j.message);

@@ -108,6 +108,28 @@ class PhoneLoginTest {
     }
 
     @Test
+    fun aTooLongSendGetsAClearAnswerThePageCanRead() {
+        val s = server()
+        val r = s.respond("POST", s.path + "?js=1", null, tooLong = true)
+        assertEquals("400 Bad Request", r.status)
+        assert(text(r).contains("too long"))
+        assert(text(r).startsWith("{"))
+        assertNull(r.deliver)
+    }
+
+    @Test
+    fun aLongPasteFitsWhatTheTvReads() {
+        val s = server()
+        val page = text(s.respond("GET", s.path, null))
+        assert(page.contains("maxlength=\"${PhoneLoginServer.PASTE_MAX_CHARS}\""))
+        // Worst case, every character encodes to 9 bytes (%XX%XX%XX).
+        val message = "Server: p.tv\nUsername: jan\nPassword: x\n" + "é".repeat(PhoneLoginServer.PASTE_MAX_CHARS - 40)
+        val body = "a=parse&js=1&t=" + java.net.URLEncoder.encode(message, "UTF-8")
+        assert(body.toByteArray().size <= 64 * 1024)
+        assert(text(post(s, body)).contains("\"username\":\"jan\""))
+    }
+
+    @Test
     fun aBodyThatDidNotArriveWholeIsNeverUsed() {
         val s = server()
         val r = s.respond("POST", s.path, null)

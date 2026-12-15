@@ -79,6 +79,9 @@ abstract class LanFormServer<T : Any>(
      */
     protected open val tracksOutcome: Boolean = false
 
+    /** The longest POST body read; longer ones are refused whole. */
+    protected open val maxBodyBytes: Int = MAX_BODY_BYTES
+
     /** A POST with an `a=` action other than sending the form (e.g. reading a pasted message). */
     protected open fun handleAction(action: String, fields: Map<String, String>, js: Boolean): Reply? = null
 
@@ -168,9 +171,9 @@ abstract class LanFormServer<T : Any>(
             val path = parts.getOrNull(1).orEmpty()
             // Only read a body for the right path: a stranger's guess gets nothing read at all.
             val body = if (method.equals("POST", ignoreCase = true) && routeOf(path) != Route.NONE) {
-                if (contentLength in 1..MAX_BODY_BYTES) readBody(input, contentLength) else null
+                if (contentLength in 1..maxBodyBytes) readBody(input, contentLength) else null
             } else null
-            val reply = respond(method, path, body)
+            val reply = respond(method, path, body, tooLong = contentLength > maxBodyBytes)
             val out = sock.getOutputStream()
             writeResponse(out, reply)
             out.flush()
@@ -196,7 +199,7 @@ abstract class LanFormServer<T : Any>(
      * The answer to one request. [body] is the POST body, or null when there was none or it was
      * too long / cut short. A [Reply.deliver] result is handed to the owner after the reply is sent.
      */
-    internal fun respond(method: String, rawPath: String, body: String?): Reply {
+    internal fun respond(method: String, rawPath: String, body: String?, tooLong: Boolean = false): Reply {
         val route = routeOf(rawPath)
         if (route == Route.NONE) {
             return Reply("404 Not Found", TEXT, "Not found. Scan the code on the TV again.".toByteArray())
@@ -218,7 +221,8 @@ abstract class LanFormServer<T : Any>(
         }
         val isPost = method.equals("POST", ignoreCase = true)
         val fields = if (isPost && body != null) formFields(body) ?: emptyMap() else emptyMap()
-        val js = fields["js"] == "1"
+        // Also in the query (`?js=1`), so a body that was too long to read still gets an answer the page understands.
+        val js = fields["js"] == "1" || rawPath.substringAfter('?', "").split('&').contains("js=1")
         fun refuse(status: String, message: String): Reply =
             if (js) jsonReply(status, "{\"ok\":false,\"error\":${jsonString(message)}}")
             else htmlReply(status, notice(message))
@@ -229,7 +233,8 @@ abstract class LanFormServer<T : Any>(
 
         if (posts.incrementAndGet() > MAX_POSTS) return refuse("429 Too Many Requests", LOCKED_TEXT)
         if (body == null) {
-            val msg = "That didn't arrive in one piece. Try again and tap Send."
+            val msg = if (tooLong) "That was too long to send. Paste just the part of the message with the server, username and password."
+                else "That didn't arrive in one piece. Try again and tap Send."
             return if (js) refuse("400 Bad Request", msg) else htmlReply("400 Bad Request", content(sent = false, error = msg))
         }
         val action = fields["a"].orEmpty()
