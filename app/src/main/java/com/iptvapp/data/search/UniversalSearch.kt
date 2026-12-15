@@ -12,6 +12,8 @@ import com.iptvapp.data.local.entities.MergedVodEntity
 import com.iptvapp.data.local.entities.RecordingEntity
 import com.iptvapp.data.local.entities.SeriesEntity
 import com.iptvapp.data.local.entities.VodEntity
+import com.iptvapp.data.moviechannels.MovieChannelSchedule
+import com.iptvapp.data.moviechannels.MovieChannels
 import com.iptvapp.data.repository.XtreamRepository
 import com.iptvapp.util.CategoryLanguage
 import com.iptvapp.util.MovieSearch
@@ -307,32 +309,39 @@ class UniversalSearch @Inject constructor(
         val channels = movieChannels.get().channels(nowMs)
         if (channels.isEmpty()) return@coroutineScope MovieChannelResults(emptyList(), 0)
         val gate = kotlinx.coroutines.sync.Semaphore(MOVIE_CHANNEL_PARALLEL)
-        val done = java.util.concurrent.ConcurrentHashMap<String, List<SearchHit.MovieChannelHit>>()
+        // Kept as each arrives, so a budget running out keeps what was found: today's schedule
+        // without tomorrow's, or only the channel's name.
+        val todays = java.util.concurrent.ConcurrentHashMap<String, List<MovieChannelSchedule.Slot<MovieChannels.Title>>>()
+        val nexts = java.util.concurrent.ConcurrentHashMap<String, List<MovieChannelSchedule.Slot<MovieChannels.Title>>>()
         withTimeoutOrNull(budgetMs) {
             channels.map { channel ->
                 async {
                     gate.acquire()
                     try {
                         val mc = movieChannels.get()
-                        val today = mc.lineup(channel, nowMs)
+                        todays[channel.key] = try { mc.lineup(channel, nowMs) } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            emptyList()
+                        }
                         // The next schedule day, asked for even when today has nothing (a
                         // preference change may start tomorrow). Overlap with a started-over
                         // channel's two-day line-up is dropped below.
-                        val next = mc.lineup(channel, mc.nextScheduleDayMs(channel, nowMs))
-                        val slots = (today + next).distinctBy { it.startMs }
-                        done[channel.key] = matchMovieChannel(q, channel, slots, nowMs)
-                    } catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException) throw e
-                        done[channel.key] = emptyList()
+                        nexts[channel.key] = try { mc.lineup(channel, mc.nextScheduleDayMs(channel, nowMs)) } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            emptyList()
+                        }
                     } finally {
                         gate.release()
                     }
                 }
             }.awaitAll()
         }
-        val hits = channels.flatMap { done[it.key].orEmpty() }
+        val hits = channels.flatMap { channel ->
+            val slots = (todays[channel.key].orEmpty() + nexts[channel.key].orEmpty()).distinctBy { it.startMs }
+            matchMovieChannel(q, channel, slots, nowMs)
+        }
         val guard = com.iptvapp.data.profile.KidsGuard.forActive(db, prefs.kidsSafeMode.first())
-        MovieChannelResults(if (guard == null) hits else hits.filter(guard::allows), channels.count { !done.containsKey(it.key) })
+        MovieChannelResults(if (guard == null) hits else hits.filter(guard::allows), channels.count { !nexts.containsKey(it.key) })
     }
 
     /**

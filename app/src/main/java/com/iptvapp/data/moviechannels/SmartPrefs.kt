@@ -178,7 +178,8 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
     @Synchronized fun setGlobal(profile: String, value: SmartPrefs, today: Long, now: Boolean) {
         val old = datedPrefs(globalKey(profile))
         saveDated(globalKey(profile), Dated.change(old, SmartPrefs(), value, today, now))
-        if (now) startNow(today)
+        // Saved before any schedule was built: Smart Movie Channels starts when promised.
+        if (now) startNow(today) else smartFromDay(today)
     }
 
     /**
@@ -203,7 +204,7 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
     @Synchronized fun setOverride(provider: String, profile: String, channel: String, value: SmartPrefs?, today: Long, now: Boolean) {
         val key = overrideKey(provider, profile, channel)
         val before = overrideOn(provider, profile, channel, today)
-        if (now) startNow(today)
+        if (now) startNow(today) else smartFromDay(today)
         if (value == null && (now || before == null)) { prefs.edit().remove(key).commit(); return }
         val o = JSONObject().put("from", if (now) today else today + 1)
         if (value != null) o.put("cur", value.toJson())

@@ -1188,8 +1188,9 @@ class MovieChannels @Inject constructor(
             MovieChannelSchedule.parseSeconds(detail?.durationSecs) ?: MovieChannelSchedule.parseDuration(detail?.duration) ?: 0
         } else FAILED
         // The release date comes with it: kept for Smart Movie Channels (no extra request). It counts
-        // from the next schedule day, so it never changes a day already worked out.
-        val learnedDay = today()
+        // only after the furthest day a schedule could have been shown for (the guide's days, and a
+        // started-over channel's next one), so it never changes a day already worked out.
+        val learnedDay = today() + MovieChannelGuide.DAY_COUNT
         val year = (info as? Resource.Success)?.data?.info?.releaseDate
             ?.let { MovieFacts.yearFromReleaseDate(it, java.time.LocalDate.ofEpochDay(learnedDay).year) }
         runtimesLock.withLock {

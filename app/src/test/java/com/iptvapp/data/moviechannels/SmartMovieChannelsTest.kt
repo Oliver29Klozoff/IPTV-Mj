@@ -284,14 +284,16 @@ class SmartMovieChannelsTest {
     }
 
     @Test
-    fun aReleaseDateFromTheProviderCountsFromTheNextDay() = runBlocking {
+    fun aReleaseDateFromTheProviderCountsOnlyAfterEveryDayAlreadyShown() = runBlocking {
         releaseOf = { if (it == 703) "1970-05-01" else null }
         val m = mc()
         // Today's schedule asks the provider for running times (and so release dates).
         assertTrue("v703" in m.ids("v:70"))
         assertTrue("v703" in m.ids("v:70"))
-        // Learned today: tomorrow it's a 1970 film, so the 1980 minimum leaves it out.
-        assertFalse("v703" in m.ids("v:70", july + day))
+        // Learned today: no day the guide could already show changes (today, tomorrow, the day after).
+        for (d in 1..MovieChannelGuide.DAY_COUNT) assertTrue("v703" in m.ids("v:70", july + d * day))
+        // After that it's a 1970 film, so the 1980 minimum leaves it out.
+        assertFalse("v703" in m.ids("v:70", july + (MovieChannelGuide.DAY_COUNT + 1) * day))
     }
 
     // ---- Universal Search 2.0: Movie Channel results come from the channels as they play ----
@@ -363,5 +365,23 @@ class SmartMovieChannelsTest {
         assertTrue(m.smartPending())
         m.applySmartNow()
         assertTrue("v702" in m.ids("v:70"))
+    }
+
+    @Test
+    fun aSearchOutOfTimeStillFindsChannelsByNameAndSaysSchedulesAreLoading() = runBlocking {
+        val m = mc()
+        val found = searchOver(m).movieChannelHits("thriller", july, budgetMs = 0)
+        assertTrue(found.pending > 0)
+        assertTrue(found.hits.any { (it as com.iptvapp.data.search.SearchHit.MovieChannelHit).channel.key == "g:thriller" })
+    }
+
+    @Test
+    fun preferencesSavedForTomorrowOnAFreshInstallStartTomorrow() = runBlocking {
+        context.getSharedPreferences(SmartPrefsStore.PREFS, Context.MODE_PRIVATE).edit().remove("smart_from_day").commit()
+        val m = mc()
+        m.setSmartPrefs(SmartPrefs(minYear = 2000))
+        // Nothing opened until tomorrow: the saved choice applies then.
+        m.clock = { july + day }
+        assertFalse("v702" in m.ids("g:thriller", july + day))
     }
 }
