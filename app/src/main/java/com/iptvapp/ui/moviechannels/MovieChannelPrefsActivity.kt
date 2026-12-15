@@ -274,7 +274,9 @@ class MovieChannelPrefsActivity : com.iptvapp.ui.MktvActivity() {
         binding.tvMcsWhen.text = "Changes start with tomorrow's schedule (5 AM), so what's on now and today's guide stay the same. " +
             "Save & apply now changes the rest of today too. Holiday and Classics channels and movies you picked for My Channels are never filtered."
         // Focus back where it was (the row was rebuilt).
-        if (focusParent != null && focusIndex >= 0 && currentFocus == null) focusParent.getChildAt(focusIndex.coerceAtMost(focusParent.childCount - 1))?.requestFocus()
+        // Android may already have moved focus elsewhere when the focused button was removed, so
+        // this doesn't wait for focus to be lost.
+        if (focusParent != null && focusIndex >= 0 && focusParent.childCount > 0) focusParent.getChildAt(focusIndex.coerceAtMost(focusParent.childCount - 1))?.requestFocus()
     }
 
     private fun fixRange() {

@@ -113,6 +113,8 @@ class MovieChannels @Inject constructor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MovieChannelSchedule.Slot<Title>>>?) = size > MAX_LINEUPS
     }
     private val lineupLock = Mutex()
+    /** Line-ups last built with something missing (a series the provider didn't answer for). */
+    private val incompleteLineups = java.util.Collections.synchronizedSet(HashSet<String>())
     private val buildLocks = HashMap<String, Mutex>()
     private val network = Semaphore(MAX_REQUESTS)
     private val runtimes = HashMap<String, Int>()
@@ -952,6 +954,16 @@ class MovieChannels @Inject constructor(
      * the same answer. False after a build that wasn't kept (a series that couldn't be looked up, a
      * refresh or login change part-way): the guide asks for that row again later.
      */
+    /**
+     * Whether [lineup] for [nowMs] had everything: false when a series the provider didn't answer
+     * for was left out (search then says schedules are still loading, not "no match").
+     */
+    suspend fun lineupComplete(channel: Channel, nowMs: Long): Boolean {
+        val at = nowMs - channel.delayMs.coerceAtLeast(0L)
+        val days = if (channel.delayMs <= 0L) listOf(at) else listOf(at, MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(at, zone), zone))
+        return days.all { d -> lineupKey(channel, d)?.let { it !in incompleteLineups } ?: false }
+    }
+
     suspend fun lineupKept(channel: Channel, nowMs: Long): Boolean {
         if (channel.delayMs <= 0L) return dayKept(channel, nowMs)
         val at = nowMs - channel.delayMs
@@ -1026,7 +1038,7 @@ class MovieChannels @Inject constructor(
                     Kind.MOVIES -> movieLineup(channel, repository.movieChannelMovies(channel.categoryId), provider, day, dayStart, dayEnd, plan)
                     Kind.GENRE -> movieLineup(channel, genreMovies(channel), provider, day, dayStart, dayEnd, plan)
                     Kind.DECADE -> movieLineup(channel, decadeMovies(channel.categoryIds, channel.decade), provider, day, dayStart, dayEnd, plan)
-                    Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd)
+                    Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd).also { complete = it.second }.first
                     Kind.CUSTOM -> channel.custom?.let { def ->
                         customLineup(def, provider, day, dayStart, dayEnd).also { complete = it.second }.first
                     } ?: emptyList()
@@ -1037,7 +1049,9 @@ class MovieChannels @Inject constructor(
             lineupLock.withLock {
                 // An empty line-up may be a provider hiccup: build it again next time.
                 // Begun before a refresh finished: may play removed films, so build it again next time.
-                if (slots.isNotEmpty() && sameLogin && gen == catalogGen && complete) lineups[cacheKey] = slots
+                // A series day keeps what it found (asking again costs the provider); custom days don't.
+                if (slots.isNotEmpty() && sameLogin && gen == catalogGen && (complete || channel.kind == Kind.SERIES)) lineups[cacheKey] = slots
+                if (complete && sameLogin) incompleteLineups.remove(cacheKey) else incompleteLineups.add(cacheKey)
                 buildLocks.remove(cacheKey)
             }
             if (sameLogin) slots else emptyList()
@@ -1106,15 +1120,17 @@ class MovieChannels @Inject constructor(
         return MovieChannelSchedule.lineup(order, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { runtime(provider, it) }
     }
 
-    private suspend fun seriesLineup(channel: Channel, provider: String, day: Long, start: Long, end: Long): List<MovieChannelSchedule.Slot<Title>> {
+    /** A series day's line-up, and whether every series it asked the provider about answered. */
+    private suspend fun seriesLineup(channel: Channel, provider: String, day: Long, start: Long, end: Long): Pair<List<MovieChannelSchedule.Slot<Title>>, Boolean> {
         val shows = repository.movieChannelSeries(channel.categoryId)
         val order = MovieChannelSchedule.order(shows, { it.seriesId.toString() }, channel.key, day)
         val needSec = (end - start) / 1000
         val titles = ArrayList<Title>()
         var sec = 0L
+        var complete = true
         for (show in order) {
             if (sec >= needSec) break
-            val episodes = episodes(provider, show.seriesId, show.name.trim(), show.cover)
+            val episodes = episodesOrNull(provider, show.seriesId, show.name.trim(), show.cover) ?: run { complete = false; emptyList() }
             if (episodes.isEmpty()) continue
             // Each day picks the marathon up at a different place in the series.
             val from = ((day * MARATHON_EPISODES) % episodes.size).toInt()
@@ -1122,7 +1138,7 @@ class MovieChannels @Inject constructor(
             titles += run
             sec += run.sumOf { MovieChannelSchedule.usableSec(it.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC).toLong() }
         }
-        return MovieChannelSchedule.lineup(titles, start, end, MovieChannelSchedule.DEFAULT_EPISODE_SEC) { it.runtimeSec }
+        return MovieChannelSchedule.lineup(titles, start, end, MovieChannelSchedule.DEFAULT_EPISODE_SEC) { it.runtimeSec } to complete
     }
 
     // Kept per provider login: two providers can use the same series id for different shows.

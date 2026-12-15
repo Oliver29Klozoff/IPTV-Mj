@@ -335,7 +335,7 @@ class UniversalSearch @Inject constructor(
                             ok = false
                             emptyList()
                         }
-                        if (ok) searched.add(channel.key)
+                        if (ok && mc.lineupComplete(channel, nowMs) && mc.lineupComplete(channel, mc.nextScheduleDayMs(channel, nowMs))) searched.add(channel.key)
                     } finally {
                         gate.release()
                     }
