@@ -128,9 +128,27 @@ class CustomMovieChannelsTest {
         val before = m.channels(july)
         m.saveCustom(def("v1"))!!
         val after = m.channels(july)
-        assertEquals(before.map { it.key to it.number }, after.dropLast(1).map { it.key to it.number })
-        assertEquals(MovieChannels.Kind.CUSTOM, after.last().kind)
-        assertEquals(1001, after.last().number)
+        val mine = after.single { it.kind == MovieChannels.Kind.CUSTOM }
+        assertEquals(before.map { it.key to it.number }, after.filter { it !== mine }.map { it.key to it.number })
+        assertEquals(1001, mine.number)
+        // Out of the holiday season: first in the list.
+        assertSame(mine, after.first())
+    }
+
+    @Test
+    fun inTheHolidaySeasonMyChannelsComeRightAfterTheHolidayChannels() = runBlocking {
+        db.categoryDao().upsertCategories(listOf(CategoryEntity("90", "Christmas Movies", 0, "vod")))
+        db.vodDao().upsertVod(listOf(movie(900, "90").copy(name = "Elf (2003)"), movie(901, "90").copy(name = "Holiday Inn (1942)")))
+        val december = java.time.LocalDate.of(2026, 12, 15).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val m = mc()
+        val before = m.channels(december)
+        val holidays = before.takeWhile { it.categoryId == MovieGenres.CHRISTMAS }
+        assertTrue(holidays.isNotEmpty())
+        val c = m.saveCustom(def("v1"))!!
+        val after = m.channels(december)
+        assertEquals(holidays.map { it.key } + c.id, after.take(holidays.size + 1).map { it.key })
+        // Nothing built in changes its number.
+        assertEquals(before.map { it.key to it.number }, after.filter { it.key != c.id }.map { it.key to it.number })
     }
 
     @Test
