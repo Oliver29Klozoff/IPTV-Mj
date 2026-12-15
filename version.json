@@ -1,7 +1,7 @@
 {
-  "versionCode": 662,
-  "versionName": "8.24",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.24/MKTV.apk",
-  "apkSha256": "c0f22310d9662bc307acf39f355052c7b3c420554ce10062f48ddd91ef92d0b5",
-  "changelog": "Movie Channels guide: a programme grid of every Movie Channel, today and tomorrow."
+  "versionCode": 663,
+  "versionName": "8.25",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.25/MKTV.apk",
+  "apkSha256": "f743c1ed77c6718a597fbe392092c1ed57ae4f1b331945bcd5a50d0d0025cd4b",
+  "changelog": "Easier first-time setup: welcome screen, set up with your phone, Smart Paste, clear sign-in messages."
 }

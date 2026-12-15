@@ -1,5 +1,24 @@
 # IPTV App - Changelog
 
+## v8.25 - 2026-12-14
+- **New**: Easier first-time setup. A welcome screen explains what MKTV needs (the login your TV
+  provider sent you) and offers the easy ways in: on a TV, Set up with your phone (scan a code,
+  then type or paste the details on your phone); on a phone, Enter or paste login details. Other
+  ways (playlist link or file, backup file, receive a cast) fold under Other setup options.
+- **New**: Smart Paste. Paste your provider's whole message (or a playlist link with your login in
+  it) and MKTV fills in the server, username and password for you to check before connecting.
+  It never guesses: anything missing or given twice is left for you to type.
+- **New**: The login form only asks for server, username and password, with an example, a
+  show-password button and clear messages: wrong password, account expired, server not found, no
+  internet and more. The server address works without http://, and what you typed stays put if
+  something goes wrong.
+- **New**: Setup shows its real steps (connecting, checking your account, loading channels) and
+  you can watch as soon as the live channels are in; the guide, movies and series keep loading in
+  the background. Watch Live TV, Go to Home or take the tour: the tour no longer pops up by itself,
+  and there's no restore-backup question after signing in.
+- **Safer**: the phone setup page now expires after 15 minutes, is used up once you're signed in,
+  limits tries, and shows on the phone whether the TV signed in.
+
 ## v8.24 - 2026-12-13
 - **New**: Movie Channels guide. A TV-style programme grid of every Movie Channel, today and
   tomorrow (schedule days run 5 AM to 5 AM), with titles, times, a now-line and genre and US ONLY
