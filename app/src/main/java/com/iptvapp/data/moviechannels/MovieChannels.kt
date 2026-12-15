@@ -483,7 +483,7 @@ class MovieChannels @Inject constructor(
         if (titles.isEmpty()) return emptyList<MovieChannelSchedule.Slot<Title>>() to from
         val afterAll = CustomProgress(entry, HashMap(cursors))
         // Look the first few films' running times up together, as the built-in channels do.
-        prefetchRuntimes(provider, titles.filter { it.episodeId == null }.take(PREFETCH))
+        prefetchRuntimes(provider, titles.filter { it.episodeId == null }.distinctBy { it.id }.take(PREFETCH))
         suspend fun secOf(t: Title): Int? =
             // An episode without a usable running time is an episode's length, not a film's.
             if (t.episodeId != null) MovieChannelSchedule.usableSec(t.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC) else runtime(provider, t)

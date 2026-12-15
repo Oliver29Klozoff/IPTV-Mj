@@ -343,4 +343,13 @@ class CustomMovieChannelsTest {
         assertTrue(full.isNotEmpty())
         full.forEach { assertEquals(MovieChannelSchedule.DEFAULT_EPISODE_SEC * 1000L, it.endMs - it.startMs) }
     }
+
+    @Test
+    fun aOneFilmChannelAsksForItsRunningTimeOnce() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("v4"))!!
+        vodInfoCalls.set(0)
+        assertTrue(m.lineup(m.custom(c.id), july).size > 1)
+        assertEquals(1, vodInfoCalls.get())
+    }
 }
