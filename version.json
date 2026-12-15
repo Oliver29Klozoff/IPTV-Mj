@@ -1,7 +1,7 @@
 {
-  "versionCode": 668,
-  "versionName": "8.30",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.30/MKTV.apk",
-  "apkSha256": "b516994cba179b5599ac4d6949d70e19b9740b9f5d1cee5a8c18ecbce4c17089",
-  "changelog": "Movie Channel Preferences (1980+ by default, decades, ratings, fewer repeats), Not interested, decade channels, and Movie Channels in search."
+  "versionCode": 669,
+  "versionName": "8.31",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.31/MKTV.apk",
+  "apkSha256": "46aea643d569267a9e04b7dfdc3d0b76e2e243a37602bc7d2559fa7479a868c9",
+  "changelog": "Send to TV for My Channels, and Push/Pull to TV now carry My Channels."
 }
