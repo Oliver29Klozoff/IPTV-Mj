@@ -9,7 +9,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 
 /**
  * First-time sign-in, start to "ready to watch", kept out of the Activity so it survives rotation
@@ -118,10 +120,27 @@ class LoginFlow(
         for ((i, url) in address.candidates.withIndex()) {
             val speculative = !address.schemeTyped && address.candidates.size > 1 && i == 0
             _state.value = State.Working(Stage.CONNECTING)
-            val onResponse = { _state.value = State.Working(Stage.VERIFYING) }
+            var answered = false
+            val onResponse = { answered = true; _state.value = State.Working(Stage.VERIFYING) }
             val result = if (speculative) {
-                withTimeoutOrNull(httpsProbeTimeoutMs) { authenticate(url, username, password, onResponse) }
-                    ?: Resource.Error("timeout", java.net.SocketTimeoutException("secure address didn't answer in time"))
+                // The time limit only covers waiting for an answer: once the server has answered,
+                // checking and saving the login are never cut off (and never retried over http).
+                coroutineScope {
+                    var timedOut = false
+                    val call = async { authenticate(url, username, password, onResponse) }
+                    val timer = launch {
+                        delay(httpsProbeTimeoutMs)
+                        if (!answered) { timedOut = true; call.cancel() }
+                    }
+                    try {
+                        call.await()
+                    } catch (e: CancellationException) {
+                        if (!timedOut) throw e
+                        Resource.Error("timeout", java.net.SocketTimeoutException("secure address didn't answer in time"))
+                    } finally {
+                        timer.cancel()
+                    }
+                }
             } else {
                 authenticate(url, username, password, onResponse)
             }

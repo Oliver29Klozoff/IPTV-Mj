@@ -180,6 +180,22 @@ class LoginFlowTest {
     }
 
     @Test
+    fun anAnsweredSecureTryIsNeverCutOffBySavingSlowly() = runTest {
+        val tried = mutableListOf<String>()
+        val f = LoginFlow(this, { url, _, _, onResponse ->
+            tried += url
+            kotlinx.coroutines.delay(900)   // answer just before the limit…
+            onResponse()
+            kotlinx.coroutines.delay(5_000) // …then a slow save
+            Resource.Success(Unit)
+        }, { Result.success(1) }, { true }, httpsProbeTimeoutMs = 1_000)
+        f.start("p.tv", "jan", "pw")
+        advanceUntilIdle()
+        assertEquals(listOf("https://p.tv"), tried)
+        assertEquals("https://p.tv", (f.state.value as State.Ready).serverUrl)
+    }
+
+    @Test
     fun networkErrorsAreClassified() = runTest {
         fun failWith(e: Throwable, online: Boolean = true): LoginProblem? {
             val provider = FakeProvider(mapOf("http://p.tv:80" to { Resource.Error("x", e) }))

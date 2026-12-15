@@ -51,7 +51,8 @@ class LoginViewModel @Inject constructor(
         epgUrl: String = "",
         backupUri: Uri? = null,
     ): Boolean = flow.start(server, username, password) {
-        if (nickname.isNotBlank()) prefs.setServerNickname(nickname.trim())
+        // Always, empty too: a new login must not keep the last provider's name.
+        prefs.setServerNickname(nickname.trim())
         if (epgUrl.isNotBlank()) prefs.setEpgUrl(epgUrl.trim())
         if (backupUri != null) {
             try {
