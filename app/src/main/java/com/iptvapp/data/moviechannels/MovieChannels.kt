@@ -258,7 +258,10 @@ class MovieChannels @Inject constructor(
     suspend fun saveCustom(def: CustomChannel): CustomChannel? =
         updateCustom { CustomChannelStore.upsert(it, def) }?.firstOrNull { it.id == def.id }
 
-    suspend fun deleteCustom(id: String) { updateCustom { list -> list.filterNot { it.id == id } } }
+    suspend fun deleteCustom(id: String) {
+        updateCustom { list -> list.filterNot { it.id == id } }
+        withContext(Dispatchers.IO) { customStore.forgetProgress(id) }
+    }
 
     suspend fun moveCustom(id: String, delta: Int) { updateCustom { CustomChannelStore.move(it, id, delta) } }
 
@@ -343,9 +346,14 @@ class MovieChannels @Inject constructor(
     }
 
     /**
-     * A custom channel's day: its entries in the day's order ([CustomChannel.arrange]); a film plays
-     * once, a series plays a run of up to [MARATHON_EPISODES] episodes, carrying on in order from
-     * day to day. The entries go round again until the day is full.
+     * A custom channel's day. Shuffled: the entries in the day's mix. In order: the user's order,
+     * starting where yesterday stopped. Either way a film plays once and a series a run of up to
+     * [MARATHON_EPISODES] episodes, each series carrying on from its last episode, and the entries
+     * go round again until the day is full.
+     *
+     * Where a day starts ([CustomProgress]) comes from the day before as it actually played (real
+     * running times), so nothing picked is skipped for good; it's kept on this device, as the
+     * channel is.
      */
     private suspend fun customLineup(
         def: CustomChannel,
@@ -356,71 +364,130 @@ class MovieChannels @Inject constructor(
     ): List<MovieChannelSchedule.Slot<Title>> {
         val pool = customPool(def)
         if (pool.entries.isEmpty()) return emptyList()
-        val ordered = CustomChannel.arrange(pool.entries, def, day)
         loadRuntimes(provider)
-        // Each series' episodes (one request per series, kept), and the seconds one pass takes, so
-        // a series can pick up tomorrow about where it stops today. Films count at the default here,
-        // never at a running time looked up since: the same day must work out the same after a restart.
+        // Each series' episodes: one request per series, kept.
         val episodesOf = HashMap<Int, List<Title>>()
         for ((id, show) in pool.shows) episodesOf[id] = episodes(provider, id, show.name.trim(), show.cover)
-        val passSec = ordered.sumOf { e ->
-            when (e) {
-                is CustomChannel.Companion.Entry.Movie -> MovieChannelSchedule.DEFAULT_MOVIE_SEC.toLong()
-                is CustomChannel.Companion.Entry.Show -> episodesOf[e.seriesId].orEmpty().take(MARATHON_EPISODES)
-                    .sumOf { MovieChannelSchedule.usableSec(it.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC).toLong() }
-            }
+        val profile = repository.movieChannelProfile()
+        val from = customProgress(def, pool, episodesOf, provider, profile, day)
+        val (slots, next) = planCustomDay(def, pool, episodesOf, provider, day, start, end, from)
+        // Tomorrow starts where today stops (only once today is worked out for real).
+        if (slots.isNotEmpty() && repository.movieChannelProvider() == provider) {
+            customStore.saveProgress(provider, profile, def, day + 1, next)
         }
-        val cursor = HashMap<Int, Int>()
-        for ((id, eps) in episodesOf) {
-            if (eps.isEmpty()) continue
-            val run = minOf(MARATHON_EPISODES, eps.size)
-            cursor[id] = CustomChannel.episodeStart(day, def.createdDay, eps.size, CustomChannel.episodesPerDay(passSec, run))
+        return slots
+    }
+
+    /** Where [def]'s [day] starts: kept from the day before, or worked out from the last day kept. */
+    private suspend fun customProgress(
+        def: CustomChannel,
+        pool: CustomPool,
+        episodesOf: Map<Int, List<Title>>,
+        provider: String,
+        profile: String,
+        day: Long,
+    ): CustomProgress {
+        val kept = customStore.progress(provider, profile, def)
+        kept[day]?.let { return it }
+        val origin = kept.keys.filter { it < day }.maxOrNull()
+        var d: Long
+        var p: CustomProgress
+        if (origin != null && day - origin <= MAX_CATCH_UP_DAYS) {
+            d = origin
+            p = kept.getValue(origin)
+        } else {
+            // Nothing kept close enough (new, edited, or MKTV not opened for a while): move on by
+            // an estimate to a week before, then work the last week out for real.
+            val startDay = origin ?: def.createdDay
+            if (day <= startDay) return kept[startDay] ?: CustomProgress.START
+            d = maxOf(startDay, day - MAX_CATCH_UP_DAYS)
+            p = CustomChannel.estimateProgress(origin?.let { kept.getValue(it) } ?: CustomProgress.START, d - startDay, pool.entries,
+                episodesOf.mapValues { (_, eps) -> eps.map { it.runtimeSec } }, MARATHON_EPISODES, def.order)
         }
-        val needSec = (end - start) / 1000
+        while (d < day) {
+            val dayStart = dayStartOf(d)
+            val (_, next) = planCustomDay(def, pool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p)
+            d++
+            p = next
+            if (repository.movieChannelProvider() == provider) customStore.saveProgress(provider, profile, def, d, p)
+        }
+        return p
+    }
+
+    private fun dayStartOf(day: Long): Long =
+        MovieChannelSchedule.dateOf(day).atTime(MovieChannelSchedule.DAY_START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+
+    /**
+     * Plays [def] from [from] between [start] and [end]: the day's slots, and where the next day
+     * starts (at the title cut off at the end of the day, so it's seen from its start tomorrow).
+     */
+    private suspend fun planCustomDay(
+        def: CustomChannel,
+        pool: CustomPool,
+        episodesOf: Map<Int, List<Title>>,
+        provider: String,
+        day: Long,
+        start: Long,
+        end: Long,
+        from: CustomProgress,
+    ): Pair<List<MovieChannelSchedule.Slot<Title>>, CustomProgress> {
+        val ordered = CustomChannel.arrange(pool.entries, def, day)
+        val size = ordered.size
+        // Shuffled days start at the top of their own mix; in-order days where the last one stopped.
+        var entry = if (def.order == CustomChannel.Order.SHUFFLE) 0 else from.entry.mod(size)
+        val cursors = HashMap(from.cursors)
         // Enough titles for the day even if every film turned out as short as a film can be: the
         // schedule below only looks running times up as far as the day reaches, so extra titles
         // cost nothing, and the list doesn't depend on which running times are known yet.
         val titles = ArrayList<Title>()
+        val startsHere = ArrayList<CustomProgress>()
+        val needSec = (end - start) / 1000
         var sec = 0L
-        var i = 0
-        var addedThisPass = 0
-        while (sec < needSec && titles.size < MAX_DAY_TITLES) {
-            if (i > 0 && i % ordered.size == 0) {
-                if (addedThisPass == 0) break
-                addedThisPass = 0
-            }
-            when (val e = ordered[i % ordered.size]) {
-                is CustomChannel.Companion.Entry.Movie -> pool.movies[e.streamId]?.let { m ->
-                    val t = Title("v${m.streamId}", m.name.trim(), m.streamIcon, m.containerExtension, null, vodStreamId = m.streamId)
-                    titles += t
-                    addedThisPass++
-                    sec += MovieChannelSchedule.MIN_SEC
+        var missed = 0
+        while (sec < needSec && titles.size < MAX_DAY_TITLES && missed < size) {
+            when (val e = ordered[entry]) {
+                is CustomChannel.Companion.Entry.Movie -> {
+                    val m = pool.movies[e.streamId]
+                    if (m == null) missed++ else {
+                        missed = 0
+                        startsHere += CustomProgress(entry, HashMap(cursors))
+                        titles += Title("v${m.streamId}", m.name.trim(), m.streamIcon, m.containerExtension, null, vodStreamId = m.streamId)
+                        sec += MovieChannelSchedule.MIN_SEC
+                    }
                 }
                 is CustomChannel.Companion.Entry.Show -> {
                     val eps = episodesOf[e.seriesId].orEmpty()
-                    if (eps.isNotEmpty()) {
-                        val from = cursor[e.seriesId] ?: 0
+                    if (eps.isEmpty()) missed++ else {
+                        missed = 0
+                        val first = (cursors[e.seriesId] ?: 0).mod(eps.size)
                         val run = minOf(MARATHON_EPISODES, eps.size)
                         for (k in 0 until run) {
-                            val ep = eps[(from + k) % eps.size]
+                            startsHere += CustomProgress(entry, HashMap(cursors).also { it[e.seriesId] = (first + k) % eps.size })
+                            val ep = eps[(first + k) % eps.size]
                             titles += ep
                             sec += MovieChannelSchedule.usableSec(ep.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC)
                         }
-                        cursor[e.seriesId] = (from + run) % eps.size
-                        addedThisPass++
+                        cursors[e.seriesId] = (first + run) % eps.size
                     }
                 }
             }
-            i++
+            entry = (entry + 1) % size
         }
+        if (titles.isEmpty()) return emptyList<MovieChannelSchedule.Slot<Title>>() to from
+        val afterAll = CustomProgress(entry, HashMap(cursors))
         // Look the first few films' running times up together, as the built-in channels do.
         prefetchRuntimes(provider, titles.filter { it.episodeId == null }.take(PREFETCH))
-        return MovieChannelSchedule.lineup(titles, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { t ->
+        suspend fun secOf(t: Title): Int? =
             // An episode without a usable running time is an episode's length, not a film's.
             if (t.episodeId != null) MovieChannelSchedule.usableSec(t.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC) else runtime(provider, t)
-        }
+        val slots = MovieChannelSchedule.lineup(titles, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { secOf(it) }
+        if (slots.isEmpty()) return slots to from
+        val last = slots.last()
+        val cut = last.endMs - last.startMs < MovieChannelSchedule.usableSec(secOf(last.item), MovieChannelSchedule.DEFAULT_MOVIE_SEC) * 1000L
+        val nextIndex = if (cut) slots.size - 1 else slots.size
+        val next = if (nextIndex == titles.size) afterAll else startsHere[nextIndex % titles.size]
+        return slots to (if (def.order == CustomChannel.Order.SHUFFLE) next.copy(entry = 0) else next)
     }
-
 
     /** Whether [categoryIds] hold any holiday film ([any]), and how many different films of each classics group. */
     private data class HolidayFinds(val any: Boolean, val classics: List<Int>)
@@ -795,6 +862,8 @@ class MovieChannels @Inject constructor(
         private const val MAX_POOL = 5000
         private const val MATCH_LIMIT = 300
         private const val MAX_DAY_TITLES = 400
+        /** A custom channel works out at most this many missed days for real (older ones are estimated). */
+        private const val MAX_CATCH_UP_DAYS = 7L
         private const val MAX_REQUESTS = 6
         private const val MAX_LINEUPS = 160
         private const val MAX_SERIES_CACHED = 200

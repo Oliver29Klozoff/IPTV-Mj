@@ -41,6 +41,8 @@ class CustomMovieChannelsTest {
     private lateinit var repository: XtreamRepository
     private lateinit var prefs: PreferencesManager
     private val vodInfoCalls = AtomicInteger()
+    /** The fake provider's running time for each film (90 minutes unless set). */
+    @Volatile private var runtimeOf: (Int) -> Int = { 5400 }
 
     // Eight half-hour episodes, listed out of order across two seasons.
     @Volatile private var seriesInfo = """{"info":{"name":"Show"},"episodes":{
@@ -63,7 +65,7 @@ class CustomMovieChannelsTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val body = when (request.url.queryParameter("action")) {
-                "get_vod_info" -> { vodInfoCalls.incrementAndGet(); """{"info":{"duration_secs":5400}}""" }
+                "get_vod_info" -> { vodInfoCalls.incrementAndGet(); """{"info":{"duration_secs":${runtimeOf(request.url.queryParameter("vod_id")!!.toInt())}}}""" }
                 "get_series_info" -> seriesInfo
                 else -> "[]"
             }
@@ -277,6 +279,41 @@ class CustomMovieChannelsTest {
         assertEquals("no film twice in one day", day.size, day.toSet().size)
         // Worked out again with every running time now known (a restart): the same day.
         assertEquals(day, ids(mc().lineup(mc().custom(c.id), july)))
+    }
+
+    @Test
+    fun inOrderEveryPickGetsItsTurnEvenWhenFewerFitInADay() = runBlocking {
+        // Twelve three-hour films: eight fit in a day, so day two must start with the ninth.
+        runtimeOf = { 3 * 3600 }
+        db.vodDao().upsertVod((201..212).map { movie(it, "10") })
+        val m = mc()
+        val c = m.saveCustom(def(*(201..212).map { "v$it" }.toTypedArray(), order = CustomChannel.Order.IN_ORDER))!!
+        val played = ArrayList<String>()
+        for (d in 0 until 3) played += ids(m.lineup(m.custom(c.id), july + d * 86_400_000L))
+        assertEquals((201..208).map { "v$it" }, played.take(8))
+        assertEquals((209..212).map { "v$it" } + (201..204).map { "v$it" }, played.subList(8, 16))
+        // A restart (a fresh MovieChannels, the same device): tomorrow is the same.
+        assertEquals(played.subList(8, 16), ids(mc().lineup(mc().custom(c.id), july + 86_400_000L)))
+        // Asked for a later day first (the guide's tomorrow), it still follows on from today.
+        val other = mc()
+        val c2 = other.saveCustom(def(*(201..212).map { "v$it" }.toTypedArray(), order = CustomChannel.Order.IN_ORDER))!!
+        assertEquals(played.subList(8, 16), ids(other.lineup(other.custom(c2.id), july + 86_400_000L)))
+    }
+
+    @Test
+    fun aSeriesNeverSkipsOrRepeatsEpisodesFromOneDayToTheNext() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("s7", "v1", order = CustomChannel.Order.SHUFFLE))!!
+        val order = listOf("e11", "e12", "e13", "e14", "e15", "e16", "e21", "e22")
+        val episodes = ArrayList<String>()
+        for (d in 0 until 3) {
+            val day = m.lineup(m.custom(c.id), july + d * 86_400_000L)
+            // The day's last title may be cut at 5 a.m.: it's shown again from its start the next day.
+            val last = day.last()
+            val whole = if (last.endMs - last.startMs < 1800_000L && last.item.episodeId != null) day.dropLast(1) else day
+            episodes += ids(whole).filter { it.startsWith("e") }
+        }
+        episodes.zipWithNext().forEach { (a, b) -> assertEquals("$a then $b", order[(order.indexOf(a) + 1) % order.size], b) }
     }
 
     @Test

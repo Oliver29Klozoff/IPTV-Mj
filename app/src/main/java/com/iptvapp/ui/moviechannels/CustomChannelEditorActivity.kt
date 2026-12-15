@@ -67,6 +67,8 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private var draft = CustomChannel(id = CustomChannel.newId(), name = "")
+    /** What it played before this edit: new content starts from the top today. */
+    private var originalContent: String? = null
     private var isNew = true
     private var loaded = false
     /** Names to show for picks ("v12" → "Heat") and categories ("c:10" → "Action"). */
@@ -129,6 +131,7 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         if (restored != null) {
             draft = restored
             isNew = savedInstanceState.getBoolean(STATE_NEW, true)
+            originalContent = savedInstanceState.getString(STATE_ORIGINAL)
             savedInstanceState.getString(STATE_LABELS)?.let { readLabels(it) }
             step = Step.entries.getOrElse(savedInstanceState.getInt(STATE_STEP)) { Step.NAME }
             source = Source.entries.getOrElse(savedInstanceState.getInt(STATE_SOURCE)) { Source.MOVIES }
@@ -152,6 +155,7 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                         return@launch
                     }
                     draft = def
+                    originalContent = def.contentKey
                     loadPickLabels()
                     loaded = true
                     showAll(focus = true)
@@ -165,6 +169,7 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         if (!loaded) return
         outState.putString(STATE_DRAFT, draftToJson(draft.copy(name = binding.etCceName.text.toString())))
         outState.putBoolean(STATE_NEW, isNew)
+        originalContent?.let { outState.putString(STATE_ORIGINAL, it) }
         outState.putString(STATE_LABELS, JSONObject(labels as Map<*, *>).toString())
         outState.putInt(STATE_STEP, step.ordinal)
         outState.putInt(STATE_SOURCE, source.ordinal)
@@ -252,6 +257,9 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         if (p == null || p.isEmpty || draft.hasNoSources) return
         saving = true
         binding.btnCceNext.isEnabled = false
+        if (originalContent != null && originalContent != draft.contentKey) {
+            draft = draft.copy(createdDay = MovieChannelSchedule.dayNumber(MovieChannelSchedule.dayStartMs(System.currentTimeMillis(), ZoneId.systemDefault()), ZoneId.systemDefault()))
+        }
         lifecycleScope.launch {
             val saved = try {
                 if (isNew && movieChannels.customDefinitions().size >= CustomChannel.MAX_CHANNELS) null
@@ -682,6 +690,7 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         const val EXTRA_CREATED = "custom_channel_created"
         private const val STATE_DRAFT = "draft"
         private const val STATE_NEW = "is_new"
+        private const val STATE_ORIGINAL = "original_content"
         private const val STATE_LABELS = "labels"
         private const val STATE_STEP = "step"
         private const val STATE_SOURCE = "source"

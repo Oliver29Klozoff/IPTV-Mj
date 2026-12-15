@@ -35,7 +35,7 @@ data class CustomChannel(
     val icon: String = ICONS[0],
     val enabled: Boolean = true,
     val revision: Int = 1,
-    /** The schedule day it was made ([MovieChannelSchedule.dayNumber]): where "in order" starts. */
+    /** The schedule day its content was set ([MovieChannelSchedule.dayNumber]): where it starts playing from the top. */
     val createdDay: Long = 0L,
 ) {
     enum class Order {
@@ -46,6 +46,10 @@ data class CustomChannel(
     }
 
     val pickedEntries: List<Entry> get() = picks.mapNotNull { Entry.parse(it) }
+
+    /** What the channel plays and how: its progress is kept for this, so a rename keeps it. */
+    val contentKey: String
+        get() = CustomChannelStore.hash(listOf(picks.joinToString(","), categoryIds.joinToString(","), favorites, titleMatch.trim().lowercase(), order).joinToString("|"))
     val movieIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Movie>().map { it.streamId }
     val seriesIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Show>().map { it.seriesId }
 
@@ -188,11 +192,64 @@ data class CustomChannel(
          */
         fun arrange(entries: List<Entry>, channel: CustomChannel, day: Long): List<Entry> = when (channel.order) {
             Order.SHUFFLE -> MovieChannelSchedule.order(entries, { it.sortKey }, channel.id, day)
-            Order.IN_ORDER -> MovieChannels.rotated(entries, inOrderStart(day, channel.createdDay, entries.size, IN_ORDER_PER_DAY))
+            // Where an in-order day starts is its CustomProgress (the day before, as it played).
+            Order.IN_ORDER -> entries
+        }
+
+        /**
+         * Where a channel has got to [days] days after [from], estimated with default running
+         * times: only for days MKTV wasn't opened on for a long while (it works out the last week
+         * exactly). [episodeSecs] are each series' episode running times.
+         */
+        fun estimateProgress(
+            from: CustomProgress,
+            days: Long,
+            entries: List<Entry>,
+            episodeSecs: Map<Int, List<Int?>>,
+            marathon: Int,
+            order: Order,
+        ): CustomProgress {
+            if (days <= 0 || entries.isEmpty()) return from
+            val passSec = entries.sumOf { e ->
+                when (e) {
+                    is Entry.Movie -> MovieChannelSchedule.DEFAULT_MOVIE_SEC.toLong()
+                    is Entry.Show -> episodeSecs[e.seriesId].orEmpty().take(marathon)
+                        .sumOf { MovieChannelSchedule.usableSec(it, MovieChannelSchedule.DEFAULT_EPISODE_SEC).toLong() }
+                }
+            }
+            val cursors = HashMap(from.cursors)
+            for ((id, secs) in episodeSecs) {
+                if (secs.isEmpty()) continue
+                val perDay = episodesPerDay(passSec, minOf(marathon, secs.size))
+                cursors[id] = Math.floorMod((cursors[id] ?: 0) + days * perDay, secs.size.toLong()).toInt()
+            }
+            val entry = if (order == Order.SHUFFLE) 0
+                else Math.floorMod(from.entry + days * IN_ORDER_PER_DAY, entries.size.toLong()).toInt()
+            return CustomProgress(entry, cursors)
         }
 
         /** About how many titles an "in order" channel gets through in a day (two-hour films). */
         const val IN_ORDER_PER_DAY = 12
+    }
+}
+
+/**
+ * Where a custom channel's day starts: the entry it's on ([entry], in the user's order) and each
+ * series' next episode ([cursors], series id → episode index).
+ */
+data class CustomProgress(val entry: Int, val cursors: Map<Int, Int>) {
+    fun toJson(): JSONObject = JSONObject().put("entry", entry)
+        .put("cursors", JSONObject().apply { cursors.forEach { (k, v) -> put(k.toString(), v) } })
+
+    companion object {
+        val START = CustomProgress(0, emptyMap())
+
+        fun fromJson(o: JSONObject): CustomProgress {
+            val c = o.optJSONObject("cursors")
+            val cursors = HashMap<Int, Int>()
+            c?.keys()?.forEach { k -> k.toIntOrNull()?.let { cursors[it] = c.optInt(k) } }
+            return CustomProgress(o.optInt("entry").coerceAtLeast(0), cursors)
+        }
     }
 }
 
@@ -219,8 +276,43 @@ class CustomChannelStore(private val prefs: SharedPreferences) {
         return saved
     }
 
+    private fun progressKey(provider: String, profileId: String, id: String) = "progress/${hash(provider)}/$profileId/$id"
+
+    /**
+     * The days [def] has worked out where they start (day number → progress). Kept for what it
+     * plays: changing its content or order starts it over, a new name or colour doesn't.
+     */
+    @Synchronized
+    fun progress(provider: String, profileId: String, def: CustomChannel): Map<Long, CustomProgress> = try {
+        val o = JSONObject(prefs.getString(progressKey(provider, profileId, def.id), null) ?: "{}")
+        if (o.optString("content") != def.contentKey) emptyMap() else {
+            val days = o.optJSONObject("days") ?: JSONObject()
+            days.keys().asSequence().mapNotNull { k -> k.toLongOrNull()?.let { it to CustomProgress.fromJson(days.getJSONObject(k)) } }.toMap()
+        }
+    } catch (_: Exception) {
+        emptyMap()
+    }
+
+    @Synchronized
+    fun saveProgress(provider: String, profileId: String, def: CustomChannel, day: Long, p: CustomProgress) {
+        val all = progress(provider, profileId, def).toMutableMap()
+        all[day] = p
+        val keep = all.keys.sortedDescending().take(KEEP_DAYS).toSet()
+        val days = JSONObject()
+        all.filterKeys { it in keep }.forEach { (d, v) -> days.put(d.toString(), v.toJson()) }
+        prefs.edit().putString(progressKey(provider, profileId, def.id), JSONObject().put("content", def.contentKey).put("days", days).toString()).apply()
+    }
+
+    /** A deleted channel's progress, under every login and profile. */
+    @Synchronized
+    fun forgetProgress(id: String) {
+        val gone = prefs.all.keys.filter { it.startsWith("progress/") && it.endsWith("/$id") }
+        if (gone.isNotEmpty()) prefs.edit().apply { gone.forEach { remove(it) } }.apply()
+    }
+
     companion object {
         const val PREFS = "custom_movie_channels"
+        private const val KEEP_DAYS = 10
 
         fun hash(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
             .take(12).joinToString("") { "%02x".format(it) }
@@ -230,7 +322,9 @@ class CustomChannelStore(private val prefs: SharedPreferences) {
             val i = list.indexOfFirst { it.id == def.id }
             if (i < 0) return list + def.copy(revision = def.revision.coerceAtLeast(1))
             val held = list[i]
-            val next = def.copy(revision = maxOf(held.revision, def.revision) + 1, createdDay = held.createdDay)
+            // Same content: it carries on from when it started. New content starts on the day given.
+            val since = if (held.contentKey == def.contentKey) held.createdDay else def.createdDay
+            val next = def.copy(revision = maxOf(held.revision, def.revision) + 1, createdDay = since)
             return list.toMutableList().also { it[i] = next }
         }
 

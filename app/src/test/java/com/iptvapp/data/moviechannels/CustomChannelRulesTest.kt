@@ -179,15 +179,31 @@ class CustomChannelRulesTest {
     }
 
     @Test
-    fun inOrderCarriesOnFromDayToDay() {
+    fun inOrderKeepsTheUsersOrderAndALongGapIsEstimated() {
         val entries = (1..30).map { CustomChannel.Companion.Entry.Movie(it) }
         val c = channel(order = CustomChannel.Order.IN_ORDER)
-        assertEquals(entries, CustomChannel.arrange(entries, c, c.createdDay))
-        val next = CustomChannel.arrange(entries, c, c.createdDay + 1)
-        assertEquals(CustomChannel.Companion.Entry.Movie(1 + CustomChannel.IN_ORDER_PER_DAY), next.first())
-        assertEquals(entries.size, next.size)
-        // Before it was made (a clock set back) it starts at the top.
-        assertEquals(entries, CustomChannel.arrange(entries, c, c.createdDay - 3))
+        // Where a day starts comes from the day before (CustomProgress), not from the arrangement.
+        assertEquals(entries, CustomChannel.arrange(entries, c, c.createdDay + 5))
+        // Not opened for a long while: moved on by an estimate (12 two-hour films a day).
+        val p = CustomChannel.estimateProgress(CustomProgress(3, mapOf(7 to 2)), days = 2, entries = entries,
+            episodeSecs = emptyMap(), marathon = 6, order = CustomChannel.Order.IN_ORDER)
+        assertEquals(3 + 2 * CustomChannel.IN_ORDER_PER_DAY, p.entry)
+        assertEquals(mapOf(7 to 2), p.cursors)
+        assertEquals(CustomProgress.START, CustomChannel.estimateProgress(CustomProgress.START, 0, entries, emptyMap(), 6, CustomChannel.Order.IN_ORDER))
+        // Saved and read back.
+        assertEquals(CustomProgress(4, mapOf(7 to 9, 8 to 0)), CustomProgress.fromJson(CustomProgress(4, mapOf(7 to 9, 8 to 0)).toJson()))
+    }
+
+    @Test
+    fun aNewNameKeepsWhereTheChannelIsButNewContentStartsOver() {
+        val held = channel("v1", "v2").copy(createdDay = 100L)
+        assertEquals(held.contentKey, held.copy(name = "Renamed", color = CustomChannel.COLORS[2]).contentKey)
+        assertTrue(held.contentKey != held.copy(picks = listOf("v2", "v1")).contentKey)
+        assertTrue(held.contentKey != held.copy(order = CustomChannel.Order.IN_ORDER).contentKey)
+        val renamed = CustomChannelStore.upsert(listOf(held), held.copy(name = "Renamed", createdDay = 200L)).single()
+        assertEquals(100L, renamed.createdDay)
+        val refilled = CustomChannelStore.upsert(listOf(held), held.copy(picks = listOf("v3"), createdDay = 200L)).single()
+        assertEquals(200L, refilled.createdDay)
     }
 
     @Test
