@@ -43,7 +43,7 @@ class CustomMovieChannelsTest {
     private val vodInfoCalls = AtomicInteger()
 
     // Eight half-hour episodes, listed out of order across two seasons.
-    private val seriesInfo = """{"info":{"name":"Show"},"episodes":{
+    @Volatile private var seriesInfo = """{"info":{"name":"Show"},"episodes":{
         "2":[{"id":"21","episode_num":1,"title":"Back","container_extension":"mkv","season":2,"info":{"duration_secs":1800}},
              {"id":"22","episode_num":2,"title":"Again","container_extension":"mkv","season":2,"info":{"duration_secs":1800}}],
         "1":[{"id":"13","episode_num":3,"title":"Third","container_extension":"mkv","season":1,"info":{"duration_secs":1800}},
@@ -264,5 +264,31 @@ class CustomMovieChannelsTest {
         assertTrue(tabs.any { it.id == MovieChannels.MY_CHANNELS })
         assertEquals(listOf(c.id), MovieChannels.channelsInTab(channels, MovieChannels.MY_CHANNELS).map { it.key })
         assertNotNull(m.airing(m.custom(c.id), july))
+    }
+
+    @Test
+    fun aDayOfShorterFilmsCarriesOnThroughThePicksInsteadOfRepeating() = runBlocking {
+        // 30 films of 90 minutes (the fake provider's running time), none looked up yet.
+        db.vodDao().upsertVod((101..130).map { movie(it, "10") })
+        val m = mc()
+        val c = m.saveCustom(def(*(101..130).map { "v$it" }.toTypedArray(), order = CustomChannel.Order.IN_ORDER))!!
+        val day = ids(m.lineup(m.custom(c.id), july))
+        assertEquals(16, day.size)
+        assertEquals("no film twice in one day", day.size, day.toSet().size)
+        // Worked out again with every running time now known (a restart): the same day.
+        assertEquals(day, ids(mc().lineup(mc().custom(c.id), july)))
+    }
+
+    @Test
+    fun anEpisodeWithoutARunningTimeGetsAnEpisodesLength() = runBlocking {
+        seriesInfo = """{"info":{"name":"Show"},"episodes":{"1":[
+            {"id":"11","episode_num":1,"title":"Pilot","container_extension":"mkv","season":1,"info":{}},
+            {"id":"12","episode_num":2,"title":"Second","container_extension":"mkv","season":1,"info":{"duration":"oops"}}]}}"""
+        val m = mc()
+        val c = m.saveCustom(def("s7"))!!
+        val slots = m.lineup(m.custom(c.id), july)
+        val full = slots.dropLast(1)
+        assertTrue(full.isNotEmpty())
+        full.forEach { assertEquals(MovieChannelSchedule.DEFAULT_EPISODE_SEC * 1000L, it.endMs - it.startMs) }
     }
 }

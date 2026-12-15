@@ -359,12 +359,13 @@ class MovieChannels @Inject constructor(
         val ordered = CustomChannel.arrange(pool.entries, def, day)
         loadRuntimes(provider)
         // Each series' episodes (one request per series, kept), and the seconds one pass takes, so
-        // a series can pick up tomorrow about where it stops today.
+        // a series can pick up tomorrow about where it stops today. Films count at the default here,
+        // never at a running time looked up since: the same day must work out the same after a restart.
         val episodesOf = HashMap<Int, List<Title>>()
         for ((id, show) in pool.shows) episodesOf[id] = episodes(provider, id, show.name.trim(), show.cover)
         val passSec = ordered.sumOf { e ->
             when (e) {
-                is CustomChannel.Companion.Entry.Movie -> MovieChannelSchedule.usableSec(knownRuntime(provider, "v${e.streamId}"), MovieChannelSchedule.DEFAULT_MOVIE_SEC).toLong()
+                is CustomChannel.Companion.Entry.Movie -> MovieChannelSchedule.DEFAULT_MOVIE_SEC.toLong()
                 is CustomChannel.Companion.Entry.Show -> episodesOf[e.seriesId].orEmpty().take(MARATHON_EPISODES)
                     .sumOf { MovieChannelSchedule.usableSec(it.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC).toLong() }
             }
@@ -376,6 +377,9 @@ class MovieChannels @Inject constructor(
             cursor[id] = CustomChannel.episodeStart(day, def.createdDay, eps.size, CustomChannel.episodesPerDay(passSec, run))
         }
         val needSec = (end - start) / 1000
+        // Enough titles for the day even if every film turned out as short as a film can be: the
+        // schedule below only looks running times up as far as the day reaches, so extra titles
+        // cost nothing, and the list doesn't depend on which running times are known yet.
         val titles = ArrayList<Title>()
         var sec = 0L
         var i = 0
@@ -390,7 +394,7 @@ class MovieChannels @Inject constructor(
                     val t = Title("v${m.streamId}", m.name.trim(), m.streamIcon, m.containerExtension, null, vodStreamId = m.streamId)
                     titles += t
                     addedThisPass++
-                    sec += MovieChannelSchedule.usableSec(knownRuntime(provider, t.id), MovieChannelSchedule.DEFAULT_MOVIE_SEC)
+                    sec += MovieChannelSchedule.MIN_SEC
                 }
                 is CustomChannel.Companion.Entry.Show -> {
                     val eps = episodesOf[e.seriesId].orEmpty()
@@ -412,13 +416,11 @@ class MovieChannels @Inject constructor(
         // Look the first few films' running times up together, as the built-in channels do.
         prefetchRuntimes(provider, titles.filter { it.episodeId == null }.take(PREFETCH))
         return MovieChannelSchedule.lineup(titles, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { t ->
-            if (t.episodeId != null) t.runtimeSec else runtime(provider, t)
+            // An episode without a usable running time is an episode's length, not a film's.
+            if (t.episodeId != null) MovieChannelSchedule.usableSec(t.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC) else runtime(provider, t)
         }
     }
 
-    /** A film's running time if it's been looked up already (no request): null when not. */
-    private suspend fun knownRuntime(provider: String, titleId: String): Int? =
-        runtimesLock.withLock { if (runtimesProvider == provider) runtimes[titleId] else null }?.takeIf { it > 0 }
 
     /** Whether [categoryIds] hold any holiday film ([any]), and how many different films of each classics group. */
     private data class HolidayFinds(val any: Boolean, val classics: List<Int>)
