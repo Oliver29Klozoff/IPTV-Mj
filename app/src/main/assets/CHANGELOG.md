@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.29 - 2026-12-15
+- **New**: Start over on every Movie Channel (yours and the built-in ones). Press ⟲ Start over in the
+  player and the movie or episode on now plays from its beginning. The rest of that channel moves
+  later to match, so the next title starts when this one ends, in the list, the guide and Quick Peek too.
+- **New**: Back to schedule puts a started-over channel back on its normal times (it shows once you
+  used Start over). Each profile keeps its own.
+
 ## v8.28 - 2026-12-15
 - **Improved**: Create Channel now lists only US and English movies, series and categories while
   US ONLY is on in Movie Channels (it is on unless you switched it off). Favorites and title words
