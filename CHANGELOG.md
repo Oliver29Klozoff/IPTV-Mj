@@ -1,5 +1,18 @@
 # IPTV App - Changelog
 
+## v8.27 - 2026-12-15
+- **New**: My Channels. Make your own Movie Channels from what your provider already has: pick
+  movies or series one by one, tick whole categories, use your favorite movies, or match title words
+  ("Star Wars", "Harry Potter"). Name it, pick an icon and colour, shuffle it every day or play it
+  in your order (series always play their episodes in order), preview what's coming up, and create.
+  It plays around the clock like the other Movie Channels.
+- **New**: Your channels show in the Movie Channels list, the programme guide, Quick Peek and CH+/-,
+  under their own My Channels tab, numbered from 1001 so the built-in channels keep their numbers.
+- **New**: Manage them in My Channels: edit, move up or down, turn off or on, or delete. Everything
+  works with a remote (no dragging) or by touch. Hold a channel in the list to edit it.
+- Each profile and provider has its own channels. Kids profiles never get restricted titles, even
+  on a channel made before.
+
 ## v8.26 - 2026-12-15
 - **Fixed**: Set up with your phone: if the phone lost its connection just as you tapped Send, every
   later try said the TV was already working on it until you scanned the code again. You can now just

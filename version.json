@@ -1,7 +1,7 @@
 {
-  "versionCode": 664,
-  "versionName": "8.26",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.26/MKTV.apk",
-  "apkSha256": "6d06c9daf7ad74b1a9731854c8c1099a0022372810c47000f0ad015f9a8cf195",
-  "changelog": "Setup fixes: phone setup can send again after a dropped connection; sign-in messages stay; movie/series retry capped."
+  "versionCode": 665,
+  "versionName": "8.27",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.27/MKTV.apk",
+  "apkSha256": "a42bdf18f1a58240705e89e1d796608afc7d795c9af1f6a6b4591c3137f9fef9",
+  "changelog": "My Channels: create your own Movie Channels from your movies, series, favorites and categories."
 }
