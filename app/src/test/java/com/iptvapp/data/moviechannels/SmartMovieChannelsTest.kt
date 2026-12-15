@@ -384,4 +384,23 @@ class SmartMovieChannelsTest {
         m.clock = { july + day }
         assertFalse("v702" in m.ids("g:thriller", july + day))
     }
+
+    @Test
+    fun markingAgainAfterARestoreKeepsEarlierDaysAsTheyWere() = runBlocking {
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        val m = mc()
+        val title = m.lineup(m.channel("v:70"), july).first { it.item.id == "v702" }.item
+        m.notInterested(title)
+        m.applySmartNow()
+        m.restoreExcluded(702)
+        // The next day: back on, then marked again (from the day after).
+        m.clock = { july + day }
+        assertTrue("v702" in m.ids("v:70", july + day))
+        m.notInterested(title)
+        assertFalse("the first day keeps it out", "v702" in m.ids("v:70", july))
+        assertTrue("v702" in m.ids("v:70", july + day))
+        assertFalse("v702" in m.ids("v:70", july + 2 * day))
+        assertEquals(listOf(702), m.excludedMovies().map { it.streamId })
+        m.clearExcluded()
+    }
 }

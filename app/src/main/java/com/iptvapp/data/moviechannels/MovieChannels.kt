@@ -483,13 +483,16 @@ class MovieChannels @Inject constructor(
         val profile = repository.movieChannelProfile()
         val today = today()
         val all = smartStore.excluded(provider, profile)
-        val kept = all.firstOrNull { it.streamId == title.vodStreamId }
-        val list = all.filterNot { it.streamId == title.vodStreamId }
         val name = title.name.trim()
-        // Marked again while a restore waits for tomorrow: it simply stays out (today unchanged).
-        val entry = if (kept != null && kept.on(today)) kept.copy(untilDay = Excluded.FOREVER)
-            else Excluded(title.vodStreamId, MovieGenres.sameFilmKey(name), name, today + 1)
-        smartStore.setExcluded(provider, profile, list + entry, today)
+        // Earlier periods out stay as they were (days a schedule can still show keep them). Marked
+        // again while one still counts today: that one simply goes on (today unchanged); otherwise
+        // a new period starts tomorrow.
+        val ongoing = all.firstOrNull { it.streamId == title.vodStreamId && it.on(today) }
+        val list = if (ongoing != null) all.map { if (it === ongoing) it.copy(untilDay = Excluded.FOREVER) else it }
+            .filterNot { it.streamId == title.vodStreamId && it.fromDay > today }
+            else all.filterNot { it.streamId == title.vodStreamId && it.fromDay > today } +
+                Excluded(title.vodStreamId, MovieGenres.sameFilmKey(name), name, today + 1)
+        smartStore.setExcluded(provider, profile, list, today)
         _generation.value++
         return true
     }
@@ -723,15 +726,25 @@ class MovieChannels @Inject constructor(
             p = CustomChannel.estimateProgress(origin?.let { kept.getValue(it) } ?: CustomProgress.START, d - startDay, pool.entries,
                 episodesOf.mapValues { (_, eps) -> eps.map { it.runtimeSec } }, MARATHON_EPISODES, def.order)
         }
+        // Each day replayed with its own pool: Not Interested and preferences can differ by day, and
+        // a day's schedule must not depend on which day was opened first. Built only when it differs.
+        val wanted = customSignature(def, provider, day)
+        val pools = HashMap<String, CustomPool>().apply { put(wanted, pool) }
         while (d < day) {
             val dayStart = dayStartOf(d)
-            val (_, next) = planCustomDay(def, pool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p)
+            val sig = customSignature(def, provider, d)
+            val dayPool = pools[sig] ?: customPool(def, d).also { pools[sig] = it }
+            val (_, next) = planCustomDay(def, dayPool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p)
             d++
             p = next
             if (commit && repository.movieChannelProvider() == provider) customStore.saveProgress(provider, profile, def, d, p)
         }
         return p
     }
+
+    /** What [def]'s pool on [day] depends on beyond the definition: that day's Not Interested and preferences. */
+    private suspend fun customSignature(def: CustomChannel, provider: String, day: Long): String =
+        smartPlan(Channel(def.id, 0, def.name, Kind.CUSTOM, "", emptyList(), custom = def), provider, day).signature
 
     private fun dayStartOf(day: Long): Long =
         MovieChannelSchedule.dateOf(day).atTime(MovieChannelSchedule.DAY_START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
