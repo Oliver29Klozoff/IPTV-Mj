@@ -263,17 +263,38 @@ class MovieChannels @Inject constructor(
     }
 
     /**
-     * Start over: [channel]'s title on at [nowMs] plays again from its start, and everything after it
-     * moves back by the same amount, so the next title begins when this one ends. Kept (per login and
-     * profile) until [backToSchedule]. The channel as it is now listed, or null with nothing on.
+     * Start over: the title the player shows (the slot starting at [slotStartMs], as [tune] gave it;
+     * the one on now when that's unknown) plays again from its start, and everything after it moves
+     * back by the same amount, so the next title begins when this one ends. Kept (per login and
+     * profile) until [backToSchedule]. The schedules are loaded first and the new start fixed after,
+     * so a slow provider can't make the title begin part-way in. What to play, from 0; null when
+     * there's nothing to restart.
      */
-    suspend fun startOver(channel: Channel, nowMs: Long = System.currentTimeMillis()): Channel? {
+    suspend fun startOver(
+        channel: Channel,
+        slotStartMs: Long,
+        clock: () -> Long = System::currentTimeMillis,
+    ): Tune? {
+        val provider = repository.movieChannelProvider() ?: return null
         val prefix = delayPrefix() ?: return null
-        val slot = MovieChannelSchedule.playingAt(lineup(channel, nowMs), nowMs) ?: return null
-        val delay = channel.delayMs + (nowMs - slot.startMs).coerceAtLeast(0L)
+        val asked = clock()
+        val slots = lineup(channel, if (slotStartMs > 0L) slotStartMs else asked)
+        val slot = slots.firstOrNull { slotStartMs > 0L && it.startMs == slotStartMs }
+            ?: MovieChannelSchedule.playingAt(slots, asked) ?: return null
+        val t = slot.item
+        val url = withContext(Dispatchers.IO) {
+            if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext)
+            else repository.getVodStreamUrl(t.vodStreamId, t.ext)
+        }
+        if (repository.movieChannelProvider() != provider) return null
+        // Everything is loaded: the title starts now.
+        val at = clock()
+        val delay = channel.delayMs + (at - slot.startMs).coerceAtLeast(0L)
         settings.edit().putLong(prefix + channel.key, delay).commit()
         _generation.value++
-        return channel.copy(delayMs = delay)
+        val moved = channel.copy(delayMs = delay)
+        val start = slot.startMs + (delay - channel.delayMs)
+        return Tune(moved, t, url, 0L, start, start + (slot.endMs - slot.startMs))
     }
 
     /** Back on the channel's own schedule (as every other device shows it). */

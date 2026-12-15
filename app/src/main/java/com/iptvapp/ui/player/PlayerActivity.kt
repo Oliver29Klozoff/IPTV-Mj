@@ -982,12 +982,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             try {
                 val tune = try {
                     val channel = movieChannels.channels().firstOrNull { it.key == key }
-                    val moved = when {
+                    when {
                         channel == null -> null
-                        back -> movieChannels.backToSchedule(channel)
-                        else -> movieChannels.startOver(channel)
+                        back -> movieChannels.tune(movieChannels.backToSchedule(channel))
+                        // The title this player shows (in a title's last minute that's already the next one).
+                        else -> movieChannels.startOver(channel, movieChannelSlotStart)
                     }
-                    moved?.let { movieChannels.tune(it) }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { null }
                 if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
