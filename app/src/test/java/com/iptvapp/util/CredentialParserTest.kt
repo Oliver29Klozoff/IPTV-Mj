@@ -87,6 +87,9 @@ class CredentialParserTest {
         assertEquals("pw.", parse("Link: http://p.tv/get.php?username=jan&password=pw.").password)
         assertEquals("ab'cd", parse("http://p.tv/get.php?username=jan&password=ab'cd").password)
         assertEquals("ab'cd", parse("Link: 'http://p.tv/get.php?username=jan&password=ab'cd'").password)
+        val labeled = parse("Server: 'http://provider.tv/get.php?username=user&password=secret'")
+        assertEquals("secret", labeled.password)
+        assertTrue(labeled.ambiguous.isEmpty())
         // Other links still lose sentence punctuation after them.
         assertEquals("http://p.tv/list.m3u", parse("Your playlist is http://p.tv/list.m3u.").m3uUrl)
     }

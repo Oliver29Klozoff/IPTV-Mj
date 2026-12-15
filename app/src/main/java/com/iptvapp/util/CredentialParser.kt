@@ -167,7 +167,8 @@ object CredentialParser {
                 Field.SERVER -> {
                     val v = stripMarkdown(value).trim()
                     if (v.isEmpty()) continue
-                    val login = URL_RE.find(v)?.value?.let(::loginLink)
+                    // Read the same way as the scan of the whole paste above, so one link gives one login.
+                    val login = URL_RE.find(v)?.let { linkText(v, it) }?.let(::loginLink)
                     when {
                         login != null -> { sawLoginLink = true; addServer(login.first); usernames += login.second; passwords += login.third }
                         isPlaylistLink(v) -> m3uUrls += ServerAddress.clean(v)
