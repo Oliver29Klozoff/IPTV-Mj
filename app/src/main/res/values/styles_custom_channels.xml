@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- My Channels (CustomChannelsActivity, CustomChannelEditorActivity): the Movie Channels look,
+     48dp+ touch targets for phones and the Crabox, and the Rack focus ring for remotes. -->
+<resources>
+
+    <style name="CcButton" parent="McgTopButton">
+        <item name="android:layout_marginStart">0dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:minWidth">48dp</item>
+    </style>
+
+    <style name="CcPrimaryButton" parent="CcButton">
+        <item name="android:background">@drawable/cc_primary_bg</item>
+        <item name="android:textColor">@color/rack_bg</item>
+        <item name="android:fontFamily">@font/barlow_condensed_bold</item>
+    </style>
+
+    <style name="CcEdit">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:background">@drawable/rack_input_bg</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:importantForAutofill">no</item>
+        <item name="android:inputType">textCapWords</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textColor">@color/rack_text</item>
+        <item name="android:textColorHint">@color/rack_text_secondary</item>
+        <item name="android:textSize">17sp</item>
+    </style>
+
+    <style name="CcHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">@font/barlow_condensed_bold</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:textColor">@color/rack_text</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="CcBody">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">@font/barlow</item>
+        <item name="android:textColor">@color/rack_text_secondary</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+</resources>

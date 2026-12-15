@@ -410,6 +410,9 @@ interface SeriesDao {
     // Home rows (HomeLayout): bounded reads, never the whole catalog.
     @Query("SELECT * FROM series WHERE isFavorite = 1 AND isHidden = 0 ORDER BY name ASC LIMIT :limit")
     suspend fun getFavoriteSeriesLimited(limit: Int): List<SeriesEntity>
+    // My Channels series picker with nothing typed yet: a short A–Z list, never the whole table.
+    @Query("SELECT * FROM series WHERE isHidden = 0 ORDER BY name ASC LIMIT :limit")
+    suspend fun getSeriesFirstLimited(limit: Int): List<SeriesEntity>
     @Query("SELECT * FROM series WHERE categoryId = :categoryId AND isHidden = 0 ORDER BY name ASC LIMIT :limit")
     suspend fun getSeriesByCategoryLimited(categoryId: String, limit: Int): List<SeriesEntity>
     @Query("SELECT * FROM series WHERE seriesId IN (:ids)")

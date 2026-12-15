@@ -48,7 +48,8 @@ class MovieChannels @Inject constructor(
     private val repository: XtreamRepository,
 ) {
 
-    enum class Kind { GENRE, MOVIES, SERIES }
+    /** [CUSTOM]: one of My Channels, made by the user ([Channel.custom] says what it plays). */
+    enum class Kind { GENRE, MOVIES, SERIES, CUSTOM }
 
     /**
      * One channel. A category channel plays [categoryId]; a genre channel ([Kind.GENRE],
@@ -72,6 +73,8 @@ class MovieChannels @Inject constructor(
         val shuffleKey: String = key,
         val rotation: Int = 0,
         val rotations: Int = 1,
+        /** My Channels: the definition this channel was listed with (its revision included). */
+        val custom: CustomChannel? = null,
     )
 
     /** One thing a channel plays: a movie, or one episode of a series. */
@@ -110,6 +113,7 @@ class MovieChannels @Inject constructor(
     private var holidayCheckedAt = 0L
 
     private val settings get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val customStore by lazy { CustomChannelStore(context.getSharedPreferences(CustomChannelStore.PREFS, Context.MODE_PRIVATE)) }
 
     // ---- Refresh: download the provider's movies and series again ----
 
@@ -225,9 +229,274 @@ class MovieChannels @Inject constructor(
             }
         }.flatten()
         var n = 0
-        genres.map { it.copy(number = ++n) } +
+        val builtIn = genres.map { it.copy(number = ++n) } +
             movies.map { Channel("v:${it.categoryId}", ++n, it.categoryName.trim(), Kind.MOVIES, it.categoryId) } +
             series.map { Channel("s:${it.categoryId}", ++n, it.categoryName.trim(), Kind.SERIES, it.categoryId) }
+        builtIn + customChannels(customDefinitions().filter { it.enabled }, builtIn.size)
+    }
+
+    // ---- My Channels: the user's own channels (CustomChannel), kept per provider login and profile ----
+
+    /** Every one of My Channels for this login and profile, on or off, in the user's order. */
+    suspend fun customDefinitions(): List<CustomChannel> = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext emptyList()
+        customStore.load(provider, repository.movieChannelProfile())
+    }
+
+    /**
+     * Changes My Channels with [change] (made from the latest saved copy) and tells the screens to
+     * list the channels again. Null when there's no main provider to keep them under.
+     */
+    suspend fun updateCustom(change: (List<CustomChannel>) -> List<CustomChannel>): List<CustomChannel>? = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext null
+        val saved = customStore.update(provider, repository.movieChannelProfile(), change)
+        _generation.value++
+        saved
+    }
+
+    /** Saves [def] (a new channel, or a new revision of one); the saved copy, or null. */
+    suspend fun saveCustom(def: CustomChannel): CustomChannel? =
+        updateCustom { CustomChannelStore.upsert(it, def) }?.firstOrNull { it.id == def.id }
+
+    suspend fun deleteCustom(id: String) {
+        updateCustom { list -> list.filterNot { it.id == id } }
+        withContext(Dispatchers.IO) { customStore.forgetProgress(id) }
+    }
+
+    suspend fun moveCustom(id: String, delta: Int) { updateCustom { CustomChannelStore.move(it, id, delta) } }
+
+    suspend fun setCustomEnabled(id: String, enabled: Boolean) {
+        updateCustom { list -> list.map { if (it.id == id && it.enabled != enabled) it.copy(enabled = enabled, revision = it.revision + 1) else it } }
+    }
+
+    /** What a channel would play: how many movies and series, and the first few titles in today's order. */
+    data class Preview(val movies: Int, val series: Int, val sample: List<String>) {
+        val isEmpty get() = movies == 0 && series == 0
+    }
+
+    /**
+     * [def]'s content as it is now, without asking the provider anything: the editor shows it before
+     * saving (and won't save a channel with nothing in it).
+     */
+    suspend fun previewCustom(def: CustomChannel, nowMs: Long = System.currentTimeMillis(), sampleSize: Int = 30): Preview = withContext(Dispatchers.IO) {
+        val pool = customPool(def)
+        val dayStart = MovieChannelSchedule.dayStartMs(nowMs, zone)
+        val ordered = CustomChannel.arrange(pool.entries, def, MovieChannelSchedule.dayNumber(dayStart, zone))
+        val sample = ordered.asSequence().take(sampleSize).mapNotNull { e ->
+            when (e) {
+                is CustomChannel.Companion.Entry.Movie -> pool.movies[e.streamId]?.name?.trim()
+                is CustomChannel.Companion.Entry.Show -> pool.shows[e.seriesId]?.name?.trim()?.let { "$it (series)" }
+            }
+        }.toList()
+        Preview(pool.movies.size, pool.shows.size, sample)
+    }
+
+    /** A custom channel's movies and series as they are in the catalog now. */
+    private class CustomPool(
+        val movies: Map<Int, VodEntity>,
+        val shows: Map<Int, com.iptvapp.data.local.entities.SeriesEntity>,
+        val entries: List<CustomChannel.Companion.Entry>,
+    )
+
+    /**
+     * Everything [def] plays that's still in the catalog (and allowed for Kids-safe): the picks in
+     * the user's order, then favorites, title matches and whole categories (HD copies before 4K).
+     * Each film once. Removed titles and categories are simply not there.
+     */
+    private suspend fun customPool(def: CustomChannel): CustomPool {
+        val picks = def.pickedEntries
+        val pickedMovies = repository.movieChannelMoviesByIds(def.movieIds).associateBy { it.streamId }
+        val pickedShows = repository.movieChannelSeriesByIds(def.seriesIds).associateBy { it.seriesId }
+        val extra = ArrayList<VodEntity>()
+        if (def.favorites) extra += repository.movieChannelFavoriteMovies().sortedBy { it.name.lowercase() }
+        if (def.titleMatch.isNotBlank()) {
+            val words = def.titleMatch.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            extra += repository.movieChannelMoviesMatching(def.titleMatch, MATCH_LIMIT)
+                .filter { m -> val n = m.name.lowercase(); words.all { it in n } }
+                .sortedBy { it.name.lowercase() }
+        }
+        if (def.categoryIds.isNotEmpty()) {
+            // Kids-safe hides some categories: a channel made before keeps playing only the rest.
+            val names = repository.getVodCategories().first().associate { it.categoryId to it.categoryName }
+            val cats = def.categoryIds.filter { it in names }.sortedBy { MovieGenres.is4k(names[it].orEmpty()) }
+            for (id in cats) {
+                if (extra.size >= MAX_POOL) break
+                extra += repository.movieChannelMovies(id).sortedBy { it.name.lowercase() }
+            }
+        }
+        val pickedInOrder = picks.mapNotNull { (it as? CustomChannel.Companion.Entry.Movie)?.let { e -> pickedMovies[e.streamId] } }
+        val films = CustomChannel.distinctFilms(pickedInOrder + extra, { it.name }, { it.streamId }).take(MAX_POOL)
+        val filmIds = films.map { it.streamId }.toHashSet()
+        val entries = ArrayList<CustomChannel.Companion.Entry>()
+        val listed = HashSet<String>()
+        // The picks first, in their order (a picked film dropped as another's copy is left out)...
+        for (e in picks) {
+            val ok = when (e) {
+                is CustomChannel.Companion.Entry.Movie -> e.streamId in filmIds
+                is CustomChannel.Companion.Entry.Show -> e.seriesId in pickedShows
+            }
+            if (ok && listed.add(e.sortKey)) entries += e
+        }
+        // ...then the rest of the films.
+        for (m in films) {
+            val e = CustomChannel.Companion.Entry.Movie(m.streamId)
+            if (listed.add(e.sortKey)) entries += e
+        }
+        return CustomPool(films.associateBy { it.streamId }, pickedShows.filterKeys { k -> entries.any { it is CustomChannel.Companion.Entry.Show && it.seriesId == k } }, entries)
+    }
+
+    /**
+     * A custom channel's day. Shuffled: the entries in the day's mix. In order: the user's order,
+     * starting where yesterday stopped. Either way a film plays once and a series a run of up to
+     * [MARATHON_EPISODES] episodes, each series carrying on from its last episode, and the entries
+     * go round again until the day is full.
+     *
+     * Where a day starts ([CustomProgress]) comes from the day before as it actually played (real
+     * running times), so nothing picked is skipped for good; it's kept on this device, as the
+     * channel is.
+     */
+    private suspend fun customLineup(
+        def: CustomChannel,
+        provider: String,
+        day: Long,
+        start: Long,
+        end: Long,
+    ): Pair<List<MovieChannelSchedule.Slot<Title>>, Boolean> {
+        val pool = customPool(def)
+        if (pool.entries.isEmpty()) return emptyList<MovieChannelSchedule.Slot<Title>>() to true
+        loadRuntimes(provider)
+        // Each series' episodes: one request per series, kept. One that couldn't be asked makes
+        // the day incomplete: shown for now, but neither kept nor used to move the channel on.
+        val episodesOf = HashMap<Int, List<Title>>()
+        var complete = true
+        for ((id, show) in pool.shows) {
+            val eps = episodesOrNull(provider, id, show.name.trim(), show.cover)
+            if (eps == null) complete = false
+            episodesOf[id] = eps.orEmpty()
+        }
+        val profile = repository.movieChannelProfile()
+        val from = customProgress(def, pool, episodesOf, provider, profile, day, commit = complete)
+        val (slots, next) = planCustomDay(def, pool, episodesOf, provider, day, start, end, from)
+        // Tomorrow starts where today stops (only once today is worked out for real).
+        if (complete && slots.isNotEmpty() && repository.movieChannelProvider() == provider) {
+            customStore.saveProgress(provider, profile, def, day + 1, next)
+        }
+        return slots to complete
+    }
+
+    /** Where [def]'s [day] starts: kept from the day before, or worked out from the last day kept. */
+    private suspend fun customProgress(
+        def: CustomChannel,
+        pool: CustomPool,
+        episodesOf: Map<Int, List<Title>>,
+        provider: String,
+        profile: String,
+        day: Long,
+        commit: Boolean,
+    ): CustomProgress {
+        val kept = customStore.progress(provider, profile, def)
+        kept[day]?.let { return it }
+        val origin = kept.keys.filter { it < day }.maxOrNull()
+        var d: Long
+        var p: CustomProgress
+        if (origin != null && day - origin <= MAX_CATCH_UP_DAYS) {
+            d = origin
+            p = kept.getValue(origin)
+        } else {
+            // Nothing kept close enough (new, edited, or MKTV not opened for a while): move on by
+            // an estimate to a week before, then work the last week out for real.
+            val startDay = origin ?: def.createdDay
+            if (day <= startDay) return kept[startDay] ?: CustomProgress.START
+            d = maxOf(startDay, day - MAX_CATCH_UP_DAYS)
+            p = CustomChannel.estimateProgress(origin?.let { kept.getValue(it) } ?: CustomProgress.START, d - startDay, pool.entries,
+                episodesOf.mapValues { (_, eps) -> eps.map { it.runtimeSec } }, MARATHON_EPISODES, def.order)
+        }
+        while (d < day) {
+            val dayStart = dayStartOf(d)
+            val (_, next) = planCustomDay(def, pool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p)
+            d++
+            p = next
+            if (commit && repository.movieChannelProvider() == provider) customStore.saveProgress(provider, profile, def, d, p)
+        }
+        return p
+    }
+
+    private fun dayStartOf(day: Long): Long =
+        MovieChannelSchedule.dateOf(day).atTime(MovieChannelSchedule.DAY_START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+
+    /**
+     * Plays [def] from [from] between [start] and [end]: the day's slots, and where the next day
+     * starts (at the title cut off at the end of the day, so it's seen from its start tomorrow).
+     */
+    private suspend fun planCustomDay(
+        def: CustomChannel,
+        pool: CustomPool,
+        episodesOf: Map<Int, List<Title>>,
+        provider: String,
+        day: Long,
+        start: Long,
+        end: Long,
+        from: CustomProgress,
+    ): Pair<List<MovieChannelSchedule.Slot<Title>>, CustomProgress> {
+        val ordered = CustomChannel.arrange(pool.entries, def, day)
+        val size = ordered.size
+        // Shuffled days start at the top of their own mix; in-order days where the last one stopped.
+        var entry = if (def.order == CustomChannel.Order.SHUFFLE) 0 else from.entry.mod(size)
+        val cursors = HashMap(from.cursors)
+        // Enough titles for the day even if every film turned out as short as a film can be: the
+        // schedule below only looks running times up as far as the day reaches, so extra titles
+        // cost nothing, and the list doesn't depend on which running times are known yet.
+        val titles = ArrayList<Title>()
+        val startsHere = ArrayList<CustomProgress>()
+        val needSec = (end - start) / 1000
+        var sec = 0L
+        var missed = 0
+        // A series run the last day stopped in the middle of finishes first (only its episodes left).
+        var runLeft = if (def.order == CustomChannel.Order.IN_ORDER) from.runLeft else 0
+        while (sec < needSec && titles.size < MAX_DAY_TITLES && missed < size) {
+            when (val e = ordered[entry]) {
+                is CustomChannel.Companion.Entry.Movie -> {
+                    val m = pool.movies[e.streamId]
+                    if (m == null) missed++ else {
+                        missed = 0
+                        startsHere += CustomProgress(entry, HashMap(cursors))
+                        titles += Title("v${m.streamId}", m.name.trim(), m.streamIcon, m.containerExtension, null, vodStreamId = m.streamId)
+                        sec += MovieChannelSchedule.MIN_SEC
+                    }
+                }
+                is CustomChannel.Companion.Entry.Show -> {
+                    val eps = episodesOf[e.seriesId].orEmpty()
+                    if (eps.isEmpty()) missed++ else {
+                        missed = 0
+                        val first = (cursors[e.seriesId] ?: 0).mod(eps.size)
+                        val run = if (runLeft > 0) minOf(runLeft, eps.size) else minOf(MARATHON_EPISODES, eps.size)
+                        for (k in 0 until run) {
+                            startsHere += CustomProgress(entry, HashMap(cursors).also { it[e.seriesId] = (first + k) % eps.size }, runLeft = run - k)
+                            val ep = eps[(first + k) % eps.size]
+                            titles += ep
+                            sec += MovieChannelSchedule.usableSec(ep.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC)
+                        }
+                        cursors[e.seriesId] = (first + run) % eps.size
+                    }
+                }
+            }
+            runLeft = 0
+            entry = (entry + 1) % size
+        }
+        if (titles.isEmpty()) return emptyList<MovieChannelSchedule.Slot<Title>>() to from
+        val afterAll = CustomProgress(entry, HashMap(cursors))
+        // Look the first few films' running times up together, as the built-in channels do.
+        prefetchRuntimes(provider, titles.filter { it.episodeId == null }.distinctBy { it.id }.take(PREFETCH))
+        suspend fun secOf(t: Title): Int? =
+            // An episode without a usable running time is an episode's length, not a film's.
+            if (t.episodeId != null) MovieChannelSchedule.usableSec(t.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC) else runtime(provider, t)
+        val slots = MovieChannelSchedule.lineup(titles, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { secOf(it) }
+        if (slots.isEmpty()) return slots to from
+        val last = slots.last()
+        val cut = last.endMs - last.startMs < MovieChannelSchedule.usableSec(secOf(last.item), MovieChannelSchedule.DEFAULT_MOVIE_SEC) * 1000L
+        val nextIndex = if (cut) slots.size - 1 else slots.size
+        val next = if (nextIndex == titles.size) afterAll else startsHere[nextIndex % titles.size]
+        return slots to (if (def.order == CustomChannel.Order.SHUFFLE) next.copy(entry = 0, runLeft = 0) else next)
     }
 
     /** Whether [categoryIds] hold any holiday film ([any]), and how many different films of each classics group. */
@@ -265,7 +534,8 @@ class MovieChannels @Inject constructor(
      */
     suspend fun scheduleOwner(): String? {
         val provider = repository.movieChannelProvider() ?: return null
-        return "$provider|${repository.movieChannelKidsSafe()}"
+        // The profile too: each has its own My Channels (and favorites).
+        return "$provider|${repository.movieChannelKidsSafe()}|${repository.movieChannelProfile()}"
     }
 
     /** What [channel] shows now and next, or null when it has nothing to play. */
@@ -317,6 +587,36 @@ class MovieChannels @Inject constructor(
     }
 
     /** The day's line-up [nowMs] falls in, built once per channel and day. */
+    /**
+     * Whether [channel]'s line-up for the schedule day holding [nowMs] is kept, so asking again gives
+     * the same answer. False after a build that wasn't kept (a series that couldn't be looked up, a
+     * refresh or login change part-way): the guide asks for that row again later.
+     */
+    suspend fun lineupKept(channel: Channel, nowMs: Long): Boolean {
+        val key = lineupKey(channel, nowMs) ?: return false
+        return lineupLock.withLock { lineups.containsKey(key) }
+    }
+
+    private suspend fun lineupKey(channel: Channel, nowMs: Long): String? {
+        val provider = repository.movieChannelProvider() ?: return null
+        val day = MovieChannelSchedule.dayNumber(MovieChannelSchedule.dayStartMs(nowMs, zone), zone)
+        return lineupKey(channel, provider, repository.movieChannelKidsSafe(), day)
+    }
+
+    private fun lineupKey(channel: Channel, provider: String, kidsSafe: Boolean, day: Long): String {
+        val pool = when {
+            // My Channels: an edit makes a new revision, so only that channel's line-ups are built again,
+            // and one built for an older revision is never served as the new one.
+            channel.custom != null -> "rev${channel.custom.revision}"
+            channel.kind != Kind.GENRE -> ""
+            else -> channel.categoryIds.joinToString(",") + "/" + channel.titleSearchIds.joinToString(",") +
+                // A classics channel's key can move to another group when the provider's films change.
+                "/${channel.classicGroup}:${channel.rotation}of${channel.rotations}"
+        }
+        // The whole login, not a hash of it: two logins can share a hash.
+        return "$provider|$kidsSafe|${channel.key}|$pool|$day"
+    }
+
     suspend fun lineup(channel: Channel, nowMs: Long): List<MovieChannelSchedule.Slot<Title>> {
         val provider = repository.movieChannelProvider() ?: return emptyList()
         val dayStart = MovieChannelSchedule.dayStartMs(nowMs, zone)
@@ -324,12 +624,7 @@ class MovieChannels @Inject constructor(
         // Kids-safe is part of the key: switching it on must not keep serving a line-up built without it.
         val kidsSafe = repository.movieChannelKidsSafe()
         // A genre channel's movies depend on the categories it was made from (US only changes them).
-        val pool = if (channel.kind != Kind.GENRE) "" else
-            channel.categoryIds.joinToString(",") + "/" + channel.titleSearchIds.joinToString(",") +
-                // A classics channel's key can move to another group when the provider's films change.
-                "/${channel.classicGroup}:${channel.rotation}of${channel.rotations}"
-        // The whole login, not a hash of it: two logins can share a hash.
-        val cacheKey = "$provider|$kidsSafe|${channel.key}|$pool|$day"
+        val cacheKey = lineupKey(channel, provider, kidsSafe, day)
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
         // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
         val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }
@@ -337,11 +632,17 @@ class MovieChannels @Inject constructor(
             val (held, gen) = lineupLock.withLock { lineups[cacheKey] to catalogGen }
             if (held != null) return@build held
             val dayEnd = MovieChannelSchedule.nextDayStartMs(dayStart, zone)
+            // A custom day built while a series couldn't be looked up is shown, not kept: the next ask
+            // builds it again with the series in.
+            var complete = true
             val slots = withContext(Dispatchers.IO) {
                 when (channel.kind) {
                     Kind.MOVIES -> movieLineup(channel, repository.movieChannelMovies(channel.categoryId), provider, day, dayStart, dayEnd)
                     Kind.GENRE -> movieLineup(channel, genreMovies(channel), provider, day, dayStart, dayEnd)
                     Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd)
+                    Kind.CUSTOM -> channel.custom?.let { def ->
+                        customLineup(def, provider, day, dayStart, dayEnd).also { complete = it.second }.first
+                    } ?: emptyList()
                 }
             }
             // Built while the login changed: it may mix two providers' answers, so it isn't kept.
@@ -349,7 +650,7 @@ class MovieChannels @Inject constructor(
             lineupLock.withLock {
                 // An empty line-up may be a provider hiccup: build it again next time.
                 // Begun before a refresh finished: may play removed films, so build it again next time.
-                if (slots.isNotEmpty() && sameLogin && gen == catalogGen) lineups[cacheKey] = slots
+                if (slots.isNotEmpty() && sameLogin && gen == catalogGen && complete) lineups[cacheKey] = slots
                 buildLocks.remove(cacheKey)
             }
             if (sameLogin) slots else emptyList()
@@ -424,14 +725,18 @@ class MovieChannels @Inject constructor(
     }
 
     // Kept per provider login: two providers can use the same series id for different shows.
-    private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> {
+    private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> =
+        episodesOrNull(provider, seriesId, seriesName, cover) ?: emptyList()
+
+    /** [episodes], or null when the provider couldn't be asked (not the same as a series with none). */
+    private suspend fun episodesOrNull(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title>? {
         val key = "$provider|$seriesId"
         synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
         val gen = catalogGen
         val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
         // Asked with whatever login is current: if that's no longer [provider], it isn't this one's.
-        if (repository.movieChannelProvider() != provider) return emptyList()
-        val data = (info as? Resource.Success)?.data ?: return emptyList()
+        if (repository.movieChannelProvider() != provider) return null
+        val data = (info as? Resource.Success)?.data ?: return null
         val list = data.episodes.orEmpty().values.flatten()
             .sortedWith(compareBy({ it.season }, { it.episodeNum }))
             .map { e ->
@@ -530,7 +835,18 @@ class MovieChannels @Inject constructor(
         fun refreshMessage(movies: String, series: String): String = "Refreshed: $movies · $series"
 
         fun tabs(channels: List<Channel>): List<MovieGenres.Genre> =
-            channels.filter { it.kind == Kind.GENRE }.mapNotNull { MovieGenres.byId(it.categoryId) }.distinctBy { it.id }
+            (if (channels.any { it.kind == Kind.CUSTOM }) listOf(MY_CHANNELS_TAB) else emptyList()) +
+                channels.filter { it.kind == Kind.GENRE }.mapNotNull { MovieGenres.byId(it.categoryId) }.distinctBy { it.id }
+
+        /** The My Channels tab: the user's own channels, first after All. */
+        const val MY_CHANNELS = "mine"
+        val MY_CHANNELS_TAB = MovieGenres.Genre(MY_CHANNELS, "My Channels", Regex("(?!)"))
+
+        /** My Channels' channel list starts at a thousand (see [CustomChannel.firstNumber]). */
+        fun customChannels(defs: List<CustomChannel>, builtInCount: Int): List<Channel> {
+            val first = CustomChannel.firstNumber(builtInCount)
+            return defs.mapIndexed { i, d -> Channel(d.id, first + i, d.name, Kind.CUSTOM, "", emptyList(), custom = d) }
+        }
 
         /**
          * Whether [channel] shows under genre tab [tabId] (null: All): the genre channel itself, and
@@ -538,6 +854,8 @@ class MovieChannels @Inject constructor(
          */
         fun inTab(channel: Channel, tabId: String?): Boolean {
             if (tabId == null) return true
+            // My Channels only under its own tab, whatever their names say.
+            if (tabId == MY_CHANNELS || channel.kind == Kind.CUSTOM) return tabId == MY_CHANNELS && channel.kind == Kind.CUSTOM
             if (channel.kind == Kind.GENRE) return channel.categoryId == tabId
             return MovieGenres.byId(tabId)?.category?.containsMatchIn(channel.name) == true
         }
@@ -579,6 +897,12 @@ class MovieChannels @Inject constructor(
         private const val KEY_US_ONLY = "us_only"
         private const val HOLIDAY_CHECK_MS = 10 * 60_000L
         private const val PREFETCH = 14
+        /** A custom channel's films at most (whole categories can be huge): enough for weeks without a repeat. */
+        private const val MAX_POOL = 5000
+        private const val MATCH_LIMIT = 300
+        private const val MAX_DAY_TITLES = 400
+        /** A custom channel works out at most this many missed days for real (older ones are estimated). */
+        private const val MAX_CATCH_UP_DAYS = 7L
         private const val MAX_REQUESTS = 6
         private const val MAX_LINEUPS = 160
         private const val MAX_SERIES_CACHED = 200

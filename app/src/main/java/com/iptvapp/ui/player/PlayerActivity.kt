@@ -909,6 +909,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 // so a title ending carries on with this channel instead of the tab's first.
                 val list = if (inTab.any { it.key == key }) inTab else all
                 if (list.isEmpty()) return@run
+                // One of My Channels deleted or turned off while it played: its title finished, then
+                // the channel list carries on (the first channel of the tab), saying why.
+                if (!quiet && list.none { it.key == key } && com.iptvapp.data.moviechannels.CustomChannel.isCustomKey(key)) {
+                    Toast.makeText(this@PlayerActivity, "That channel was deleted or turned off. Moving on to another channel.", Toast.LENGTH_LONG).show()
+                }
                 var i = list.indexOfFirst { it.key == key }.coerceAtLeast(0)
                 val step = if (delta < 0) -1 else 1
                 for (attempt in 0 until list.size) {

@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Create / edit one of My Channels (CustomChannelEditorActivity) in four steps: Name, Content,
+     Order, Preview. One step shows at a time; Back and Next sit at the bottom on every step. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rack_bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="6dp">
+
+        <ImageButton
+            android:id="@+id/btnCceClose"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/rack_row_bg"
+            android:contentDescription="Close without saving"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_player_back"
+            app:tint="@color/rack_text" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvCceTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:letterSpacing="0.12"
+                android:maxLines="1"
+                android:text="CREATE A CHANNEL"
+                android:textColor="@color/oled_cyan_primary"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/tvCceStep"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:fontFamily="@font/barlow_condensed_semibold"
+                android:letterSpacing="0.08"
+                android:maxLines="1"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:paddingHorizontal="16dp">
+
+        <!-- Step 1: name, icon and colour. -->
+        <ScrollView
+            android:id="@+id/panelCceName"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:labelFor="@+id/etCceName"
+                    android:text="What should your channel be called?" />
+
+                <TextView
+                    style="@style/CcBody"
+                    android:layout_marginBottom="8dp"
+                    android:text="For example: Friday Night Action, Marvel Marathon or Cozy Classics." />
+
+                <EditText
+                    android:id="@+id/etCceName"
+                    style="@style/CcEdit"
+                    android:hint="Channel name"
+                    android:imeOptions="actionNext"
+                    android:maxLength="30" />
+
+                <TextView
+                    android:id="@+id/tvCceNameError"
+                    style="@style/CcBody"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="#FFB4A8"
+                    android:visibility="gone" />
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:layout_marginTop="18dp"
+                    android:text="Icon" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowCceIcons"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:layout_marginTop="18dp"
+                    android:text="Colour" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowCceColors"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- Step 2: what it plays. A source chip row picks which list shows below. -->
+        <LinearLayout
+            android:id="@+id/panelCceContent"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvCceChosen"
+                style="@style/CcBody"
+                android:accessibilityLiveRegion="polite"
+                android:maxLines="2"
+                android:textColor="@color/rack_text" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/rowCceSources"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/tvCceSourceNote"
+                style="@style/CcBody"
+                android:layout_marginTop="6dp"
+                android:maxLines="3" />
+
+            <EditText
+                android:id="@+id/etCceSearch"
+                style="@style/CcEdit"
+                android:layout_marginTop="6dp"
+                android:imeOptions="actionSearch"
+                android:inputType="text" />
+
+            <TextView
+                android:id="@+id/btnCceFavorites"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/rack_row_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow"
+                android:minHeight="56dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="14dp"
+                android:textColor="@color/rack_text"
+                android:textSize="17sp"
+                android:visibility="gone" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="6dp"
+                android:layout_weight="1">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvCcePicks"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:paddingBottom="8dp" />
+
+                <TextView
+                    android:id="@+id/tvCceListEmpty"
+                    style="@style/CcBody"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:padding="16dp"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- Step 3: order. -->
+        <LinearLayout
+            android:id="@+id/panelCceOrder"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView style="@style/CcHeading" android:text="How should it play?" />
+
+            <TextView
+                android:id="@+id/btnCceShuffle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/rack_row_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow"
+                android:minHeight="56dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="14dp"
+                android:textColor="@color/rack_text"
+                android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/btnCceInOrder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/rack_row_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow"
+                android:minHeight="56dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="14dp"
+                android:textColor="@color/rack_text"
+                android:textSize="17sp" />
+
+            <TextView
+                android:id="@+id/tvCceOrderNote"
+                style="@style/CcBody"
+                android:layout_marginTop="8dp" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvCceOrder"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="6dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingBottom="8dp" />
+        </LinearLayout>
+
+        <!-- Step 4: preview. -->
+        <ScrollView
+            android:id="@+id/panelCcePreview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    android:id="@+id/tvCcePreviewName"
+                    style="@style/CcHeading"
+                    android:textSize="22sp" />
+
+                <TextView
+                    android:id="@+id/tvCcePreviewSummary"
+                    style="@style/CcBody"
+                    android:layout_marginTop="4dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/rack_text"
+                    android:textSize="16sp" />
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:layout_marginTop="16dp"
+                    android:text="Coming up today" />
+
+                <TextView
+                    android:id="@+id/tvCcePreviewList"
+                    style="@style/CcBody"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="4dp"
+                    android:textSize="15sp" />
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/rack_surface"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
+
+        <TextView
+            android:id="@+id/btnCceBack"
+            style="@style/CcButton"
+            android:text="BACK" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnCceNext"
+            style="@style/CcPrimaryButton"
+            android:layout_marginEnd="0dp"
+            android:paddingHorizontal="24dp"
+            android:text="NEXT" />
+    </LinearLayout>
+</LinearLayout>

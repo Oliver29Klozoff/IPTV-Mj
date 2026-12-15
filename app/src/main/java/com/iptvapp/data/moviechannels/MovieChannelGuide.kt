@@ -221,7 +221,8 @@ object MovieChannelGuide {
  * - [cancel] / [forget] drop work in flight; an answer that still arrives afterwards is not kept.
  * - The answers belong to one schedule owner (the provider login and kids-safe setting): a request
  *   under another owner forgets everything first, so one login's schedule never shows under another.
- * - A row with nothing scheduled is asked again after [MovieChannelPeek.RETRY_UNAVAILABLE_MS].
+ * - A row with nothing scheduled, or one [kept] says wasn't kept (built while a series couldn't be
+ *   looked up), is asked again after [MovieChannelPeek.RETRY_UNAVAILABLE_MS].
  *
  * Main-thread only.
  */
@@ -231,12 +232,18 @@ class MovieChannelLineupLoader(
     private val clock: () -> Long = System::currentTimeMillis,
     maxConcurrent: Int = MAX_CONCURRENT,
     private val cacheLimit: Int = CACHE_LIMIT,
+    private val kept: suspend (Cell) -> Boolean = { true },
 ) {
     /** One row of one guide page: [channel]'s line-up for the schedule day starting [dayStartMs]. */
     data class Cell(val channel: MovieChannels.Channel, val dayStartMs: Long)
 
     sealed class Row {
-        data class Loaded(val slots: List<MovieChannelSchedule.Slot<MovieChannels.Title>>) : Row()
+        /** [partial]: built without everything (a series lookup failed), so asked again later. */
+        data class Loaded(
+            val slots: List<MovieChannelSchedule.Slot<MovieChannels.Title>>,
+            val partial: Boolean = false,
+            val atMs: Long = 0L,
+        ) : Row()
         data class Empty(val atMs: Long) : Row()
     }
 
@@ -253,7 +260,10 @@ class MovieChannelLineupLoader(
 
     val inFlight: Int get() = loading.size
 
-    private fun stale(row: Row, now: Long) = row is Row.Empty && now - row.atMs >= MovieChannelPeek.RETRY_UNAVAILABLE_MS
+    private fun stale(row: Row, now: Long) = when (row) {
+        is Row.Empty -> now - row.atMs >= MovieChannelPeek.RETRY_UNAVAILABLE_MS
+        is Row.Loaded -> row.partial && now - row.atMs >= MovieChannelPeek.RETRY_UNAVAILABLE_MS
+    }
 
     /**
      * Asks for each of [cells] with no answer yet, in order (the rows on screen first); [onLoaded]
@@ -274,8 +284,12 @@ class MovieChannelLineupLoader(
             if (held != null && !stale(held, now)) continue
             if (loading[c]?.isActive == true) continue
             loading[c] = scope.launch {
+                var partial = false
                 val slots = try {
-                    permits.withPermit { if (gen == generation) fetch(c) else emptyList() }
+                    permits.withPermit {
+                        if (gen != generation) return@withPermit emptyList()
+                        fetch(c).also { if (it.isNotEmpty()) partial = !kept(c) }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -284,7 +298,7 @@ class MovieChannelLineupLoader(
                 if (gen != generation) return@launch
                 if (loading[c] === coroutineContext[Job]) loading.remove(c)
                 if (cache.size >= cacheLimit) cache.keys.retainAll(window)
-                cache[c] = if (slots.isEmpty()) Row.Empty(clock()) else Row.Loaded(slots)
+                cache[c] = if (slots.isEmpty()) Row.Empty(clock()) else Row.Loaded(slots, partial, clock())
                 onLoaded(c)
             }
         }

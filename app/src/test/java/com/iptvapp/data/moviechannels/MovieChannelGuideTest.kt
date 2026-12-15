@@ -490,6 +490,37 @@ class MovieChannelGuideTest {
     }
 
     @Test
+    fun aRowBuiltWithoutEverythingIsShownThenAskedAgainAfterFiveMinutes() = runTest {
+        var now = 0L
+        var settled = false
+        val fake = FakeLineups()
+        val c = Cell(channels[0], today)
+        fake.answers[c] = { listOf(slot(if (settled) "with-series" else "movies-only", 0L, 24 * hour)) }
+        val scope = loaderScope()
+        val loader = MovieChannelLineupLoader(scope, fake::lineup, { now }, kept = { settled })
+        loader.request("A", listOf(c)) {}
+        advanceUntilIdle()
+        assertTrue((loader.row(c) as Row.Loaded).partial)
+        settled = true
+        now += MovieChannelPeek.RETRY_UNAVAILABLE_MS - 1
+        loader.request("A", listOf(c)) {}
+        advanceUntilIdle()
+        assertEquals(1, fake.asked.size)
+        now += 1
+        loader.request("A", listOf(c)) {}
+        advanceUntilIdle()
+        val row = loader.row(c) as Row.Loaded
+        assertEquals("with-series", row.slots.single().item.id)
+        assertFalse(row.partial)
+        // Kept now: never asked again.
+        now += 10 * MovieChannelPeek.RETRY_UNAVAILABLE_MS
+        loader.request("A", listOf(c)) {}
+        advanceUntilIdle()
+        assertEquals(2, fake.asked.size)
+        scope.stop()
+    }
+
+    @Test
     fun aFullCacheKeepsTheRowsOnScreen() = runTest {
         val fake = FakeLineups()
         val all = cells(today) + cells(tomorrow)
