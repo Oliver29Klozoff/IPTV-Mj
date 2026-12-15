@@ -361,21 +361,27 @@ class MovieChannels @Inject constructor(
         day: Long,
         start: Long,
         end: Long,
-    ): List<MovieChannelSchedule.Slot<Title>> {
+    ): Pair<List<MovieChannelSchedule.Slot<Title>>, Boolean> {
         val pool = customPool(def)
-        if (pool.entries.isEmpty()) return emptyList()
+        if (pool.entries.isEmpty()) return emptyList<MovieChannelSchedule.Slot<Title>>() to true
         loadRuntimes(provider)
-        // Each series' episodes: one request per series, kept.
+        // Each series' episodes: one request per series, kept. One that couldn't be asked makes
+        // the day incomplete: shown for now, but neither kept nor used to move the channel on.
         val episodesOf = HashMap<Int, List<Title>>()
-        for ((id, show) in pool.shows) episodesOf[id] = episodes(provider, id, show.name.trim(), show.cover)
+        var complete = true
+        for ((id, show) in pool.shows) {
+            val eps = episodesOrNull(provider, id, show.name.trim(), show.cover)
+            if (eps == null) complete = false
+            episodesOf[id] = eps.orEmpty()
+        }
         val profile = repository.movieChannelProfile()
-        val from = customProgress(def, pool, episodesOf, provider, profile, day)
+        val from = customProgress(def, pool, episodesOf, provider, profile, day, commit = complete)
         val (slots, next) = planCustomDay(def, pool, episodesOf, provider, day, start, end, from)
         // Tomorrow starts where today stops (only once today is worked out for real).
-        if (slots.isNotEmpty() && repository.movieChannelProvider() == provider) {
+        if (complete && slots.isNotEmpty() && repository.movieChannelProvider() == provider) {
             customStore.saveProgress(provider, profile, def, day + 1, next)
         }
-        return slots
+        return slots to complete
     }
 
     /** Where [def]'s [day] starts: kept from the day before, or worked out from the last day kept. */
@@ -386,6 +392,7 @@ class MovieChannels @Inject constructor(
         provider: String,
         profile: String,
         day: Long,
+        commit: Boolean,
     ): CustomProgress {
         val kept = customStore.progress(provider, profile, def)
         kept[day]?.let { return it }
@@ -409,7 +416,7 @@ class MovieChannels @Inject constructor(
             val (_, next) = planCustomDay(def, pool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p)
             d++
             p = next
-            if (repository.movieChannelProvider() == provider) customStore.saveProgress(provider, profile, def, d, p)
+            if (commit && repository.movieChannelProvider() == provider) customStore.saveProgress(provider, profile, def, d, p)
         }
         return p
     }
@@ -602,12 +609,17 @@ class MovieChannels @Inject constructor(
             val (held, gen) = lineupLock.withLock { lineups[cacheKey] to catalogGen }
             if (held != null) return@build held
             val dayEnd = MovieChannelSchedule.nextDayStartMs(dayStart, zone)
+            // A custom day built while a series couldn't be looked up is shown, not kept: the next ask
+            // builds it again with the series in.
+            var complete = true
             val slots = withContext(Dispatchers.IO) {
                 when (channel.kind) {
                     Kind.MOVIES -> movieLineup(channel, repository.movieChannelMovies(channel.categoryId), provider, day, dayStart, dayEnd)
                     Kind.GENRE -> movieLineup(channel, genreMovies(channel), provider, day, dayStart, dayEnd)
                     Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd)
-                    Kind.CUSTOM -> channel.custom?.let { customLineup(it, provider, day, dayStart, dayEnd) } ?: emptyList()
+                    Kind.CUSTOM -> channel.custom?.let { def ->
+                        customLineup(def, provider, day, dayStart, dayEnd).also { complete = it.second }.first
+                    } ?: emptyList()
                 }
             }
             // Built while the login changed: it may mix two providers' answers, so it isn't kept.
@@ -615,7 +627,7 @@ class MovieChannels @Inject constructor(
             lineupLock.withLock {
                 // An empty line-up may be a provider hiccup: build it again next time.
                 // Begun before a refresh finished: may play removed films, so build it again next time.
-                if (slots.isNotEmpty() && sameLogin && gen == catalogGen) lineups[cacheKey] = slots
+                if (slots.isNotEmpty() && sameLogin && gen == catalogGen && complete) lineups[cacheKey] = slots
                 buildLocks.remove(cacheKey)
             }
             if (sameLogin) slots else emptyList()
@@ -690,14 +702,18 @@ class MovieChannels @Inject constructor(
     }
 
     // Kept per provider login: two providers can use the same series id for different shows.
-    private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> {
+    private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> =
+        episodesOrNull(provider, seriesId, seriesName, cover) ?: emptyList()
+
+    /** [episodes], or null when the provider couldn't be asked (not the same as a series with none). */
+    private suspend fun episodesOrNull(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title>? {
         val key = "$provider|$seriesId"
         synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
         val gen = catalogGen
         val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
         // Asked with whatever login is current: if that's no longer [provider], it isn't this one's.
-        if (repository.movieChannelProvider() != provider) return emptyList()
-        val data = (info as? Resource.Success)?.data ?: return emptyList()
+        if (repository.movieChannelProvider() != provider) return null
+        val data = (info as? Resource.Success)?.data ?: return null
         val list = data.episodes.orEmpty().values.flatten()
             .sortedWith(compareBy({ it.season }, { it.episodeNum }))
             .map { e ->

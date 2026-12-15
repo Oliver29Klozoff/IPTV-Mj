@@ -43,6 +43,8 @@ class CustomMovieChannelsTest {
     private val vodInfoCalls = AtomicInteger()
     /** The fake provider's running time for each film (90 minutes unless set). */
     @Volatile private var runtimeOf: (Int) -> Int = { 5400 }
+    /** The provider's series lookups fail (a passing outage). */
+    @Volatile private var seriesDown = false
 
     // Eight half-hour episodes, listed out of order across two seasons.
     @Volatile private var seriesInfo = """{"info":{"name":"Show"},"episodes":{
@@ -66,7 +68,7 @@ class CustomMovieChannelsTest {
             val request = chain.request()
             val body = when (request.url.queryParameter("action")) {
                 "get_vod_info" -> { vodInfoCalls.incrementAndGet(); """{"info":{"duration_secs":${runtimeOf(request.url.queryParameter("vod_id")!!.toInt())}}}""" }
-                "get_series_info" -> seriesInfo
+                "get_series_info" -> if (seriesDown) "not json" else seriesInfo
                 else -> "[]"
             }
             okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
@@ -314,6 +316,19 @@ class CustomMovieChannelsTest {
             episodes += ids(whole).filter { it.startsWith("e") }
         }
         episodes.zipWithNext().forEach { (a, b) -> assertEquals("$a then $b", order[(order.indexOf(a) + 1) % order.size], b) }
+    }
+
+    @Test
+    fun aSeriesThatCouldntBeLookedUpComesBackOnceItCan() = runBlocking {
+        seriesDown = true
+        val m = mc()
+        val c = m.saveCustom(def("s7", "v1"))!!
+        val without = ids(m.lineup(m.custom(c.id), july))
+        assertTrue(without.isNotEmpty())
+        assertTrue(without.none { it.startsWith("e") })
+        // Back up: the same day is built again, with the series in.
+        seriesDown = false
+        assertTrue(ids(m.lineup(m.custom(c.id), july)).any { it.startsWith("e") })
     }
 
     @Test

@@ -329,8 +329,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
         inner class Holder(val b: ItemMovieChannelBinding) : RecyclerView.ViewHolder(b.root) {
             var job: Job? = null
-            /** The number's own colour, before a custom channel tinted it (rows are reused). */
-            private var numberColor: Int? = null
+            /** The number's own colour, taken before any channel is shown (rows are reused). */
+            private val numberColor: Int = b.tvMcNumber.currentTextColor
 
             fun bind(channel: MovieChannels.Channel) {
                 b.tvMcNumber.text = channel.number.toString()
@@ -345,7 +345,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 b.tvMcChannel.text = label + (custom?.let { it.icon + " " } ?: "") + channel.name.uppercase()
                 // My Channels show their colour on the number; the others keep the theme's.
                 if (custom != null) b.tvMcNumber.setTextColor(custom.color)
-                else b.tvMcNumber.setTextColor(numberColor ?: b.tvMcNumber.currentTextColor.also { numberColor = it })
+                else b.tvMcNumber.setTextColor(numberColor)
                 // Hold (long-press, or hold OK on a remote) to edit one of My Channels.
                 if (custom != null) b.root.setOnLongClickListener {
                     myChannels.launch(CustomChannelEditorActivity.editIntent(this@MovieChannelsActivity, custom.id))
