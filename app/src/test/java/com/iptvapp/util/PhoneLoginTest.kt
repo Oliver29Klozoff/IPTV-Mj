@@ -254,4 +254,28 @@ class PhoneLoginTest {
         val noUser = android.util.Base64.encodeToString("""{"s":"http://p.tv"}""".toByteArray(), android.util.Base64.URL_SAFE)
         assertNull(LoginShareCode.decode(noUser))
     }
+
+    @Test
+    fun aReplyThatNeverReachedThePhoneLetsItSendAgain() {
+        val s = server()
+        val lost = post(s, good)
+        assertEquals(LanFormServer.State.WORKING, s.state)
+        // The phone disconnected while the answer was being written: the login is never used.
+        s.deliveryFailed(lost)
+        assertEquals(LanFormServer.State.WAITING, s.state)
+        assertEquals("200 OK", post(s, good).status)
+    }
+
+    @Test
+    fun aFailedReplyWithoutAResultChangesNothing() {
+        val s = server()
+        post(s, good)
+        val refused = post(s, good)
+        assertNull(refused.deliver)
+        s.deliveryFailed(refused)
+        assertEquals(LanFormServer.State.WORKING, s.state)
+        s.markDone("Signed in.")
+        s.deliveryFailed(post(s, good))
+        assertEquals(LanFormServer.State.DONE, s.state)
+    }
 }
