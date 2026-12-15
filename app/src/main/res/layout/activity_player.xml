@@ -377,6 +377,22 @@
             android:gravity="end|center_vertical"
             android:orientation="horizontal">
 
+        <!-- Movie Channels: play the title on now from its start; the channel's next titles move
+             later to match. Back to schedule undoes it (shown once a channel was started over). -->
+        <Button
+            android:id="@+id/btnMcStartOver"
+            style="@style/PlayerChip"
+            android:contentDescription="Start over. Plays this from the beginning; the channel's next titles move later."
+            android:text="⟲ Start over"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btnMcOnSchedule"
+            style="@style/PlayerChip"
+            android:contentDescription="Back to schedule. Joins the channel where its normal schedule is."
+            android:text="Back to schedule"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/btnTracks"
             style="@style/PlayerChip"

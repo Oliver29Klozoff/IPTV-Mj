@@ -75,6 +75,11 @@ class MovieChannels @Inject constructor(
         val rotations: Int = 1,
         /** My Channels: the definition this channel was listed with (its revision included). */
         val custom: CustomChannel? = null,
+        /**
+         * Start over: how far this channel's whole schedule runs behind the clock (0 = on schedule).
+         * Restarting a title pushes everything after it back by the same amount.
+         */
+        val delayMs: Long = 0L,
     )
 
     /** One thing a channel plays: a movie, or one episode of a series. */
@@ -236,7 +241,46 @@ class MovieChannels @Inject constructor(
         // My Channels near the top: right after the holiday channels (first in the season), else
         // first. They keep their own numbers (1001 on), so the built-in channels' numbers never move.
         val holidays = builtIn.takeWhile { it.kind == Kind.GENRE && it.categoryId == MovieGenres.CHRISTMAS }.size
-        builtIn.take(holidays) + mine + builtIn.drop(holidays)
+        val listed = builtIn.take(holidays) + mine + builtIn.drop(holidays)
+        val delays = delays()
+        if (delays.isEmpty()) listed else listed.map { c -> delays[c.key]?.let { c.copy(delayMs = it) } ?: c }
+    }
+
+    // ---- Start over: a channel's schedule pushed back so the title on now plays from its start ----
+
+    /** Where this login and profile's delays are kept (in [settings]), one key per channel after it. */
+    private suspend fun delayPrefix(): String? {
+        val provider = repository.movieChannelProvider() ?: return null
+        return "delay/${CustomChannelStore.hash(provider)}/${repository.movieChannelProfile()}/"
+    }
+
+    /** Channel key → how far behind the clock it runs, for this login and profile. */
+    private suspend fun delays(): Map<String, Long> {
+        val prefix = delayPrefix() ?: return emptyMap()
+        return settings.all.mapNotNull { (k, v) ->
+            if (!k.startsWith(prefix) || v !is Long || v <= 0L) null else k.removePrefix(prefix) to v
+        }.toMap()
+    }
+
+    /**
+     * Start over: [channel]'s title on at [nowMs] plays again from its start, and everything after it
+     * moves back by the same amount, so the next title begins when this one ends. Kept (per login and
+     * profile) until [backToSchedule]. The channel as it is now listed, or null with nothing on.
+     */
+    suspend fun startOver(channel: Channel, nowMs: Long = System.currentTimeMillis()): Channel? {
+        val prefix = delayPrefix() ?: return null
+        val slot = MovieChannelSchedule.playingAt(lineup(channel, nowMs), nowMs) ?: return null
+        val delay = channel.delayMs + (nowMs - slot.startMs).coerceAtLeast(0L)
+        settings.edit().putLong(prefix + channel.key, delay).commit()
+        _generation.value++
+        return channel.copy(delayMs = delay)
+    }
+
+    /** Back on the channel's own schedule (as every other device shows it). */
+    suspend fun backToSchedule(channel: Channel): Channel {
+        delayPrefix()?.let { settings.edit().remove(it + channel.key).commit() }
+        _generation.value++
+        return channel.copy(delayMs = 0L)
     }
 
     // ---- My Channels: the user's own channels (CustomChannel), kept per provider login and profile ----
@@ -600,6 +644,12 @@ class MovieChannels @Inject constructor(
      * refresh or login change part-way): the guide asks for that row again later.
      */
     suspend fun lineupKept(channel: Channel, nowMs: Long): Boolean {
+        if (channel.delayMs <= 0L) return dayKept(channel, nowMs)
+        val at = nowMs - channel.delayMs
+        return dayKept(channel, at) && dayKept(channel, MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(at, zone), zone))
+    }
+
+    private suspend fun dayKept(channel: Channel, nowMs: Long): Boolean {
         val key = lineupKey(channel, nowMs) ?: return false
         return lineupLock.withLock { lineups.containsKey(key) }
     }
@@ -624,7 +674,23 @@ class MovieChannels @Inject constructor(
         return "$provider|$kidsSafe|${channel.key}|$pool|$day"
     }
 
+    /**
+     * What [channel] plays around [nowMs], on the clock. On schedule: the schedule day holding it.
+     * Started over ([Channel.delayMs]): its own schedule as of that much earlier, that day and the
+     * next, moved later by the delay, so every time from [nowMs] to the end of its day is covered.
+     */
     suspend fun lineup(channel: Channel, nowMs: Long): List<MovieChannelSchedule.Slot<Title>> {
+        val delay = channel.delayMs
+        if (delay <= 0L) return dayLineup(channel, nowMs)
+        val at = nowMs - delay
+        val first = dayLineup(channel, at)
+        if (first.isEmpty()) return emptyList()
+        val second = dayLineup(channel, MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(at, zone), zone))
+        return (first + second).map { it.copy(startMs = it.startMs + delay, endMs = it.endMs + delay) }
+    }
+
+    /** The schedule day's line-up [nowMs] falls in, built once per channel and day (no delay). */
+    private suspend fun dayLineup(channel: Channel, nowMs: Long): List<MovieChannelSchedule.Slot<Title>> {
         val provider = repository.movieChannelProvider() ?: return emptyList()
         val dayStart = MovieChannelSchedule.dayStartMs(nowMs, zone)
         val day = MovieChannelSchedule.dayNumber(dayStart, zone)

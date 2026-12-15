@@ -152,6 +152,64 @@ class CustomMovieChannelsTest {
     }
 
     @Test
+    fun startOverPlaysTheTitleFromItsStartAndMovesTheRestOfTheChannelLater() = runBlocking {
+        val m = mc()
+        val action = m.channels(july).first { it.key == "g:action" }
+        val before = m.lineup(action, july)
+        val on = MovieChannelSchedule.playingAt(before, july)!!
+        val next = MovieChannelSchedule.nextAfter(before, july)!!
+        val into = july - on.startMs
+        assertTrue(into > 0)
+
+        val moved = m.startOver(action, july)!!
+        assertEquals(into, moved.delayMs)
+        // Listed with the delay (the guide, list and Quick Peek all read channels()), kept after a restart.
+        assertEquals(into, mc().channels(july).first { it.key == "g:action" }.delayMs)
+        val after = m.lineup(moved, july)
+        val nowOn = MovieChannelSchedule.playingAt(after, july)!!
+        assertEquals(on.item.id, nowOn.item.id)
+        assertEquals(july, nowOn.startMs)
+        val nextOn = MovieChannelSchedule.nextAfter(after, july)!!
+        assertEquals(next.item.id, nextOn.item.id)
+        assertEquals(next.startMs + into, nextOn.startMs)
+        // Other channels keep their times.
+        val other = m.channels(july).first { it.kind == MovieChannels.Kind.MOVIES }
+        assertEquals(0L, other.delayMs)
+
+        // Started over again later: the delays add up.
+        val later = july + 600_000L
+        val again = m.startOver(moved, later)!!
+        assertEquals(into + 600_000L, again.delayMs)
+        assertEquals(later, MovieChannelSchedule.playingAt(m.lineup(again, later), later)!!.startMs)
+
+        // Back to schedule: what every other device shows.
+        val back = m.backToSchedule(again)
+        assertEquals(0L, back.delayMs)
+        assertEquals(0L, m.channels(july).first { it.key == "g:action" }.delayMs)
+        assertEquals(ids(before), ids(m.lineup(back, july)))
+    }
+
+    @Test
+    fun aStartedOverChannelStillFillsTheWholeGuideDayWithoutGaps() = runBlocking {
+        val m = mc()
+        val c = m.saveCustom(def("v1", "v2", "v3"))!!
+        val moved = m.startOver(m.custom(c.id), july)!!
+        val dayStart = MovieChannelSchedule.dayStartMs(july, zone)
+        val dayEnd = MovieChannelSchedule.nextDayStartMs(dayStart, zone)
+        for (at in listOf(dayStart, july)) {
+            val slots = m.lineup(moved, at)
+            assertTrue(slots.first().startMs <= at)
+            assertTrue(slots.last().endMs >= dayEnd)
+            slots.zipWithNext().forEach { (x, y) -> assertEquals(x.endMs, y.startMs) }
+        }
+        assertTrue(m.lineupKept(moved, dayStart))
+        // Another profile has its own schedule.
+        m.startOver(m.channels(july).first { it.key == "g:action" }, july)
+        prefs.switchProfilePrefs("kid-profile", kids = false, removeNames = emptySet()) {}
+        assertEquals(0L, m.channels(july).first { it.key == "g:action" }.delayMs)
+    }
+
+    @Test
     fun aChannelIsKeptAcrossRestarts() = runBlocking {
         val saved = mc().saveCustom(def("v1", "s7", name = "Saturday"))!!
         // A new MovieChannels: the app started again.
