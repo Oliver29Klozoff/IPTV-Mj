@@ -37,6 +37,11 @@ data class CustomChannel(
     val revision: Int = 1,
     /** The schedule day its content was set ([MovieChannelSchedule.dayNumber]): where it starts playing from the top. */
     val createdDay: Long = 0L,
+    /**
+     * Smart Movie Channels' preferences (release years, rating) also choose among the movies its
+     * categories, favorites and title words bring in. Movies picked by hand always play.
+     */
+    val usePrefs: Boolean = false,
 ) {
     enum class Order {
         /** A new mix every day (series still play their episodes in order). */
@@ -49,7 +54,7 @@ data class CustomChannel(
 
     /** What the channel plays and how: its progress is kept for this, so a rename keeps it. */
     val contentKey: String
-        get() = CustomChannelStore.hash(listOf(picks.joinToString(","), categoryIds.joinToString(","), favorites, titleMatch.trim().lowercase(), order).joinToString("|"))
+        get() = CustomChannelStore.hash(listOf(picks.joinToString(","), categoryIds.joinToString(","), favorites, titleMatch.trim().lowercase(), order).joinToString("|") + if (usePrefs) "|smart" else "")
     val movieIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Movie>().map { it.streamId }
     val seriesIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Show>().map { it.seriesId }
 
@@ -63,7 +68,7 @@ data class CustomChannel(
         .put("favorites", favorites).put("match", titleMatch)
         .put("order", order.name)
         .put("color", color).put("icon", icon).put("enabled", enabled)
-        .put("revision", revision).put("createdDay", createdDay)
+        .put("revision", revision).put("createdDay", createdDay).put("usePrefs", usePrefs)
 
     companion object {
         const val KEY_PREFIX = "c:"
@@ -117,6 +122,7 @@ data class CustomChannel(
                 enabled = o.optBoolean("enabled", true),
                 revision = o.optInt("revision", 1).coerceAtLeast(1),
                 createdDay = o.optLong("createdDay", 0L),
+                usePrefs = o.optBoolean("usePrefs", false),
             )
         }
 

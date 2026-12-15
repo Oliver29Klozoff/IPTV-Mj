@@ -48,8 +48,11 @@ class MovieChannels @Inject constructor(
     private val repository: XtreamRepository,
 ) {
 
-    /** [CUSTOM]: one of My Channels, made by the user ([Channel.custom] says what it plays). */
-    enum class Kind { GENRE, MOVIES, SERIES, CUSTOM }
+    /**
+     * [CUSTOM]: one of My Channels, made by the user ([Channel.custom] says what it plays).
+     * [DECADE]: an optional decade channel ("80s Movies"), switched on in Movie Channel Preferences.
+     */
+    enum class Kind { GENRE, MOVIES, SERIES, CUSTOM, DECADE }
 
     /**
      * One channel. A category channel plays [categoryId]; a genre channel ([Kind.GENRE],
@@ -80,6 +83,8 @@ class MovieChannels @Inject constructor(
          * Restarting a title pushes everything after it back by the same amount.
          */
         val delayMs: Long = 0L,
+        /** A decade channel's decade (1980 for "80s Movies"); 0 otherwise. */
+        val decade: Int = 0,
     )
 
     /** One thing a channel plays: a movie, or one episode of a series. */
@@ -119,6 +124,18 @@ class MovieChannels @Inject constructor(
 
     private val settings get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val customStore by lazy { CustomChannelStore(context.getSharedPreferences(CustomChannelStore.PREFS, Context.MODE_PRIVATE)) }
+    private val smartStore by lazy { SmartPrefsStore(context.getSharedPreferences(SmartPrefsStore.PREFS, Context.MODE_PRIVATE)) }
+    /** Release years from the provider's movie info: id → (year, the schedule day it was learned). */
+    private val years = HashMap<String, LongArray>()
+    /** Channels whose movies the preferences filtered out entirely (the list says so). */
+    private val emptied = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private var popularCache: Pair<String, Set<String>>? = null
+    private val decadePools = HashMap<String, List<VodEntity>>()
+
+    /** The clock schedule days are counted from (tests set it). */
+    internal var clock: () -> Long = System::currentTimeMillis
+
+    private fun today(): Long = MovieChannelSchedule.dayNumber(MovieChannelSchedule.dayStartMs(clock(), zone), zone)
 
     // ---- Refresh: download the provider's movies and series again ----
 
@@ -241,7 +258,8 @@ class MovieChannels @Inject constructor(
         // My Channels near the top: right after the holiday channels (first in the season), else
         // first. They keep their own numbers (1001 on), so the built-in channels' numbers never move.
         val holidays = builtIn.takeWhile { it.kind == Kind.GENRE && it.categoryId == MovieGenres.CHRISTMAS }.size
-        val listed = builtIn.take(holidays) + mine + builtIn.drop(holidays)
+        val decades = decadeChannels(movies, builtIn.size)
+        val listed = builtIn.take(holidays) + mine + decades + builtIn.drop(holidays)
         val delays = delays()
         if (delays.isEmpty()) listed else listed.map { c -> delays[c.key]?.let { c.copy(delayMs = it) } ?: c }
     }
@@ -304,6 +322,196 @@ class MovieChannels @Inject constructor(
         return channel.copy(delayMs = 0L)
     }
 
+    // ---- Smart Movie Channels: preferences, Not Interested and decade channels ----
+
+    /**
+     * What a channel's day follows: [prefs] (null = plays its pool as before: series, holiday and
+     * classics channels, My Channels that didn't ask, days before Smart Movie Channels began) and
+     * the Not Interested movies counting that day. [signature] goes in the line-up's cache key.
+     */
+    private class SmartPlan(val prefs: SmartPrefs?, val excluded: List<Excluded>, val signature: String) {
+        fun withoutExcluded(movies: List<VodEntity>): List<VodEntity> {
+            if (excluded.isEmpty()) return movies
+            val ids = excluded.mapTo(HashSet()) { it.streamId }
+            val films = excluded.mapNotNullTo(HashSet()) { it.filmKey.takeIf { k -> k.isNotEmpty() } }
+            return movies.filter { it.streamId !in ids && (films.isEmpty() || MovieGenres.sameFilmKey(it.name) !in films) }
+        }
+    }
+
+    private suspend fun smartPlan(channel: Channel, provider: String, day: Long): SmartPlan {
+        if (channel.kind == Kind.SERIES) return SmartPlan(null, emptyList(), "")
+        val profile = repository.movieChannelProfile()
+        val excluded = smartStore.excluded(provider, profile).filter { day >= it.fromDay }
+        val prefs: SmartPrefs? = when {
+            channel.kind == Kind.CUSTOM -> if (channel.custom?.usePrefs == true) smartStore.global(profile).on(day) else null
+            usesPreferences(channel) && channel.kind == Kind.DECADE -> (smartStore.overrideOn(provider, profile, channel.key, day)
+                ?: smartStore.global(profile).on(day)).copy(minYear = channel.decade, maxYear = channel.decade + 9, includeUnknownYear = false)
+            !usesPreferences(channel) -> null
+            day < smartStore.smartFromDay(today()) -> null
+            else -> smartStore.overrideOn(provider, profile, channel.key, day) ?: smartStore.global(profile).on(day)
+        }
+        val ex = if (excluded.isEmpty()) "" else "x" + excluded.map { it.streamId }.sorted().hashCode()
+        return SmartPlan(prefs, excluded, (prefs?.signature?.hashCode()?.toString() ?: "-") + ex)
+    }
+
+    /** Release year of movie [id]: the provider's own date if learned before [day], else the title's. */
+    private fun knownYear(learned: Map<String, LongArray>, id: String, name: String, day: Long, currentYear: Int): Int? =
+        learned[id]?.takeIf { it[1] < day }?.get(0)?.toInt() ?: MovieFacts.yearFromTitle(name, currentYear)
+
+    /** [movies] (one copy per film) that [prefs] allow, in the day's weighted order. */
+    private suspend fun smartOrder(channel: Channel, movies: List<VodEntity>, provider: String, day: Long, prefs: SmartPrefs): List<Title> {
+        val currentYear = java.time.LocalDate.ofEpochDay(day).year
+        val popular = if (prefs.preferPopular) popularFilmKeys(provider) else emptySet()
+        val learned = runtimesLock.withLock { HashMap(years) }
+        val seen = HashSet<String>()
+        val facts = HashMap<String, SmartSelection.Facts>()
+        val titles = ArrayList<Title>()
+        for (m in movies) {
+            val film = MovieGenres.sameFilmKey(m.name)
+            if (!seen.add(film.ifEmpty { "#${m.streamId}" })) continue
+            val id = "v${m.streamId}"
+            val f = SmartSelection.Facts(knownYear(learned, id, m.name, day, currentYear), MovieFacts.rating10(m.rating), film.isNotEmpty() && film in popular)
+            if (!prefs.allows(f.year, f.rating)) continue
+            facts[id] = f
+            titles += Title(id, m.name.trim(), m.streamIcon, m.containerExtension, null, vodStreamId = m.streamId)
+        }
+        return SmartSelection.dayOrder(titles, { it.id }, { SmartSelection.weight(facts.getValue(it.id), prefs) }, channel.shuffleKey, day, prefs.reduceRepeats)
+    }
+
+    /** Films in the provider's own Popular / Trending / Top categories (bounded); empty when it has none. */
+    private suspend fun popularFilmKeys(provider: String): Set<String> {
+        val key = "$provider|${repository.movieChannelKidsSafe()}|$catalogGen"
+        synchronized(this) { popularCache?.takeIf { it.first == key }?.second }?.let { return it }
+        val out = HashSet<String>()
+        var rows = 0
+        for (c in repository.getVodCategories().first().filter { MovieFacts.isPopularCategory(it.categoryName) }) {
+            if (rows >= POPULAR_LIMIT) break
+            val list = repository.movieChannelMovies(c.categoryId)
+            rows += list.size
+            for (m in list) MovieGenres.sameFilmKey(m.name).takeIf { it.isNotEmpty() }?.let { out += it }
+        }
+        synchronized(this) { popularCache = key to out }
+        return out
+    }
+
+    /** The decade channels switched on that have enough films, numbered apart so nothing else moves. */
+    private suspend fun decadeChannels(categories: List<com.iptvapp.data.local.entities.CategoryEntity>, builtInCount: Int): List<Channel> {
+        val on = smartStore.decadeChannels(repository.movieChannelProfile())
+        if (on.isEmpty()) return emptyList()
+        // HD categories first, so a film in both plays its HD copy.
+        val ids = categories.sortedBy { MovieGenres.is4k(it.categoryName) }.map { it.categoryId }
+        val first = CustomChannel.firstNumber(builtInCount) + DECADE_NUMBER_OFFSET
+        return DECADES.filter { it in on }.mapNotNull { d ->
+            if (decadeMovies(ids, d).size < MIN_DECADE_FILMS) null
+            else Channel("d:$d", first + DECADES.indexOf(d), decadeName(d), Kind.DECADE, "decade-$d", ids, decade = d)
+        }
+    }
+
+    /**
+     * A decade channel's films: titles that state a year of [decade] ("Heat (1995)"), one copy each
+     * (HD first), from [categoryIds]. One bounded query, kept until the catalog or login changes.
+     */
+    private suspend fun decadeMovies(categoryIds: List<String>, decade: Int): List<VodEntity> {
+        val provider = repository.movieChannelProvider() ?: return emptyList()
+        val key = "$provider|${repository.movieChannelKidsSafe()}|$catalogGen|${categoryIds.hashCode()}|$decade"
+        synchronized(decadePools) { decadePools[key] }?.let { return it }
+        val currentYear = java.time.LocalDate.ofEpochDay(today()).year
+        val position = HashMap<String, Int>()
+        categoryIds.forEachIndexed { i, id -> position.putIfAbsent(id, i) }
+        val seen = HashSet<String>()
+        val list = repository.movieChannelMoviesOfDecade(decade, categoryIds, DECADE_QUERY_LIMIT)
+            .filter { m -> MovieFacts.yearFromTitle(m.name, currentYear)?.let { MovieFacts.decadeOf(it) == decade } == true }
+            .sortedBy { position[it.categoryId] ?: Int.MAX_VALUE }
+            .filter { seen.add(MovieGenres.sameFilmKey(it.name).ifEmpty { "#${it.streamId}" }) }
+        synchronized(decadePools) {
+            if (decadePools.size > 24) decadePools.clear()
+            decadePools[key] = list
+        }
+        return list
+    }
+
+    /** The preferences as last chosen (they may start tomorrow). */
+    suspend fun smartPrefs(): SmartPrefs = smartStore.global(repository.movieChannelProfile()).current
+
+    /** Saves the preferences: from tomorrow's schedule, or today's with [now] ("Apply now"). */
+    suspend fun setSmartPrefs(value: SmartPrefs, now: Boolean = false) {
+        smartStore.setGlobal(repository.movieChannelProfile(), value, today(), now)
+        _generation.value++
+    }
+
+    /** [channelKey]'s own preferences as last chosen, or null when it uses the global ones. */
+    suspend fun channelPrefs(channelKey: String): SmartPrefs? {
+        val provider = repository.movieChannelProvider() ?: return null
+        return smartStore.overrideChosen(provider, repository.movieChannelProfile(), channelKey)
+    }
+
+    /** Gives [channelKey] its own preferences (null: back to the global ones), from tomorrow or [now]. */
+    suspend fun setChannelPrefs(channelKey: String, value: SmartPrefs?, now: Boolean = false) {
+        val provider = repository.movieChannelProvider() ?: return
+        smartStore.setOverride(provider, repository.movieChannelProfile(), channelKey, value, today(), now)
+        _generation.value++
+    }
+
+    /** Whether a change waits for tomorrow's schedule. */
+    suspend fun smartPending(): Boolean {
+        val provider = repository.movieChannelProvider() ?: return false
+        return smartStore.hasPending(provider, repository.movieChannelProfile(), today())
+    }
+
+    /** Apply now: changes waiting for tomorrow count from today. What's playing keeps playing. */
+    suspend fun applySmartNow() {
+        val provider = repository.movieChannelProvider() ?: return
+        smartStore.applyNow(provider, repository.movieChannelProfile(), today())
+        _generation.value++
+    }
+
+    /**
+     * Not Interested: [title] (a movie) and its other copies of the same film stop being put on
+     * automatic channels from tomorrow's schedule (today's stays as shown). Not removed from the
+     * catalog, search or favorites; only this profile and provider. False for an episode.
+     */
+    suspend fun notInterested(title: Title): Boolean {
+        if (title.vodStreamId < 0 || title.episodeId != null) return false
+        val provider = repository.movieChannelProvider() ?: return false
+        val profile = repository.movieChannelProfile()
+        val list = smartStore.excluded(provider, profile).filterNot { it.streamId == title.vodStreamId }
+        val name = title.name.trim()
+        smartStore.setExcluded(provider, profile, list + Excluded(title.vodStreamId, MovieGenres.sameFilmKey(name), name, today() + 1))
+        _generation.value++
+        return true
+    }
+
+    suspend fun excludedMovies(): List<Excluded> {
+        val provider = repository.movieChannelProvider() ?: return emptyList()
+        return smartStore.excluded(provider, repository.movieChannelProfile())
+    }
+
+    /** Undo / restore: [streamId] may play on Movie Channels again. */
+    suspend fun restoreExcluded(streamId: Int) {
+        val provider = repository.movieChannelProvider() ?: return
+        val profile = repository.movieChannelProfile()
+        smartStore.setExcluded(provider, profile, smartStore.excluded(provider, profile).filterNot { it.streamId == streamId })
+        _generation.value++
+    }
+
+    suspend fun clearExcluded() {
+        val provider = repository.movieChannelProvider() ?: return
+        smartStore.setExcluded(provider, repository.movieChannelProfile(), emptyList())
+        _generation.value++
+    }
+
+    suspend fun decadeChannelsOn(): Set<Int> = smartStore.decadeChannels(repository.movieChannelProfile())
+
+    suspend fun setDecadeChannel(decade: Int, on: Boolean) {
+        val profile = repository.movieChannelProfile()
+        val now = smartStore.decadeChannels(profile)
+        smartStore.setDecadeChannels(profile, if (on) now + decade else now - decade)
+        _generation.value++
+    }
+
+    /** Whether [channel] has nothing to play because the preferences ruled out all its movies. */
+    fun emptiedByPreferences(channel: Channel): Boolean = emptied[channel.key] == true
+
     // ---- My Channels: the user's own channels (CustomChannel), kept per provider login and profile ----
 
     /** Every one of My Channels for this login and profile, on or off, in the user's order. */
@@ -348,8 +556,8 @@ class MovieChannels @Inject constructor(
      * saving (and won't save a channel with nothing in it).
      */
     suspend fun previewCustom(def: CustomChannel, nowMs: Long = System.currentTimeMillis(), sampleSize: Int = 30): Preview = withContext(Dispatchers.IO) {
-        val pool = customPool(def)
         val dayStart = MovieChannelSchedule.dayStartMs(nowMs, zone)
+        val pool = customPool(def, MovieChannelSchedule.dayNumber(dayStart, zone))
         val ordered = CustomChannel.arrange(pool.entries, def, MovieChannelSchedule.dayNumber(dayStart, zone))
         val sample = ordered.asSequence().take(sampleSize).mapNotNull { e ->
             when (e) {
@@ -372,7 +580,7 @@ class MovieChannels @Inject constructor(
      * the user's order, then favorites, title matches and whole categories (HD copies before 4K).
      * Each film once. Removed titles and categories are simply not there.
      */
-    private suspend fun customPool(def: CustomChannel): CustomPool {
+    private suspend fun customPool(def: CustomChannel, day: Long): CustomPool {
         val picks = def.pickedEntries
         val pickedMovies = repository.movieChannelMoviesByIds(def.movieIds).associateBy { it.streamId }
         val pickedShows = repository.movieChannelSeriesByIds(def.seriesIds).associateBy { it.seriesId }
@@ -395,6 +603,22 @@ class MovieChannels @Inject constructor(
                 if (extra.size >= MAX_POOL) break
                 extra += repository.movieChannelMovies(id).sortedBy { it.name.lowercase() }
             }
+        }
+        // Not Interested, and (when the channel asks) the preferences, choose among what categories,
+        // favorites and title words bring in. Hand-picked movies always stay.
+        val provider = repository.movieChannelProvider()
+        if (provider != null) {
+            val plan = smartPlan(Channel(def.id, 0, def.name, Kind.CUSTOM, "", emptyList(), custom = def), provider, day)
+            val kept = plan.withoutExcluded(extra.toList())
+            val prefs = plan.prefs
+            val filtered = if (prefs == null) kept else {
+                loadRuntimes(provider)
+                val learned = runtimesLock.withLock { HashMap(years) }
+                val year = java.time.LocalDate.ofEpochDay(day).year
+                kept.filter { prefs.allows(knownYear(learned, "v${it.streamId}", it.name, day, year), MovieFacts.rating10(it.rating)) }
+            }
+            extra.clear()
+            extra += filtered
         }
         val pickedInOrder = picks.mapNotNull { (it as? CustomChannel.Companion.Entry.Movie)?.let { e -> pickedMovies[e.streamId] } }
         val films = CustomChannel.distinctFilms(pickedInOrder + extra, { it.name }, { it.streamId }).take(MAX_POOL)
@@ -434,7 +658,7 @@ class MovieChannels @Inject constructor(
         start: Long,
         end: Long,
     ): Pair<List<MovieChannelSchedule.Slot<Title>>, Boolean> {
-        val pool = customPool(def)
+        val pool = customPool(def, day)
         if (pool.entries.isEmpty()) return emptyList<MovieChannelSchedule.Slot<Title>>() to true
         loadRuntimes(provider)
         // Each series' episodes: one request per series, kept. One that couldn't be asked makes
@@ -678,10 +902,10 @@ class MovieChannels @Inject constructor(
     private suspend fun lineupKey(channel: Channel, nowMs: Long): String? {
         val provider = repository.movieChannelProvider() ?: return null
         val day = MovieChannelSchedule.dayNumber(MovieChannelSchedule.dayStartMs(nowMs, zone), zone)
-        return lineupKey(channel, provider, repository.movieChannelKidsSafe(), day)
+        return lineupKey(channel, provider, repository.movieChannelKidsSafe(), day, smartPlan(channel, provider, day).signature)
     }
 
-    private fun lineupKey(channel: Channel, provider: String, kidsSafe: Boolean, day: Long): String {
+    private fun lineupKey(channel: Channel, provider: String, kidsSafe: Boolean, day: Long, smart: String): String {
         val pool = when {
             // My Channels: an edit makes a new revision, so only that channel's line-ups are built again,
             // and one built for an older revision is never served as the new one.
@@ -691,8 +915,9 @@ class MovieChannels @Inject constructor(
                 // A classics channel's key can move to another group when the provider's films change.
                 "/${channel.classicGroup}:${channel.rotation}of${channel.rotations}"
         }
-        // The whole login, not a hash of it: two logins can share a hash.
-        return "$provider|$kidsSafe|${channel.key}|$pool|$day"
+        // The whole login, not a hash of it: two logins can share a hash. [smart]: the preferences
+        // and Not Interested list that day's schedule follows, so a change never serves an old day.
+        return "$provider|$kidsSafe|${channel.key}|$pool|$day|$smart"
     }
 
     /**
@@ -718,7 +943,8 @@ class MovieChannels @Inject constructor(
         // Kids-safe is part of the key: switching it on must not keep serving a line-up built without it.
         val kidsSafe = repository.movieChannelKidsSafe()
         // A genre channel's movies depend on the categories it was made from (US only changes them).
-        val cacheKey = lineupKey(channel, provider, kidsSafe, day)
+        val plan = smartPlan(channel, provider, day)
+        val cacheKey = lineupKey(channel, provider, kidsSafe, day, plan.signature)
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
         // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
         val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }
@@ -731,8 +957,9 @@ class MovieChannels @Inject constructor(
             var complete = true
             val slots = withContext(Dispatchers.IO) {
                 when (channel.kind) {
-                    Kind.MOVIES -> movieLineup(channel, repository.movieChannelMovies(channel.categoryId), provider, day, dayStart, dayEnd)
-                    Kind.GENRE -> movieLineup(channel, genreMovies(channel), provider, day, dayStart, dayEnd)
+                    Kind.MOVIES -> movieLineup(channel, repository.movieChannelMovies(channel.categoryId), provider, day, dayStart, dayEnd, plan)
+                    Kind.GENRE -> movieLineup(channel, genreMovies(channel), provider, day, dayStart, dayEnd, plan)
+                    Kind.DECADE -> movieLineup(channel, decadeMovies(channel.categoryIds, channel.decade), provider, day, dayStart, dayEnd, plan)
                     Kind.SERIES -> seriesLineup(channel, provider, day, dayStart, dayEnd)
                     Kind.CUSTOM -> channel.custom?.let { def ->
                         customLineup(def, provider, day, dayStart, dayEnd).also { complete = it.second }.first
@@ -781,7 +1008,21 @@ class MovieChannels @Inject constructor(
         day: Long,
         start: Long,
         end: Long,
+        plan: SmartPlan,
     ): List<MovieChannelSchedule.Slot<Title>> {
+        val movies = plan.withoutExcluded(movies)
+        plan.prefs?.let { prefs ->
+            loadRuntimes(provider)
+            val order = smartOrder(channel, movies, provider, day, prefs)
+            if (order.isEmpty()) {
+                if (movies.isNotEmpty()) emptied[channel.key] = true
+                return emptyList()
+            }
+            emptied.remove(channel.key)
+            prefetchRuntimes(provider, order.take(PREFETCH))
+            return MovieChannelSchedule.lineup(order, start, end, MovieChannelSchedule.DEFAULT_MOVIE_SEC) { runtime(provider, it) }
+        }
+        emptied.remove(channel.key)
         val titles = movies.map {
             Title("v${it.streamId}", it.name.trim(), it.streamIcon, it.containerExtension, null, vodStreamId = it.streamId)
         }
@@ -858,6 +1099,7 @@ class MovieChannels @Inject constructor(
     private suspend fun loadRuntimes(provider: String) = runtimesLock.withLock {
         if (runtimesProvider == provider) return@withLock
         runtimes.clear()
+        years.clear()
         runtimesProvider = provider
         try {
             val f = runtimesFile(provider)
@@ -867,7 +1109,17 @@ class MovieChannels @Inject constructor(
             }
         } catch (_: Exception) {
         }
+        try {
+            val f = yearsFile(provider)
+            if (f.exists()) {
+                val o = JSONObject(f.readText())
+                for (k in o.keys()) o.optJSONArray(k)?.let { a -> years[k] = longArrayOf(a.optLong(0), a.optLong(1)) }
+            }
+        } catch (_: Exception) {
+        }
     }
+
+    private fun yearsFile(provider: String): File = File(runtimesFile(provider).path.replace("runtimes-", "years-"))
 
     private suspend fun saveRuntimes(provider: String) = runtimesLock.withLock {
         if (runtimesProvider != provider) return@withLock
@@ -876,6 +1128,15 @@ class MovieChannels @Inject constructor(
             f.parentFile?.mkdirs()
             val tmp = File(f.path + ".tmp")
             tmp.writeText(JSONObject(runtimes.filterValues { it >= 0 } as Map<*, *>).toString())
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        } catch (_: Exception) {
+        }
+        if (years.isNotEmpty()) try {
+            val f = yearsFile(provider)
+            val o = JSONObject()
+            for ((k, v) in years) o.put(k, org.json.JSONArray().put(v[0]).put(v[1]))
+            val tmp = File(f.path + ".tmp")
+            tmp.writeText(o.toString())
             if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
         } catch (_: Exception) {
         }
@@ -908,7 +1169,17 @@ class MovieChannels @Inject constructor(
             val detail = info.data.info
             MovieChannelSchedule.parseSeconds(detail?.durationSecs) ?: MovieChannelSchedule.parseDuration(detail?.duration) ?: 0
         } else FAILED
-        runtimesLock.withLock { if (runtimesProvider == provider) runtimes[t.id] = sec }
+        // The release date comes with it: kept for Smart Movie Channels (no extra request). It counts
+        // from the next schedule day, so it never changes a day already worked out.
+        val learnedDay = today()
+        val year = (info as? Resource.Success)?.data?.info?.releaseDate
+            ?.let { MovieFacts.yearFromReleaseDate(it, java.time.LocalDate.ofEpochDay(learnedDay).year) }
+        runtimesLock.withLock {
+            if (runtimesProvider == provider) {
+                runtimes[t.id] = sec
+                if (year != null) years[t.id] = longArrayOf(year.toLong(), learnedDay)
+            }
+        }
         return sec
     }
 
@@ -930,7 +1201,28 @@ class MovieChannels @Inject constructor(
 
         fun tabs(channels: List<Channel>): List<MovieGenres.Genre> =
             (if (channels.any { it.kind == Kind.CUSTOM }) listOf(MY_CHANNELS_TAB) else emptyList()) +
+                (if (channels.any { it.kind == Kind.DECADE }) listOf(DECADES_TAB) else emptyList()) +
                 channels.filter { it.kind == Kind.GENRE }.mapNotNull { MovieGenres.byId(it.categoryId) }.distinctBy { it.id }
+
+        /** The Decades tab: the decade channels switched on. */
+        const val DECADES_TAB_ID = "decades"
+        val DECADES_TAB = MovieGenres.Genre(DECADES_TAB_ID, "Decades", Regex("(?!)"))
+        /** The decade channels on offer, in the order they're numbered. */
+        val DECADES = listOf(1980, 1990, 2000, 2010, 2020)
+
+        fun decadeName(decade: Int): String = if (decade < 2000) "${decade % 100}s Movies" else "${decade}s Movies"
+
+        /**
+         * Whether Smart Movie Channels' preferences choose what [channel] plays: regular movie and
+         * genre channels and decade channels. Not series, My Channels (they opt in themselves),
+         * Christmas, Christmas Classics or any other hand-curated rotation.
+         */
+        fun usesPreferences(channel: Channel): Boolean = when (channel.kind) {
+            Kind.SERIES, Kind.CUSTOM -> false
+            Kind.DECADE -> true
+            Kind.GENRE -> channel.categoryId != MovieGenres.CHRISTMAS && channel.classicGroup < 0 && channel.rotations <= 1
+            Kind.MOVIES -> MovieGenres.byId(MovieGenres.CHRISTMAS)?.category?.containsMatchIn(channel.name) != true
+        }
 
         /** The My Channels tab: the user's own channels, first after All. */
         const val MY_CHANNELS = "mine"
@@ -950,6 +1242,7 @@ class MovieChannels @Inject constructor(
             if (tabId == null) return true
             // My Channels only under its own tab, whatever their names say.
             if (tabId == MY_CHANNELS || channel.kind == Kind.CUSTOM) return tabId == MY_CHANNELS && channel.kind == Kind.CUSTOM
+            if (tabId == DECADES_TAB_ID || channel.kind == Kind.DECADE) return tabId == DECADES_TAB_ID && channel.kind == Kind.DECADE
             if (channel.kind == Kind.GENRE) return channel.categoryId == tabId
             return MovieGenres.byId(tabId)?.category?.containsMatchIn(channel.name) == true
         }
@@ -991,6 +1284,14 @@ class MovieChannels @Inject constructor(
         private const val KEY_US_ONLY = "us_only"
         private const val HOLIDAY_CHECK_MS = 10 * 60_000L
         private const val PREFETCH = 14
+        /** Most rows read to find the provider's popular films. */
+        private const val POPULAR_LIMIT = 5000
+        /** Most titles one decade channel's lookup reads. */
+        private const val DECADE_QUERY_LIMIT = 4000
+        /** A decade channel needs at least this many films (about two days' worth). */
+        const val MIN_DECADE_FILMS = 20
+        /** Decade channels sit 900 above My Channels' numbers (1901 = 80s), whatever is switched on. */
+        private const val DECADE_NUMBER_OFFSET = 900
         /** A custom channel's films at most (whole categories can be huge): enough for weeks without a repeat. */
         private const val MAX_POOL = 5000
         private const val MATCH_LIMIT = 300
