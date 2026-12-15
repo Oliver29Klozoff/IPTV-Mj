@@ -377,6 +377,37 @@ class CustomChannelStore(private val prefs: SharedPreferences) {
         fun hash(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
             .take(12).joinToString("") { "%02x".format(it) }
 
+        /** The same channel apart from its revision: a synced copy like this changes nothing. */
+        fun sameChannel(a: CustomChannel, b: CustomChannel): Boolean = a.copy(revision = 0) == b.copy(revision = 0)
+
+        /**
+         * A channel sent from another device ([incoming], same id = same channel) put in [existing].
+         * Sent on purpose it always lands; with [preferNewer] (a whole-list sync) a local copy with a
+         * higher revision stays. Changed content gets a revision above both, so its schedules are
+         * built again; the same content keeps its own start day. A new channel goes at the end, unless
+         * the list is full ([MAX_CHANNELS]).
+         */
+        fun upsertFromSync(existing: List<CustomChannel>, incoming: CustomChannel, preferNewer: Boolean = false): List<CustomChannel> {
+            val i = existing.indexOfFirst { it.id == incoming.id }
+            if (i < 0) {
+                return if (existing.size >= CustomChannel.MAX_CHANNELS) existing
+                else existing + incoming.copy(revision = incoming.revision.coerceAtLeast(1))
+            }
+            val held = existing[i]
+            if (preferNewer && held.revision > incoming.revision) return existing
+            val since = if (held.contentKey == incoming.contentKey) held.createdDay else incoming.createdDay
+            val next = incoming.copy(createdDay = since)
+            if (sameChannel(held, next)) return existing
+            return existing.toMutableList().also { it[i] = next.copy(revision = maxOf(held.revision, incoming.revision) + 1) }
+        }
+
+        /**
+         * Another device's whole list merged into [existing]: channels only here stay, new ones are
+         * added (up to [MAX_CHANNELS]), and for the same channel the newer revision wins (theirs on a tie).
+         */
+        fun mergeSyncLists(existing: List<CustomChannel>, incoming: List<CustomChannel>): List<CustomChannel> =
+            incoming.distinctBy { it.id }.fold(existing) { list, c -> upsertFromSync(list, c, preferNewer = true) }
+
         /** Puts [def] in the list: replaces the one with its id (a newer revision), or adds it at the end. */
         fun upsert(list: List<CustomChannel>, def: CustomChannel): List<CustomChannel> {
             val i = list.indexOfFirst { it.id == def.id }

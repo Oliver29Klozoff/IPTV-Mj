@@ -44,13 +44,18 @@ data class LocalSyncResult(
  * Stream ids, categories and watch progress belong to one provider: they're applied by id only
  * when both sides' main provider tags match; otherwise favorites are matched by exact name and
  * the rest is skipped.
+ *
+ * My Channels travel too (rules and ids only: picks, categories, title words, look). They name the
+ * main provider's movies, so they're applied only when both main providers' tags match, to the
+ * profile watching on the receiving side.
  */
 @Singleton
 class LocalSyncManager @Inject constructor(
     private val db: IptvDatabase,
     private val prefs: PreferencesManager,
     private val repository: XtreamRepository,
-    private val smartChannels: com.iptvapp.data.smart.SmartChannelStore
+    private val smartChannels: com.iptvapp.data.smart.SmartChannelStore,
+    private val movieChannels: com.iptvapp.data.moviechannels.MovieChannels,
 ) {
 
     @EntryPoint
@@ -175,7 +180,52 @@ class LocalSyncManager @Inject constructor(
             val vodWatched = db.vodDao().getUserData().filter { it.watchedMs > 0 }
                 .map { JSONObject().apply { put("streamId", it.streamId); put("watchedMs", it.watchedMs); put("durationMs", it.durationMs) } }
             put("vodProgress", JSONArray(vodWatched))
+
+            // My Channels of the profile watching here (none without a main provider).
+            val mine = try { movieChannels.customDefinitions() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            if (mine.isNotEmpty()) put("customChannels", JSONArray(mine.map { it.toJson() }))
         }
+    }
+
+    /** "Send to TV" for one of My Channels: only that channel, with the provider tags it's checked against. */
+    suspend fun buildCustomChannelPayload(token: String, channel: com.iptvapp.data.moviechannels.CustomChannel): JSONObject =
+        withContext(Dispatchers.IO) {
+            JSONObject()
+                .put("version", 2)
+                .put("syncedAt", System.currentTimeMillis())
+                .put("device", Build.MODEL)
+                .put("providers", JSONObject(providerTags(token)))
+                .put("customChannelSingle", channel.toJson())
+        }
+
+    /** What applying My Channels from a payload did. */
+    private data class MyChannelsApplied(val added: Int, val updated: Int, val names: List<String>, val note: String) {
+        val changed get() = added + updated
+    }
+
+    /**
+     * My Channels in [json]: one sent on purpose ("customChannelSingle", always lands) or a whole
+     * list (merged). Only between the same main provider: their picks and categories are its ids.
+     */
+    private suspend fun applyCustomChannels(json: JSONObject, samePrimary: Boolean): MyChannelsApplied? {
+        val CC = com.iptvapp.data.moviechannels.CustomChannel
+        val single = json.optJSONObject("customChannelSingle")?.let { CC.fromJson(it) }
+        val list = json.optJSONArray("customChannels")?.let { a ->
+            (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { o -> CC.fromJson(o) } }.distinctBy { it.id }.take(CC.MAX_CHANNELS)
+        }.orEmpty()
+        if (single == null && list.isEmpty()) return null
+        if (!samePrimary) return MyChannelsApplied(0, 0, emptyList(), "My Channels weren't copied: the two devices use different main providers.")
+        val incoming = if (single != null) listOf(single) else list
+        val before = movieChannels.customDefinitions().associateBy { it.id }
+        val saved = movieChannels.updateCustom { current ->
+            if (single != null) com.iptvapp.data.moviechannels.CustomChannelStore.upsertFromSync(current, single)
+            else com.iptvapp.data.moviechannels.CustomChannelStore.mergeSyncLists(current, list)
+        } ?: return MyChannelsApplied(0, 0, emptyList(), "My Channels weren't copied: this device isn't logged in.")
+        val savedById = saved.associateBy { it.id }
+        val changed = incoming.mapNotNull { c -> savedById[c.id]?.takeIf { s -> before[c.id] != s } }
+        val dropped = incoming.count { it.id !in savedById }
+        val note = if (dropped > 0) "My Channels is full (${CC.MAX_CHANNELS}), so $dropped didn't fit." else ""
+        return MyChannelsApplied(changed.count { it.id !in before }, changed.count { it.id in before }, changed.map { it.name }, note)
     }
 
     suspend fun applySyncPayload(json: JSONObject, token: String): LocalSyncResult = withContext(Dispatchers.IO) {
@@ -399,11 +449,28 @@ class LocalSyncManager @Inject constructor(
                 }
             }
 
+            // 8. My Channels.
+            val mine = applyCustomChannels(json, samePrimary)
+
             prefs.setLastSyncTime(System.currentTimeMillis())
+            // Just one of My Channels, sent on purpose: say what happened to it.
+            if (json.has("customChannelSingle") && !json.has("favoriteChannelIds")) {
+                val name = json.optJSONObject("customChannelSingle")?.optString("name").orEmpty()
+                val msg = when {
+                    mine == null -> "Couldn't read the channel sent from $fromDevice."
+                    mine.note.isNotEmpty() -> mine.note
+                    mine.added > 0 -> "Added \"${mine.names.first()}\" to My Channels, from $fromDevice."
+                    mine.updated > 0 -> "Updated \"${mine.names.first()}\" in My Channels, from $fromDevice."
+                    else -> "\"$name\" from $fromDevice is already in My Channels."
+                }
+                return@withContext LocalSyncResult(success = mine != null && mine.note.isEmpty(), message = msg, targetDevice = fromDevice)
+            }
+            val channels = if (mine != null && mine.changed > 0) " and ${mine.changed} of My Channels" else ""
+            val match = if (samePrimary || primaryAsExtra != null) "" else " (different provider: matched by name)"
+            val note = mine?.note?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
             LocalSyncResult(
                 success = true,
-                message = "Synced $favCount favorites from $fromDevice" +
-                    if (samePrimary || primaryAsExtra != null) "" else " (different provider: matched by name)",
+                message = "Synced $favCount favorites$channels from $fromDevice$match.$note",
                 favoritesCount = favCount,
                 categoriesCount = catCount,
                 targetDevice = fromDevice
@@ -411,6 +478,58 @@ class LocalSyncManager @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "applySyncPayload error", e)
             LocalSyncResult(success = false, message = "Sync from $fromDevice failed")
+        }
+    }
+
+    /**
+     * Sends one of My Channels to the paired TV at [host]. The TV adds it (or updates its copy) for
+     * the profile watching there and says so on screen.
+     */
+    suspend fun pushCustomChannel(
+        host: String,
+        port: Int = RemoteControlServer.PORT,
+        token: String,
+        channel: com.iptvapp.data.moviechannels.CustomChannel,
+    ): LocalSyncResult = withContext(Dispatchers.IO) {
+        try {
+            val (code, err) = postSync(host, port, token, buildCustomChannelPayload(token, channel))
+            if (code in 200..299) LocalSyncResult(success = true, message = "Sent \"${channel.name}\". The TV shows a message when it's in My Channels.")
+            else LocalSyncResult(success = false, message = "TV returned: $err")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "pushCustomChannel failed", e)
+            LocalSyncResult(success = false, message = "Could not reach the TV. Check it's on and on the same Wi-Fi.")
+        }
+    }
+
+    /** POSTs a signed sync [payload] to /sync/push: the HTTP code, and the TV's error text when it refused. */
+    private fun postSync(host: String, port: Int, token: String, payload: JSONObject): Pair<Int, String> {
+        val bodyStr = payload.toString()
+        val now = System.currentTimeMillis()
+        val sig = RemoteControlServer.sign(token, "POST", "/sync/push", now, bodyStr)
+        val url = URL("http://${RemoteControlServer.hostForUrl(host)}:$port/sync/push")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 6000
+            readTimeout = 20000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("X-MKTV-Time", now.toString())
+            setRequestProperty("X-MKTV-Sig", sig)
+        }
+        try {
+            conn.outputStream.use { it.write(bodyStr.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+                return code to ""
+            }
+            val errText = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+            val errJson = try { JSONObject(errText) } catch (_: Exception) { null }
+            return code to (errJson?.optString("error")?.takeIf { it.isNotEmpty() } ?: "HTTP $code")
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -444,7 +563,9 @@ class LocalSyncManager @Inject constructor(
                 // The TV applies it in the background and shows its own "Synced" message.
                 LocalSyncResult(
                     success = true,
-                    message = "Sent ${payload.optJSONArray("favoriteChannelIds")?.length() ?: 0} favorites and settings to the TV. It shows a message when they're in.",
+                    message = "Sent ${payload.optJSONArray("favoriteChannelIds")?.length() ?: 0} favorites, settings" +
+                        (payload.optJSONArray("customChannels")?.length()?.takeIf { it > 0 }?.let { " and $it of My Channels" } ?: "") +
+                        " to the TV. It shows a message when they're in.",
                     favoritesCount = payload.optJSONArray("favoriteChannelIds")?.length() ?: 0
                 )
             } else {
