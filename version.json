@@ -1,7 +1,7 @@
 {
-  "versionCode": 667,
-  "versionName": "8.29",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.29/MKTV.apk",
-  "apkSha256": "0aa8e601b16bbfb404f63df05ed075e542d2086c6ec19e3d91bad027a932547e",
-  "changelog": "Start over on every Movie Channel: the movie plays from the beginning and the channel's next titles move later."
+  "versionCode": 668,
+  "versionName": "8.30",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.30/MKTV.apk",
+  "apkSha256": "b516994cba179b5599ac4d6949d70e19b9740b9f5d1cee5a8c18ecbce4c17089",
+  "changelog": "Movie Channel Preferences (1980+ by default, decades, ratings, fewer repeats), Not interested, decade channels, and Movie Channels in search."
 }

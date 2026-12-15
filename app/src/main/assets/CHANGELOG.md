@@ -1,5 +1,26 @@
 # IPTV App - Changelog
 
+## v8.30 - 2026-12-15
+- **New**: Movie Channel Preferences (⚙ PREFERENCES on Movie Channels, or Settings). Regular Movie
+  Channels now play movies from 1980 and newer by default. Pick All years, 1990+, 2000+, 2010+, 2020+
+  or your own range, favour decades you like, prefer popular, well-rated or newer movies, set a
+  minimum rating, and choose whether movies with no known year or rating may play. Fewer repeats:
+  a movie doesn't come back for several days when the channel has enough, and HD/4K copies count
+  as one film. Changes start with tomorrow's schedule; Save & apply now changes today's too.
+- **New**: Hold a channel in the Movie Channels list to give it its own preferences.
+- **New**: Not interested. From the guide, Quick Peek (hold OK), the player or search, leave a movie
+  out of your Movie Channels from tomorrow, with Undo. Bring movies back one by one or all at once
+  in Movie Channel Preferences. Each profile and provider has its own list.
+- **New**: Decade channels (80s, 90s, 2000s, 2010s, 2020s Movies) you can switch on in Movie
+  Channel Preferences, under their own Decades tab.
+- Christmas, Christmas Classics, the sister channels and your hand-picked My Channels titles stay
+  exactly as they were. A My Channel can follow the preferences for its categories, favorites and
+  title words (Use Movie Channel Preferences in its Order step).
+- **New**: Search finds Movie Channels: the channels by name, and movies on air now or coming up
+  today and tomorrow on their real schedules. Pick one to Watch now, Start over, View in Guide or
+  mark Not interested. There is a Movie Channels filter, and search never says nothing was found
+  while channel schedules are still loading.
+
 ## v8.29 - 2026-12-15
 - **New**: Start over on every Movie Channel (yours and the built-in ones). Press ⟲ Start over in the
   player and the movie or episode on now plays from its beginning. The rest of that channel moves
