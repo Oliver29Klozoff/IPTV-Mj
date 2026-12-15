@@ -142,7 +142,11 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
             anchorMs = s.getLong(STATE_ANCHOR, -1L).takeIf { it >= 0 }
             pendingFocus = s.getString(STATE_FOCUS)
         }
-        loader = MovieChannelLineupLoader(lifecycleScope, fetch = { cell -> movieChannels.lineup(cell.channel, cell.dayStartMs) })
+        loader = MovieChannelLineupLoader(
+            lifecycleScope,
+            fetch = { cell -> movieChannels.lineup(cell.channel, cell.dayStartMs) },
+            kept = { cell -> movieChannels.lineupKept(cell.channel, cell.dayStartMs) },
+        )
 
         layoutManager = LinearLayoutManager(this)
         binding.rvMcg.layoutManager = layoutManager

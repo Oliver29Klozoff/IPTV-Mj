@@ -587,13 +587,23 @@ class MovieChannels @Inject constructor(
     }
 
     /** The day's line-up [nowMs] falls in, built once per channel and day. */
-    suspend fun lineup(channel: Channel, nowMs: Long): List<MovieChannelSchedule.Slot<Title>> {
-        val provider = repository.movieChannelProvider() ?: return emptyList()
-        val dayStart = MovieChannelSchedule.dayStartMs(nowMs, zone)
-        val day = MovieChannelSchedule.dayNumber(dayStart, zone)
-        // Kids-safe is part of the key: switching it on must not keep serving a line-up built without it.
-        val kidsSafe = repository.movieChannelKidsSafe()
-        // A genre channel's movies depend on the categories it was made from (US only changes them).
+    /**
+     * Whether [channel]'s line-up for the schedule day holding [nowMs] is kept, so asking again gives
+     * the same answer. False after a build that wasn't kept (a series that couldn't be looked up, a
+     * refresh or login change part-way): the guide asks for that row again later.
+     */
+    suspend fun lineupKept(channel: Channel, nowMs: Long): Boolean {
+        val key = lineupKey(channel, nowMs) ?: return false
+        return lineupLock.withLock { lineups.containsKey(key) }
+    }
+
+    private suspend fun lineupKey(channel: Channel, nowMs: Long): String? {
+        val provider = repository.movieChannelProvider() ?: return null
+        val day = MovieChannelSchedule.dayNumber(MovieChannelSchedule.dayStartMs(nowMs, zone), zone)
+        return lineupKey(channel, provider, repository.movieChannelKidsSafe(), day)
+    }
+
+    private fun lineupKey(channel: Channel, provider: String, kidsSafe: Boolean, day: Long): String {
         val pool = when {
             // My Channels: an edit makes a new revision, so only that channel's line-ups are built again,
             // and one built for an older revision is never served as the new one.
@@ -604,7 +614,17 @@ class MovieChannels @Inject constructor(
                 "/${channel.classicGroup}:${channel.rotation}of${channel.rotations}"
         }
         // The whole login, not a hash of it: two logins can share a hash.
-        val cacheKey = "$provider|$kidsSafe|${channel.key}|$pool|$day"
+        return "$provider|$kidsSafe|${channel.key}|$pool|$day"
+    }
+
+    suspend fun lineup(channel: Channel, nowMs: Long): List<MovieChannelSchedule.Slot<Title>> {
+        val provider = repository.movieChannelProvider() ?: return emptyList()
+        val dayStart = MovieChannelSchedule.dayStartMs(nowMs, zone)
+        val day = MovieChannelSchedule.dayNumber(dayStart, zone)
+        // Kids-safe is part of the key: switching it on must not keep serving a line-up built without it.
+        val kidsSafe = repository.movieChannelKidsSafe()
+        // A genre channel's movies depend on the categories it was made from (US only changes them).
+        val cacheKey = lineupKey(channel, provider, kidsSafe, day)
         lineupLock.withLock { lineups[cacheKey] }?.let { return it }
         // One build per line-up: rows scrolling past and a tune can ask for the same one at once.
         val buildLock = lineupLock.withLock { buildLocks.getOrPut(cacheKey) { Mutex() } }

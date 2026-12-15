@@ -326,9 +326,12 @@ class CustomMovieChannelsTest {
         val without = ids(m.lineup(m.custom(c.id), july))
         assertTrue(without.isNotEmpty())
         assertTrue(without.none { it.startsWith("e") })
+        // Not kept, so the guide knows to ask for that row again.
+        assertFalse(m.lineupKept(m.custom(c.id), july))
         // Back up: the same day is built again, with the series in.
         seriesDown = false
         assertTrue(ids(m.lineup(m.custom(c.id), july)).any { it.startsWith("e") })
+        assertTrue(m.lineupKept(m.custom(c.id), july))
     }
 
     @Test
