@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Login / first-time setup (activity_login.xml). Large, high-contrast controls with a clear
+     focus state for TV remotes; heights wrap so large text never clips. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <style name="LoginInput" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="boxCornerRadiusBottomEnd">8dp</item>
+        <item name="boxCornerRadiusBottomStart">8dp</item>
+        <item name="boxCornerRadiusTopEnd">8dp</item>
+        <item name="boxCornerRadiusTopStart">8dp</item>
+        <item name="boxStrokeColor">@color/login_input_box_stroke</item>
+        <item name="boxStrokeWidth">1.5dp</item>
+        <item name="boxStrokeWidthFocused">3.5dp</item>
+        <item name="android:textColorHint">#3F6699</item>
+        <item name="hintTextColor">#5880B0</item>
+        <item name="helperTextTextColor">@color/login_helper_text</item>
+        <item name="errorTextColor">@color/login_error_text</item>
+        <item name="errorIconTint">@color/login_error_text</item>
+        <item name="boxStrokeErrorColor">@color/login_error_text</item>
+    </style>
+
+    <style name="LoginEdit">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:focusable">true</item>
+        <item name="android:focusableInTouchMode">true</item>
+        <item name="android:textColor">#1A3A6A</item>
+        <item name="android:textColorHint">#5880B0</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:importantForAutofill">no</item>
+    </style>
+
+    <style name="LoginPrimaryButton" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">60dp</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/login_btn_primary_text</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="backgroundTint">@color/login_btn_primary_bg</item>
+        <item name="cornerRadius">10dp</item>
+        <item name="strokeColor">@color/login_btn_primary_stroke</item>
+        <item name="strokeWidth">2.5dp</item>
+    </style>
+
+    <style name="LoginSecondaryButton" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/login_btn_secondary_text</item>
+        <item name="android:textSize">16sp</item>
+        <item name="backgroundTint">@color/login_btn_secondary_bg</item>
+        <item name="cornerRadius">10dp</item>
+        <item name="strokeColor">@color/login_btn_secondary_stroke</item>
+        <item name="strokeWidth">2dp</item>
+    </style>
+
+    <!-- A setup choice: a title line and a plain-language description line (set in code). -->
+    <style name="LoginOptionButton" parent="LoginSecondaryButton">
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:textAlignment">viewStart</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+    </style>
+
+    <style name="LoginStage">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:textColor">#5880B0</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:drawablePadding">10dp</item>
+    </style>
+
+    <style name="LoginBody">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">#2B3E5C</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:lineSpacingMultiplier">1.2</item>
+    </style>
+
+    <style name="LoginTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">#1A3A6A</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:accessibilityHeading" tools:targetApi="p">true</item>
+    </style>
+</resources>

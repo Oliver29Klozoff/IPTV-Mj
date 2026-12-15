@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Login and first-time setup. One card, three panels (LoginActivity switches them):
+     panelWelcome  — what MKTV needs and the ways to set it up (other options expand in place);
+     panelForm     — server / username / password, Smart Paste, extras folded under More options;
+     panelProgress — the real setup stages, then Watch Live TV / Go to Home / tour.
+     Vertical LinearLayouts give the D-pad a top-to-bottom order with no dead ends. -->
 <ScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -12,17 +17,21 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="32dp">
+        android:paddingStart="20dp"
+        android:paddingTop="28dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="28dp">
 
         <TextView
             android:id="@+id/tvAppName"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="MKTV"
-            android:textColor="#008CFF"
-            android:textSize="48sp"
+            android:textColor="#3FA4FF"
+            android:textSize="44sp"
             android:textStyle="bold"
             android:letterSpacing="0.2"
+            android:importantForAccessibility="no"
             app:layout_constraintBottom_toTopOf="@id/tvSubtitle"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -33,9 +42,9 @@
             android:id="@+id/tvSubtitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Connect to your server"
-            android:textColor="#008CFF"
+            android:layout_marginTop="2dp"
+            android:text="@string/login_subtitle"
+            android:textColor="#B9D7FF"
             android:textSize="16sp"
             app:layout_constraintBottom_toTopOf="@id/cardLogin"
             app:layout_constraintEnd_toEndOf="parent"
@@ -46,8 +55,7 @@
             android:id="@+id/cardLogin"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:layout_marginBottom="32dp"
+            android:layout_marginTop="20dp"
             app:cardBackgroundColor="#FFFFFF"
             app:cardCornerRadius="20dp"
             app:cardElevation="12dp"
@@ -55,7 +63,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvSubtitle"
-            app:layout_constraintWidth_max="480dp">
+            app:layout_constraintWidth_max="560dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -63,282 +71,296 @@
                 android:orientation="vertical"
                 android:padding="24dp">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilServerUrl"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                <!-- ── Welcome ─────────────────────────────────────────────── -->
+                <LinearLayout
+                    android:id="@+id/panelWelcome"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="Server URL"
-                    app:boxCornerRadiusBottomEnd="8dp"
-                    app:boxCornerRadiusBottomStart="8dp"
-                    app:boxCornerRadiusTopEnd="8dp"
-                    app:boxCornerRadiusTopStart="8dp"
-                    app:boxStrokeColor="@color/login_input_box_stroke"
-                    app:boxStrokeWidth="1.5dp"
-                    app:boxStrokeWidthFocused="3.5dp"
-                    android:textColorHint="#3F6699"
-                    app:hintTextColor="#5880B0">
+                    android:orientation="vertical">
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etServerUrl"
+                    <TextView
+                        android:id="@+id/tvWelcomeTitle"
+                        style="@style/LoginTitle"
+                        android:text="@string/login_welcome_title" />
+
+                    <TextView
+                        android:id="@+id/tvWelcomeBody"
+                        style="@style/LoginBody"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/login_welcome_body" />
+
+                    <!-- TV: a QR code; the phone that scans it fills in the login on a page this
+                         device serves (PhoneLoginServer), so nobody types with a remote. -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnLoginFromPhone"
+                        style="@style/LoginPrimaryButton"
+                        android:layout_marginTop="20dp"
+                        android:text="@string/login_set_up_with_phone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnEnterDetails"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_enter_details" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnScanQr"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_scan_qr" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnOtherOptions"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_other_options" />
+
+                    <LinearLayout
+                        android:id="@+id/panelOptions"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:imeOptions="actionNext"
-                        android:inputType="textUri"
-                        android:nextFocusDown="@id/etNickname"
-                        android:textColor="#1A3A6A"
-                        android:textColorHint="#5880B0"
-                        android:textSize="15sp" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:orientation="vertical"
+                        android:paddingStart="12dp"
+                        android:visibility="gone">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilNickname"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnImportM3u"
+                            style="@style/LoginOptionButton" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnImportM3uFile"
+                            style="@style/LoginOptionButton" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnRestoreFromBackup"
+                            style="@style/LoginOptionButton" />
+
+                        <!-- No account needed on this device: someone else casts a channel here
+                             (see CastRelayManager kdoc). -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnReceiveCast"
+                            style="@style/LoginOptionButton" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnHelp"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_help" />
+                </LinearLayout>
+
+                <!-- ── Login form ──────────────────────────────────────────── -->
+                <LinearLayout
+                    android:id="@+id/panelForm"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="Server Nickname (optional)"
-                    app:boxCornerRadiusBottomEnd="8dp"
-                    app:boxCornerRadiusBottomStart="8dp"
-                    app:boxCornerRadiusTopEnd="8dp"
-                    app:boxCornerRadiusTopStart="8dp"
-                    app:boxStrokeColor="@color/login_input_box_stroke"
-                    app:boxStrokeWidth="1.5dp"
-                    app:boxStrokeWidthFocused="3.5dp"
-                    android:textColorHint="#3F6699"
-                    app:hintTextColor="#5880B0">
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etNickname"
+                    <TextView
+                        android:id="@+id/tvFormTitle"
+                        style="@style/LoginTitle"
+                        android:text="@string/login_form_title" />
+
+                    <TextView
+                        android:id="@+id/tvFormHint"
+                        style="@style/LoginBody"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/login_form_hint" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnPasteDetails"
+                        style="@style/LoginSecondaryButton"
+                        android:layout_marginTop="14dp"
+                        android:text="@string/login_paste" />
+
+                    <TextView
+                        android:id="@+id/tvPasteResult"
+                        style="@style/LoginBody"
+                        android:layout_marginTop="10dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:background="@color/login_note_bg"
+                        android:padding="12dp"
+                        android:textSize="15sp"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilServerUrl"
+                        style="@style/LoginInput"
+                        android:layout_marginTop="16dp"
+                        android:hint="@string/login_server_hint"
+                        app:helperText="@string/login_server_example"
+                        app:helperTextEnabled="true">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etServerUrl"
+                            style="@style/LoginEdit"
+                            android:imeOptions="actionNext|flagNoExtractUi"
+                            android:inputType="textUri"
+                            android:nextFocusDown="@id/etUsername" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilUsername"
+                        style="@style/LoginInput"
+                        android:hint="@string/login_username_hint">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etUsername"
+                            style="@style/LoginEdit"
+                            android:imeOptions="actionNext|flagNoExtractUi"
+                            android:inputType="text|textNoSuggestions"
+                            android:nextFocusDown="@id/etPassword"
+                            android:nextFocusUp="@id/etServerUrl" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilPassword"
+                        style="@style/LoginInput"
+                        android:hint="@string/login_password_hint"
+                        app:endIconContentDescription="@string/login_show_password"
+                        app:endIconMode="password_toggle"
+                        app:endIconTint="#3F6699">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etPassword"
+                            style="@style/LoginEdit"
+                            android:imeOptions="actionDone|flagNoExtractUi"
+                            android:inputType="textPassword"
+                            android:nextFocusUp="@id/etUsername" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnAdvanced"
+                        style="@style/LoginSecondaryButton"
+                        android:layout_marginTop="14dp"
+                        android:text="@string/login_more_options" />
+
+                    <LinearLayout
+                        android:id="@+id/panelAdvanced"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:imeOptions="actionNext"
-                        android:inputType="text"
-                        android:nextFocusDown="@id/etUsername"
-                        android:nextFocusUp="@id/etServerUrl"
-                        android:textColor="#1A3A6A"
-                        android:textColorHint="#5880B0"
-                        android:textSize="15sp" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:orientation="vertical"
+                        android:visibility="gone">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilUsername"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilNickname"
+                            style="@style/LoginInput"
+                            android:hint="@string/login_nickname_hint"
+                            app:helperText="@string/login_nickname_help"
+                            app:helperTextEnabled="true">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etNickname"
+                                style="@style/LoginEdit"
+                                android:imeOptions="actionNext|flagNoExtractUi"
+                                android:inputType="textCapWords"
+                                android:nextFocusDown="@id/etEpgUrl" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilEpgUrl"
+                            style="@style/LoginInput"
+                            android:hint="@string/login_epg_hint"
+                            app:helperText="@string/login_epg_help"
+                            app:helperTextEnabled="true">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etEpgUrl"
+                                style="@style/LoginEdit"
+                                android:imeOptions="actionDone|flagNoExtractUi"
+                                android:inputType="textUri"
+                                android:nextFocusUp="@id/etNickname" />
+                        </com.google.android.material.textfield.TextInputLayout>
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvFormError"
+                        style="@style/LoginBody"
+                        android:layout_marginTop="16dp"
+                        android:accessibilityLiveRegion="assertive"
+                        android:background="@color/login_error_bg"
+                        android:padding="14dp"
+                        android:textColor="@color/login_error_text"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnLogin"
+                        style="@style/LoginPrimaryButton"
+                        android:layout_marginTop="18dp"
+                        android:text="@string/login_connect" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnFormBack"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_back" />
+                </LinearLayout>
+
+                <!-- ── Setup progress ──────────────────────────────────────── -->
+                <LinearLayout
+                    android:id="@+id/panelProgress"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:hint="Username"
-                    app:boxCornerRadiusBottomEnd="8dp"
-                    app:boxCornerRadiusBottomStart="8dp"
-                    app:boxCornerRadiusTopEnd="8dp"
-                    app:boxCornerRadiusTopStart="8dp"
-                    app:boxStrokeColor="@color/login_input_box_stroke"
-                    app:boxStrokeWidth="1.5dp"
-                    app:boxStrokeWidthFocused="3.5dp"
-                    android:textColorHint="#3F6699"
-                    app:hintTextColor="#5880B0">
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etUsername"
-                        android:layout_width="match_parent"
+                    <TextView
+                        android:id="@+id/tvProgressTitle"
+                        style="@style/LoginTitle"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/login_setting_up" />
+
+                    <TextView android:id="@+id/tvStageConnect" style="@style/LoginStage" android:layout_marginTop="16dp" />
+                    <TextView android:id="@+id/tvStageVerify" style="@style/LoginStage" />
+                    <TextView android:id="@+id/tvStageChannels" style="@style/LoginStage" />
+                    <TextView android:id="@+id/tvStageGuide" style="@style/LoginStage" />
+                    <TextView android:id="@+id/tvStageReady" style="@style/LoginStage" />
+
+                    <ProgressBar
+                        android:id="@+id/progressBar"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:imeOptions="actionNext"
-                        android:inputType="text"
-                        android:nextFocusDown="@id/etPassword"
-                        android:nextFocusUp="@id/etNickname"
-                        android:textColor="#1A3A6A"
-                        android:textColorHint="#5880B0"
-                        android:textSize="15sp" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:layout_gravity="center"
+                        android:layout_marginTop="16dp"
+                        android:importantForAccessibility="no"
+                        android:indeterminateTint="#008CFF" />
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilPassword"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:hint="Password"
-                    app:boxCornerRadiusBottomEnd="8dp"
-                    app:boxCornerRadiusBottomStart="8dp"
-                    app:boxCornerRadiusTopEnd="8dp"
-                    app:boxCornerRadiusTopStart="8dp"
-                    app:boxStrokeColor="@color/login_input_box_stroke"
-                    app:boxStrokeWidth="1.5dp"
-                    app:boxStrokeWidthFocused="3.5dp"
-                    android:textColorHint="#3F6699"
-                    app:hintTextColor="#5880B0"
-                    app:passwordToggleEnabled="true"
-                    app:passwordToggleTint="#3F6699">
+                    <TextView
+                        android:id="@+id/tvProgressNote"
+                        style="@style/LoginBody"
+                        android:layout_marginTop="14dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:background="@color/login_note_bg"
+                        android:padding="12dp"
+                        android:visibility="gone" />
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etPassword"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:imeOptions="actionNext"
-                        android:inputType="textPassword"
-                        android:nextFocusDown="@id/etEpgUrl"
-                        android:nextFocusUp="@id/etUsername"
-                        android:textColor="#1A3A6A"
-                        android:textColorHint="#5880B0"
-                        android:textSize="15sp" />
-                </com.google.android.material.textfield.TextInputLayout>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnWatchLive"
+                        style="@style/LoginPrimaryButton"
+                        android:layout_marginTop="18dp"
+                        android:text="@string/login_watch_live"
+                        android:visibility="gone" />
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilEpgUrl"
-                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:hint="EPG URL"
-                    app:boxCornerRadiusBottomEnd="8dp"
-                    app:boxCornerRadiusBottomStart="8dp"
-                    app:boxCornerRadiusTopEnd="8dp"
-                    app:boxCornerRadiusTopStart="8dp"
-                    app:boxStrokeColor="@color/login_input_box_stroke"
-                    app:boxStrokeWidth="1.5dp"
-                    app:boxStrokeWidthFocused="3.5dp"
-                    android:textColorHint="#3F6699"
-                    app:hintTextColor="#5880B0">
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnGoHome"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_go_home"
+                        android:visibility="gone" />
 
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etEpgUrl"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:imeOptions="actionDone"
-                        android:inputType="textUri"
-                        android:nextFocusDown="@id/btnLogin"
-                        android:nextFocusUp="@id/etPassword"
-                        android:textColor="#1A3A6A"
-                        android:textColorHint="#5880B0"
-                        android:textSize="15sp" />
-                </com.google.android.material.textfield.TextInputLayout>
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnStartTour"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_take_tour"
+                        android:visibility="gone" />
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnLogin"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginTop="24dp"
-                    android:focusable="true"
-                    android:nextFocusDown="@id/btnLoginFromPhone"
-                    android:nextFocusUp="@id/etEpgUrl"
-                    android:text="Connect"
-                    android:textColor="@color/login_btn_primary_text"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@color/login_btn_primary_bg"
-                    app:cornerRadius="8dp"
-                    app:strokeColor="@color/login_btn_primary_stroke"
-                    app:strokeWidth="2.5dp" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnUseDifferent"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_use_different"
+                        android:visibility="gone" />
 
-                <!-- The TV shows a QR code; the phone that scans it fills in the login on a web page
-                     served by this device (PhoneLoginServer), so nobody types a login on a remote. -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnLoginFromPhone"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="8dp"
-                    android:focusable="true"
-                    android:nextFocusDown="@id/btnImportM3u"
-                    android:nextFocusUp="@id/btnLogin"
-                    android:text="Log in from your phone (no typing)"
-                    android:textColor="@color/login_btn_secondary_text"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@color/login_btn_secondary_bg"
-                    app:cornerRadius="8dp"
-                    app:strokeColor="@color/login_btn_primary_stroke"
-                    app:strokeWidth="2dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnImportM3u"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
-                    android:focusable="true"
-                    android:nextFocusDown="@id/btnScanQr"
-                    android:nextFocusUp="@id/btnLoginFromPhone"
-                    android:text="Import M3U Playlist"
-                    android:textColor="@color/login_btn_secondary_text"
-                    android:textSize="14sp"
-                    app:backgroundTint="@color/login_btn_secondary_bg"
-                    app:cornerRadius="8dp"
-                    app:strokeColor="@color/login_btn_secondary_stroke"
-                    app:strokeWidth="2dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnScanQr"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
-                    android:focusable="true"
-                    android:nextFocusDown="@id/btnRestoreFromBackup"
-                    android:nextFocusUp="@id/btnImportM3u"
-                    android:text="Scan a login QR from another device"
-                    android:textColor="@color/login_btn_secondary_text"
-                    android:textSize="14sp"
-                    app:backgroundTint="@color/login_btn_secondary_bg"
-                    app:cornerRadius="8dp"
-                    app:strokeColor="@color/login_btn_secondary_stroke"
-                    app:strokeWidth="2dp" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnRestoreFromBackup"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
-                    android:focusable="true"
-                    android:nextFocusDown="@id/btnReceiveCast"
-                    android:nextFocusUp="@id/btnScanQr"
-                    android:text="Restore from Backup File"
-                    android:textColor="@color/login_btn_secondary_text"
-                    android:textSize="14sp"
-                    app:backgroundTint="@color/login_btn_secondary_bg"
-                    app:cornerRadius="8dp"
-                    app:strokeColor="@color/login_btn_secondary_stroke"
-                    app:strokeWidth="2dp" />
-
-                <!-- No IPTV account needed — a friend/family member with nothing configured can land
-                     here, tap this, and receive whatever someone else casts to them (see
-                     CastRelayManager kdoc) without ever touching the login form above. -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnReceiveCast"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="8dp"
-                    android:focusable="true"
-                    android:nextFocusUp="@id/btnRestoreFromBackup"
-                    android:text="Receive a Cast (no account needed)"
-                    android:textColor="@color/login_btn_secondary_text"
-                    android:textSize="14sp"
-                    app:backgroundTint="@color/login_btn_secondary_bg"
-                    app:cornerRadius="8dp"
-                    app:strokeColor="@color/login_btn_secondary_stroke"
-                    app:strokeWidth="2dp" />
-
-                <ProgressBar
-                    android:id="@+id/progressBar"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:layout_marginTop="16dp"
-                    android:indeterminateTint="#008CFF"
-                    android:visibility="gone" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnProgressCancel"
+                        style="@style/LoginSecondaryButton"
+                        android:layout_marginTop="18dp"
+                        android:text="@string/login_cancel" />
+                </LinearLayout>
 
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

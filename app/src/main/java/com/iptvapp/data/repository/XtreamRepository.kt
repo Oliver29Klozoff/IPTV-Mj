@@ -81,13 +81,28 @@ class XtreamRepository @Inject constructor(
         return XtreamUrlBuilder(c.serverUrl, c.username, c.password)
     }
 
-    suspend fun authenticate(serverUrl: String, username: String, password: String): Resource<XtreamAuthResponse> {
+    /**
+     * Signs in and, only when the provider accepts the login, saves it as the main login. A
+     * refusal is a [com.iptvapp.util.ProviderLoginException] saying why (see
+     * [com.iptvapp.util.LoginProblem.classify] for network failures); nothing is saved then.
+     * [onResponse] runs once the server has answered, before the answer is checked.
+     */
+    suspend fun authenticate(
+        serverUrl: String,
+        username: String,
+        password: String,
+        onResponse: () -> Unit = {},
+    ): Resource<XtreamAuthResponse> {
         val builder = XtreamUrlBuilder(serverUrl, username, password)
         return safeApiCall {
             val response = api.authenticate(builder.apiUrl(), username, password)
-            if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
-            val body = response.body() ?: throw Exception("Empty response from server")
-            if (body.userInfo.status != "Active") throw Exception("Account is not active")
+            onResponse()
+            if (!response.isSuccessful) {
+                throw com.iptvapp.util.ProviderLoginException(com.iptvapp.util.LoginProblem.forHttpStatus(response.code()), "HTTP ${response.code()}")
+            }
+            val body = response.body()
+                ?: throw com.iptvapp.util.ProviderLoginException(com.iptvapp.util.LoginProblem.UNEXPECTED_RESPONSE)
+            com.iptvapp.util.checkLoginAnswer(body)
             prefs.saveCredentials(serverUrl, username, password)
             body
         }

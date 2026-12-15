@@ -1567,8 +1567,39 @@ class HomeViewModel @Inject constructor(
             // never fetched again, which left Live and its categories empty. Treat as empty.
             val isEmpty = repository.getChannelCount() == 0 || repository.getLiveCategoryCount() == 0
             val isStale = repository.isChannelCacheStale()
-            if (!isEmpty && !isStale) return@launch
+            // First-time setup loaded the live channels itself (so they could be watched at once)
+            // and left the rest of the first load — movie / series categories and catalogs — here.
+            val setupLeftRest = prefs.firstSetupCatalogPendingNow()
+            if (!isEmpty && !isStale && !setupLeftRest) return@launch
             if (isEmpty) _loading.value = true
+            // Setup stays pending until every download worked, so a failed one is retried
+            // at the next Home launch instead of waiting for the cache to go stale.
+            val failed = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun note(r: com.iptvapp.util.Resource<*>) { if (r !is com.iptvapp.util.Resource.Success) failed.set(true) }
+            if (!isEmpty && !isStale) {
+                try {
+                    coroutineScope {
+                        launch { note(repository.fetchVodCategories()) }
+                        launch { note(repository.fetchSeriesCategories()) }
+                    }
+                    rebuildSmartGroupsAfterCatalog()
+                    if (repository.getVodCount() == 0) {
+                        note(repository.fetchVodStreams { saved, total ->
+                            _syncProgress.value = "Loading movies… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
+                        })
+                    }
+                    if (repository.getSeriesCount() == 0) {
+                        note(repository.fetchSeries { saved, total ->
+                            _syncProgress.value = "Loading series… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
+                        })
+                    }
+                    if (!failed.get()) prefs.setFirstSetupCatalogPending(false)
+                } finally {
+                    _syncProgress.value = null
+                    _loading.value = false
+                }
+                return@launch
+            }
             try {
                 // fetchLiveStreams/fetchLiveCategories/fetchVodCategories/fetchSeriesCategories
                 // are each a single unpaginated API call with no per-item progress callback (see
@@ -1580,24 +1611,25 @@ class HomeViewModel @Inject constructor(
                 coroutineScope {
                     launch { repository.fetchLiveCategories() }
                     launch { reportChannelLoadError(repository.fetchLiveStreams()) }
-                    launch { repository.fetchVodCategories() }
-                    launch { repository.fetchSeriesCategories() }
+                    launch { note(repository.fetchVodCategories()) }
+                    launch { note(repository.fetchSeriesCategories()) }
                 }
                 rebuildSmartGroupsAfterCatalog()
                 // Run sequentially, after the smaller fetches above finish and their memory
                 // is freed — parsing a 100k+ item catalog concurrently with everything else
                 // spikes peak memory and can OOM-crash the whole app.
                 if (repository.getVodCount() == 0) {
-                    repository.fetchVodStreams { saved, total ->
+                    note(repository.fetchVodStreams { saved, total ->
                         _syncProgress.value = "Loading movies… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
-                    }
+                    })
                 }
                 if (repository.getSeriesCount() == 0) {
-                    repository.fetchSeries { saved, total ->
+                    note(repository.fetchSeries { saved, total ->
                         _syncProgress.value = "Loading series… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
-                    }
+                    })
                 }
                 _syncProgress.value = null
+                if (setupLeftRest && !failed.get()) prefs.setFirstSetupCatalogPending(false)
             } finally {
                 _loading.value = false
             }

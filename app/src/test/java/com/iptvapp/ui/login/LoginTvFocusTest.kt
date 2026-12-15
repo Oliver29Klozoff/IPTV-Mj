@@ -3,7 +3,8 @@ package com.iptvapp.ui.login
 import android.app.Application
 import android.content.Context
 import android.view.LayoutInflater
-import android.widget.ScrollView
+import android.view.View
+import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.iptvapp.R
@@ -19,10 +20,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * TV D-pad focus and scrolling verification for the Login screen:
- * Verifies that the screen is scrollable on TV viewports, that all fields & buttons
- * form an unbroken two-way nextFocus chain, and that high-contrast focus highlight
- * selectors exist for all interactive components.
+ * TV D-pad focus and accessibility for the login / first-time setup screen: panels are vertical
+ * lists so Up/Down walk them top to bottom, the welcome panel starts on a button (no keyboard),
+ * the typing order is server → username → password, and every control has a visible focus state.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -40,154 +40,119 @@ class LoginTvFocusTest {
 
     @Test
     fun loginScreenIsScrollableWithFillViewport() {
-        val root = binding.root
-        assertTrue("ScrollView must enable fillViewport for centered layout on tall screens", root.isFillViewport)
-        assertNotNull("scrollLogin view binding must exist", binding.scrollLogin)
+        assertTrue("ScrollView must enable fillViewport for centered layout on tall screens", binding.root.isFillViewport)
+        assertNotNull(binding.scrollLogin)
     }
 
     @Test
-    fun dpadNextFocusChainIsUnbrokenTopToBottom() {
-        // Forward D-pad Down traversal from top field to bottom-most action
-        assertEquals(R.id.etNickname, binding.etServerUrl.nextFocusDownId)
-        assertEquals(R.id.etUsername, binding.etNickname.nextFocusDownId)
-        assertEquals(R.id.etPassword, binding.etUsername.nextFocusDownId)
-        assertEquals(R.id.etEpgUrl, binding.etPassword.nextFocusDownId)
-        assertEquals(R.id.btnLogin, binding.etEpgUrl.nextFocusDownId)
-        assertEquals(R.id.btnLoginFromPhone, binding.btnLogin.nextFocusDownId)
-        assertEquals(R.id.btnImportM3u, binding.btnLoginFromPhone.nextFocusDownId)
-        assertEquals(R.id.btnScanQr, binding.btnImportM3u.nextFocusDownId)
-        assertEquals(R.id.btnRestoreFromBackup, binding.btnScanQr.nextFocusDownId)
-        assertEquals(R.id.btnReceiveCast, binding.btnRestoreFromBackup.nextFocusDownId)
+    fun welcomeShowsFirstAndHasNoTextInput() {
+        assertEquals(View.VISIBLE, binding.panelWelcome.visibility)
+        assertEquals(View.GONE, binding.panelForm.visibility)
+        assertEquals(View.GONE, binding.panelProgress.visibility)
+        // Nothing on the welcome panel can open the keyboard.
+        assertTrue(descendants(binding.panelWelcome).none { it is android.widget.EditText })
     }
 
     @Test
-    fun dpadNextFocusChainIsUnbrokenBottomToTop() {
-        // Reverse D-pad Up traversal from bottom action back to top field
-        assertEquals(R.id.btnRestoreFromBackup, binding.btnReceiveCast.nextFocusUpId)
-        assertEquals(R.id.btnScanQr, binding.btnRestoreFromBackup.nextFocusUpId)
-        assertEquals(R.id.btnImportM3u, binding.btnScanQr.nextFocusUpId)
-        assertEquals(R.id.btnLoginFromPhone, binding.btnImportM3u.nextFocusUpId)
-        assertEquals(R.id.btnLogin, binding.btnLoginFromPhone.nextFocusUpId)
-        assertEquals(R.id.etEpgUrl, binding.btnLogin.nextFocusUpId)
-        assertEquals(R.id.etPassword, binding.etEpgUrl.nextFocusUpId)
-        assertEquals(R.id.etUsername, binding.etPassword.nextFocusUpId)
-        assertEquals(R.id.etNickname, binding.etUsername.nextFocusUpId)
-        assertEquals(R.id.etServerUrl, binding.etNickname.nextFocusUpId)
-    }
-
-    @Test
-    fun allLoginElementsAreFocusable() {
-        val interactiveElements = listOf(
-            binding.etServerUrl,
-            binding.etNickname,
-            binding.etUsername,
-            binding.etPassword,
-            binding.etEpgUrl,
-            binding.btnLogin,
-            binding.btnLoginFromPhone,
-            binding.btnImportM3u,
-            binding.btnScanQr,
-            binding.btnRestoreFromBackup,
-            binding.btnReceiveCast
+    fun welcomeOrderPutsPhoneSetupFirstThenTypingThenTheRest() {
+        assertEquals(
+            listOf(
+                R.id.btnLoginFromPhone, R.id.btnEnterDetails, R.id.btnScanQr, R.id.btnOtherOptions,
+                R.id.btnImportM3u, R.id.btnImportM3uFile, R.id.btnRestoreFromBackup, R.id.btnReceiveCast,
+                R.id.btnHelp,
+            ),
+            focusableOrder(binding.panelWelcome),
         )
-        for (element in interactiveElements) {
-            assertTrue("Element ${element.id} must be focusable for D-pad", element.isFocusable)
+    }
+
+    @Test
+    fun otherOptionsAndExtrasStartFolded() {
+        assertEquals(View.GONE, binding.panelOptions.visibility)
+        assertEquals(View.GONE, binding.panelAdvanced.visibility)
+    }
+
+    @Test
+    fun formTypingOrderIsServerUsernamePassword() {
+        assertEquals(R.id.etUsername, binding.etServerUrl.nextFocusDownId)
+        assertEquals(R.id.etPassword, binding.etUsername.nextFocusDownId)
+        assertEquals(R.id.etServerUrl, binding.etUsername.nextFocusUpId)
+        assertEquals(R.id.etUsername, binding.etPassword.nextFocusUpId)
+        assertEquals(R.id.etEpgUrl, binding.etNickname.nextFocusDownId)
+        assertEquals(R.id.etNickname, binding.etEpgUrl.nextFocusUpId)
+        assertEquals(
+            listOf(
+                R.id.btnPasteDetails, R.id.etServerUrl, R.id.etUsername, R.id.etPassword, R.id.btnAdvanced,
+                R.id.etNickname, R.id.etEpgUrl, R.id.btnLogin, R.id.btnFormBack,
+            ),
+            focusableOrder(binding.panelForm),
+        )
+    }
+
+    @Test
+    fun progressOffersWatchLiveFirst() {
+        assertEquals(
+            listOf(R.id.btnWatchLive, R.id.btnGoHome, R.id.btnStartTour, R.id.btnUseDifferent, R.id.btnProgressCancel),
+            focusableOrder(binding.panelProgress),
+        )
+    }
+
+    @Test
+    fun allControlsAreFocusable() {
+        val controls = descendants(binding.root).filter { it is android.widget.Button || it is android.widget.EditText }
+        assertTrue(controls.size >= 20)
+        for (c in controls) assertTrue("${context.resources.getResourceEntryName(c.id)} must be focusable for D-pad", c.isFocusable)
+    }
+
+    @Test
+    fun statusAndErrorsAreAnnouncedToTalkBack() {
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE, binding.tvFormError.accessibilityLiveRegion)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, binding.tvPasteResult.accessibilityLiveRegion)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, binding.tvProgressTitle.accessibilityLiveRegion)
+        assertNotNull(binding.tilPassword.endIconContentDescription)
+    }
+
+    @Test
+    fun fieldsHaveVisibleLabelsAndExamples() {
+        assertEquals(context.getString(R.string.login_server_hint), binding.tilServerUrl.hint)
+        assertEquals(context.getString(R.string.login_server_example), binding.tilServerUrl.helperText)
+        assertEquals(context.getString(R.string.login_username_hint), binding.tilUsername.hint)
+        assertEquals(context.getString(R.string.login_password_hint), binding.tilPassword.hint)
+        // Words a beginner doesn't need stay off the main path.
+        for (id in listOf(R.string.login_welcome_body, R.string.login_form_hint, R.string.login_server_hint, R.string.login_help_body)) {
+            val s = context.getString(id)
+            assertTrue(!s.contains("Xtream") && !s.contains("EPG") && !s.contains("XMLTV"))
         }
     }
 
     @Test
     fun focusColorStateListsProvideDistinctHighlights() {
-        val focusedState = intArrayOf(android.R.attr.state_focused)
-        val defaultState = intArrayOf()
-
-        // 1. Text input border stroke
-        val inputStroke = ContextCompat.getColorStateList(context, R.color.login_input_box_stroke)
-        assertNotNull(inputStroke)
-        assertNotEquals(
-            "Input stroke must differ under focus",
-            inputStroke!!.getColorForState(defaultState, 0),
-            inputStroke.getColorForState(focusedState, 0)
-        )
-
-        // 2. Text input box background
-        val inputBg = ContextCompat.getColorStateList(context, R.color.login_input_box_bg)
-        assertNotNull(inputBg)
-        assertNotEquals(
-            "Input background must differ under focus",
-            inputBg!!.getColorForState(defaultState, 0),
-            inputBg.getColorForState(focusedState, 0)
-        )
-
-        // 3. Primary button background
-        val primaryBg = ContextCompat.getColorStateList(context, R.color.login_btn_primary_bg)
-        assertNotNull(primaryBg)
-        assertNotEquals(
-            "Primary button background must differ under focus",
-            primaryBg!!.getColorForState(defaultState, 0),
-            primaryBg.getColorForState(focusedState, 0)
-        )
-
-        // 4. Primary button stroke
-        val primaryStroke = ContextCompat.getColorStateList(context, R.color.login_btn_primary_stroke)
-        assertNotNull(primaryStroke)
-        assertNotEquals(
-            "Primary button stroke must differ under focus",
-            primaryStroke!!.getColorForState(defaultState, 0),
-            primaryStroke.getColorForState(focusedState, 0)
-        )
-
-        // 5. Secondary button background
-        val secondaryBg = ContextCompat.getColorStateList(context, R.color.login_btn_secondary_bg)
-        assertNotNull(secondaryBg)
-        assertNotEquals(
-            "Secondary button background must differ under focus",
-            secondaryBg!!.getColorForState(defaultState, 0),
-            secondaryBg.getColorForState(focusedState, 0)
-        )
-
-        // 6. Secondary button stroke
-        val secondaryStroke = ContextCompat.getColorStateList(context, R.color.login_btn_secondary_stroke)
-        assertNotNull(secondaryStroke)
-        assertNotEquals(
-            "Secondary button stroke must differ under focus",
-            secondaryStroke!!.getColorForState(defaultState, 0),
-            secondaryStroke.getColorForState(focusedState, 0)
-        )
-    }
-
-    @Test
-    fun textInputLayoutBoxBackgroundColorStateListIsSupported() {
-        val inputBg = ContextCompat.getColorStateList(context, R.color.login_input_box_bg)
-        assertNotNull(inputBg)
-        val focusedColor = inputBg!!.getColorForState(
-            intArrayOf(android.R.attr.state_focused, android.R.attr.state_enabled),
-            0
-        )
-        val defaultColor = inputBg.defaultColor
-        assertNotEquals("Focused input color must differ from default", defaultColor, focusedColor)
-
-        val inputLayouts = listOf(
-            binding.tilServerUrl,
-            binding.tilNickname,
-            binding.tilUsername,
-            binding.tilPassword,
-            binding.tilEpgUrl
-        )
-        inputLayouts.forEach { til ->
-            til.setBoxBackgroundColorStateList(inputBg)
-            til.setBoxBackgroundColor(focusedColor)
-            assertEquals(focusedColor, til.boxBackgroundColor)
-            til.setBoxBackgroundColor(defaultColor)
-            assertEquals(defaultColor, til.boxBackgroundColor)
+        val focused = intArrayOf(android.R.attr.state_focused)
+        val plain = intArrayOf()
+        for (res in listOf(
+            R.color.login_input_box_stroke, R.color.login_input_box_bg, R.color.login_btn_primary_bg,
+            R.color.login_btn_primary_stroke, R.color.login_btn_secondary_bg, R.color.login_btn_secondary_stroke,
+        )) {
+            val csl = ContextCompat.getColorStateList(context, res)
+            assertNotNull(csl)
+            assertNotEquals(
+                "${context.resources.getResourceEntryName(res)} must differ under focus",
+                csl!!.getColorForState(plain, 0),
+                csl.getColorForState(focused, 0),
+            )
         }
     }
 
     @Test
     fun unfocusedFieldLabelsAreReadableOnTheLightBoxes() {
-        // The label of an empty, unfocused field is the hint drawn by TextInputLayout itself
-        // (android:textColorHint on the layout, not on the EditText).
         val label = android.graphics.Color.parseColor("#3F6699")
         listOf(binding.tilServerUrl, binding.tilNickname, binding.tilUsername, binding.tilPassword, binding.tilEpgUrl)
             .forEach { til -> assertEquals(label, til.defaultHintTextColor?.defaultColor) }
     }
+
+    private fun descendants(v: View): List<View> =
+        if (v is ViewGroup) listOf(v) + (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else listOf(v)
+
+    /** Focusable controls in layout order (the order a vertical D-pad walk visits them). */
+    private fun focusableOrder(root: View): List<Int> =
+        descendants(root).filter { (it is android.widget.Button || it is android.widget.EditText) && it.isFocusable }.map { it.id }
 }

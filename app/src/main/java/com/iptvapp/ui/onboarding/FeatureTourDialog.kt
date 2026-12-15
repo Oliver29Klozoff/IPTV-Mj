@@ -37,6 +37,15 @@ object FeatureTourDialog {
         activity.finish()
     }
 
+    /**
+     * First-time setup offers the tour as a button ("Take a quick tour") instead of springing it
+     * on Home, so it's marked as seen here; Settings and that button still start it.
+     */
+    fun markSeen(context: Context) {
+        context.getSharedPreferences("tour_prefs", Context.MODE_PRIVATE)
+            .edit().putInt("tour_shown_version", TOUR_VERSION).apply()
+    }
+
     fun showIfNeeded(activity: AppCompatActivity) {
         val prefs = activity.getSharedPreferences("tour_prefs", Context.MODE_PRIVATE)
         if (prefs.getInt("tour_shown_version", 0) >= TOUR_VERSION) return

@@ -34,6 +34,8 @@ object QrCodeDialog {
         steps: List<String>,
         note: String?,
         onClose: () -> Unit,
+        /** Shown under the steps, e.g. a live status line the caller updates. */
+        extra: android.view.View? = null,
     ): AlertDialog {
         val d = activity.resources.displayMetrics.density
         val qrPx = (220 * d).toInt()
@@ -60,6 +62,7 @@ object QrCodeDialog {
             alpha = 0.7f
             setPadding(0, (10 * d).toInt(), 0, 0)
         })
+        if (extra != null) container.addView(extra)
 
         var closed = false
         fun close() { if (!closed) { closed = true; onClose() } }

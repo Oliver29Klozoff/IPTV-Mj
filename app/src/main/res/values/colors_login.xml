@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Field helper lines and errors on the login card's white background (both above 4.5:1). -->
+    <color name="login_helper_text">#3F6699</color>
+    <color name="login_error_text">#B3261E</color>
+    <color name="login_error_bg">#FDECEA</color>
+    <color name="login_note_bg">#E8F1FC</color>
+</resources>
