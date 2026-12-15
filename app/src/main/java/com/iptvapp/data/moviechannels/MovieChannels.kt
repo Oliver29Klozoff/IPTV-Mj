@@ -441,8 +441,18 @@ class MovieChannels @Inject constructor(
     suspend fun smartPrefs(): SmartPrefs = smartStore.global(repository.movieChannelProfile()).current
 
     /** Saves the preferences: from tomorrow's schedule, or today's with [now] ("Apply now"). */
+    /**
+     * My Channels carry each day on from where the day before stopped. A change to the preferences or
+     * Not Interested can change a day already built, so the days after it are built again (from the
+     * progress the rebuilt day saves) rather than served from memory.
+     */
+    private suspend fun forgetCustomLineups() = lineupLock.withLock {
+        lineups.keys.removeAll { it.contains("|rev") }
+    }
+
     suspend fun setSmartPrefs(value: SmartPrefs, now: Boolean = false) {
         smartStore.setGlobal(repository.movieChannelProfile(), value, today(), now)
+        forgetCustomLineups()
         _generation.value++
     }
 
@@ -469,6 +479,7 @@ class MovieChannels @Inject constructor(
     suspend fun applySmartNow() {
         val provider = repository.movieChannelProvider() ?: return
         smartStore.applyNow(provider, repository.movieChannelProfile(), today())
+        forgetCustomLineups()
         _generation.value++
     }
 
@@ -493,6 +504,7 @@ class MovieChannels @Inject constructor(
             else all.filterNot { it.streamId == title.vodStreamId && it.fromDay > today } +
                 Excluded(title.vodStreamId, MovieGenres.sameFilmKey(name), name, today + 1)
         smartStore.setExcluded(provider, profile, list, today)
+        forgetCustomLineups()
         _generation.value++
         return true
     }
@@ -508,6 +520,7 @@ class MovieChannels @Inject constructor(
         val profile = repository.movieChannelProfile()
         val today = today()
         smartStore.setExcluded(provider, profile, Excluded.restored(smartStore.excluded(provider, profile), setOf(streamId), today), today)
+        forgetCustomLineups()
         _generation.value++
     }
 
@@ -516,6 +529,7 @@ class MovieChannels @Inject constructor(
         val profile = repository.movieChannelProfile()
         val today = today()
         smartStore.setExcluded(provider, profile, Excluded.restored(smartStore.excluded(provider, profile), null, today), today)
+        forgetCustomLineups()
         _generation.value++
     }
 

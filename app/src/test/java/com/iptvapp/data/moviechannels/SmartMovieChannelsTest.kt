@@ -39,6 +39,8 @@ class SmartMovieChannelsTest {
     private lateinit var prefs: PreferencesManager
     /** Release dates the fake provider's movie info gives (none unless set). */
     @Volatile private var releaseOf: (Int) -> String? = { null }
+    /** Running times the fake provider gives (90 minutes unless set). */
+    @Volatile private var runtimeOf: (Int) -> Int = { 5400 }
 
     private val zone = ZoneId.systemDefault()
     private val day = 86_400_000L
@@ -62,7 +64,7 @@ class SmartMovieChannelsTest {
                 "get_vod_info" -> {
                     val id = request.url.queryParameter("vod_id")!!.toInt()
                     val date = releaseOf(id)?.let { ""","releasedate":"$it"""" } ?: ""
-                    """{"info":{"duration_secs":5400$date}}"""
+                    """{"info":{"duration_secs":${runtimeOf(id)}$date}}"""
                 }
                 else -> "[]"
             }
@@ -423,5 +425,30 @@ class SmartMovieChannelsTest {
         // Catching up over the empty days doesn't fail, and the channel plays again.
         assertTrue(m.lineup(channel, july).isNotEmpty())
         m.clearExcluded()
+    }
+
+    @Test
+    fun aChangeAppliedNowRebuildsTheMyChannelsDaysAfterIt() = runBlocking {
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        val m = mc()
+        val c = m.saveCustom(CustomChannel(id = CustomChannel.newId(), name = "Nineties In Order", categoryIds = listOf("90"),
+            order = CustomChannel.Order.IN_ORDER, usePrefs = true, createdDay = julyDay))!!
+        suspend fun days(x: MovieChannels): Pair<List<String>, List<String>> {
+            val ch = x.channels(july).first { it.key == c.id }
+            return x.lineup(ch, july).map { it.item.id } to x.lineup(ch, july + day).map { it.item.id }
+        }
+        // The early-90s films are short, so leaving them out changes how far a day gets.
+        runtimeOf = { id -> if (id in 9001..9100 && (id - 9000) % 10 < 5) 1800 else 5400 }
+        // A change saved for tomorrow, both days built and kept, then applied today too: tomorrow's
+        // own preferences don't change, but where it starts does.
+        m.setSmartPrefs(SmartPrefs(minYear = 1995))
+        days(m)
+        m.applySmartNow()
+        val (today, tomorrow) = days(m)
+        // Tomorrow carries on from today as it now plays: the same as a fresh start builds.
+        val fresh = mc()
+        val (freshToday, freshTomorrow) = days(fresh)
+        assertEquals(freshToday, today)
+        assertEquals(freshTomorrow, tomorrow)
     }
 }
