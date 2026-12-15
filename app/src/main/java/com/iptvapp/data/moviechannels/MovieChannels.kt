@@ -734,7 +734,8 @@ class MovieChannels @Inject constructor(
             val dayStart = dayStartOf(d)
             val sig = customSignature(def, provider, d)
             val dayPool = pools[sig] ?: customPool(def, d).also { pools[sig] = it }
-            val (_, next) = planCustomDay(def, dayPool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p)
+            // A day with nothing to play (all left out that day) leaves the channel where it was.
+            val next = if (dayPool.entries.isEmpty()) p else planCustomDay(def, dayPool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p).second
             d++
             p = next
             if (commit && repository.movieChannelProvider() == provider) customStore.saveProgress(provider, profile, def, d, p)

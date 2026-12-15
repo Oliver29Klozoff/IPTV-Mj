@@ -256,26 +256,32 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
             settleFavoriteChanges(searchNumber)
             results = local
             show()
-            // Episodes ask the series' provider: shown as soon as they arrive, after the rest.
-            val onEpisodes = async {
-                try { search.episodes(q, local) } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    emptyList()
+            // Episodes (asked of the series' provider) and Movie Channels: each shown as soon as it
+            // arrives, whichever comes first, merged with what's already there.
+            var channelHits: List<SearchHit> = emptyList()
+            var episodeHits: List<SearchHit> = emptyList()
+            fun publish() {
+                results = UniversalSearch.capPerKind(UniversalSearch.rank(local + channelHits + episodeHits, q, mode))
+                show()
+            }
+            kotlinx.coroutines.coroutineScope {
+                launch {
+                    val episodes = try { search.episodes(q, local) } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        emptyList()
+                    }
+                    if (episodes.isNotEmpty()) {
+                        episodeHits = episodes
+                        publish()
+                    }
                 }
-            }
-            var extra: List<SearchHit> = emptyList()
-            if (onChannels != null) {
-                val found = onChannels.await()
-                movieChannelsLoading = false
-                movieChannelsPending = found.pending
-                extra = found.hits
-                results = UniversalSearch.capPerKind(UniversalSearch.rank(local + extra, q, mode))
-                show()
-            }
-            val episodes = onEpisodes.await()
-            if (episodes.isNotEmpty()) {
-                results = UniversalSearch.capPerKind(UniversalSearch.rank(local + extra + episodes, q, mode))
-                show()
+                if (onChannels != null) launch {
+                    val found = onChannels.await()
+                    movieChannelsLoading = false
+                    movieChannelsPending = found.pending
+                    channelHits = found.hits
+                    publish()
+                }
             }
             binding.searchProgress.visibility = View.GONE
         }

@@ -403,4 +403,25 @@ class SmartMovieChannelsTest {
         assertEquals(listOf(702), m.excludedMovies().map { it.streamId })
         m.clearExcluded()
     }
+
+    @Test
+    fun aMyChannelsDayWithNothingLeftIsSkippedWhenCatchingUp() = runBlocking {
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        val m = mc()
+        m.clock = { july - 3 * day }
+        val c = m.saveCustom(CustomChannel(id = CustomChannel.newId(), name = "Thrillers In Order", categoryIds = listOf("70"),
+            order = CustomChannel.Order.IN_ORDER, usePrefs = true, createdDay = julyDay - 3))!!
+        // Every film of the channel left out for two days, then back.
+        for (id in listOf(701, 702, 703, 704)) {
+            m.notInterested(MovieChannels.Title("v$id", "Film $id", null, "mp4", 5400, vodStreamId = id))
+        }
+        m.applySmartNow()
+        m.clock = { july - day }
+        for (id in listOf(701, 702, 703, 704)) m.restoreExcluded(id)
+        m.clock = { july }
+        val channel = m.channels(july).first { it.key == c.id }
+        // Catching up over the empty days doesn't fail, and the channel plays again.
+        assertTrue(m.lineup(channel, july).isNotEmpty())
+        m.clearExcluded()
+    }
 }
