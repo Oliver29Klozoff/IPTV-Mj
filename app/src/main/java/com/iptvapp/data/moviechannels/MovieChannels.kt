@@ -750,11 +750,11 @@ class MovieChannels @Inject constructor(
         }
         // Each day replayed with its own pool: Not Interested and preferences can differ by day, and
         // a day's schedule must not depend on which day was opened first. Built only when it differs.
-        val wanted = customSignature(def, provider, day)
+        val wanted = replaySignature(def, provider, day)
         val pools = HashMap<String, CustomPool>().apply { put(wanted, pool) }
         while (d < day) {
             val dayStart = dayStartOf(d)
-            val sig = customSignature(def, provider, d)
+            val sig = replaySignature(def, provider, d)
             val dayPool = pools[sig] ?: customPool(def, d).also { pools[sig] = it }
             // A day with nothing to play (all left out that day) leaves the channel where it was.
             val next = if (dayPool.entries.isEmpty()) p else planCustomDay(def, dayPool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p).second
@@ -768,6 +768,18 @@ class MovieChannels @Inject constructor(
     /** What [def]'s pool on [day] depends on beyond the definition: that day's Not Interested and preferences. */
     private suspend fun customSignature(def: CustomChannel, provider: String, day: Long): String =
         smartPlan(Channel(def.id, 0, def.name, Kind.CUSTOM, "", emptyList(), custom = def), provider, day).signature
+
+    /**
+     * [customSignature] plus, when the channel follows the preferences, how many release years the
+     * provider had given by [day]: a learned year can move a movie in or out of the year filter, so
+     * a replayed day must not borrow a pool from a day that knew different years.
+     */
+    private suspend fun replaySignature(def: CustomChannel, provider: String, day: Long): String {
+        val sig = customSignature(def, provider, day)
+        if (!def.usePrefs) return sig
+        val known = runtimesLock.withLock { years.values.count { it[1] < day } }
+        return "$sig|y$known"
+    }
 
     private fun dayStartOf(day: Long): Long =
         MovieChannelSchedule.dateOf(day).atTime(MovieChannelSchedule.DAY_START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()

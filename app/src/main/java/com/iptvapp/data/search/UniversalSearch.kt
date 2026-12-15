@@ -313,14 +313,18 @@ class UniversalSearch @Inject constructor(
         // without tomorrow's, or only the channel's name.
         val todays = java.util.concurrent.ConcurrentHashMap<String, List<MovieChannelSchedule.Slot<MovieChannels.Title>>>()
         val nexts = java.util.concurrent.ConcurrentHashMap<String, List<MovieChannelSchedule.Slot<MovieChannels.Title>>>()
+        // Channels whose two days were both built: a failed lookup stays pending, never "no match".
+        val searched = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         withTimeoutOrNull(budgetMs) {
             channels.map { channel ->
                 async {
                     gate.acquire()
                     try {
                         val mc = movieChannels.get()
+                        var ok = true
                         todays[channel.key] = try { mc.lineup(channel, nowMs) } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
+                            ok = false
                             emptyList()
                         }
                         // The next schedule day, asked for even when today has nothing (a
@@ -328,8 +332,10 @@ class UniversalSearch @Inject constructor(
                         // channel's two-day line-up is dropped below.
                         nexts[channel.key] = try { mc.lineup(channel, mc.nextScheduleDayMs(channel, nowMs)) } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
+                            ok = false
                             emptyList()
                         }
+                        if (ok) searched.add(channel.key)
                     } finally {
                         gate.release()
                     }
@@ -341,7 +347,7 @@ class UniversalSearch @Inject constructor(
             matchMovieChannel(q, channel, slots, nowMs)
         }
         val guard = com.iptvapp.data.profile.KidsGuard.forActive(db, prefs.kidsSafeMode.first())
-        MovieChannelResults(if (guard == null) hits else hits.filter(guard::allows), channels.count { !nexts.containsKey(it.key) })
+        MovieChannelResults(if (guard == null) hits else hits.filter(guard::allows), channels.count { it.key !in searched })
     }
 
     /**
