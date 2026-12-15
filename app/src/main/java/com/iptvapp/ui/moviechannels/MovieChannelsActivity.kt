@@ -488,6 +488,12 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 putExtra(MovieChannels.EXTRA_SLOT_START, tune.slotStartMs)
                 putExtra(MovieChannels.EXTRA_SLOT_END, tune.slotEndMs)
                 putExtra(MovieChannels.EXTRA_TITLE, MovieChannels.titleBundle(tune.title))
+                // Start from beginning / Play now: saved by the player once the title plays.
+                tune.shift?.let {
+                    putExtra(MovieChannels.EXTRA_SHIFT_DELAY, it.delayMs)
+                    putExtra(MovieChannels.EXTRA_SHIFT_SEQ, it.seq)
+                    putExtra(MovieChannels.EXTRA_SHIFT_SCOPE, it.scope)
+                }
                 putExtra(MovieChannels.EXTRA_ZAP, zap)
                 // Up/Down in the player stays inside this genre tab.
                 if (tab != null) putExtra(MovieChannels.EXTRA_TAB, tab)

@@ -33,6 +33,13 @@
     <string name="movie_guide_loading_row">Loading schedule…</string>
     <string name="movie_guide_nothing_row">Nothing scheduled on this channel</string>
     <string name="movie_guide_watch_now">WATCH NOW</string>
+    <string name="movie_guide_watch_live">WATCH LIVE</string>
+    <string name="movie_guide_start_beginning">START FROM BEGINNING</string>
+    <string name="movie_guide_play_now">PLAY NOW</string>
+    <string name="movie_guide_note_now_actions">Watch live joins %1$s in, where the channel is now. Start from beginning plays it from the start and moves the rest of the channel to follow.</string>
+    <string name="movie_guide_note_play_now">Play this movie now and automatically adjust the rest of the channel\'s schedule. Movies it skips come round again later in the rotation.</string>
+    <string name="movie_guide_play_now_tip">New: Play now starts a movie coming up right away. The channel carries on from it, and nothing is lost: skipped movies come round again later.</string>
+    <string name="movie_guide_shift_failed">That movie isn\'t on %1$s\'s schedule any more. The guide has been updated.</string>
     <string name="movie_guide_close">CLOSE</string>
     <string name="movie_guide_subtitle">%1$s · schedule days run 5 AM to 5 AM</string>
     <string name="movie_guide_on_now">ON NOW · %1$s LEFT</string>
