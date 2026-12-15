@@ -15,7 +15,9 @@ data class UserInfo(
     @SerializedName("is_trial") val isTrial: String,
     @SerializedName("active_cons") val activeCons: String,
     @SerializedName("max_connections") val maxConnections: String,
-    @SerializedName("allowed_output_formats") val allowedFormats: List<String>
+    @SerializedName("allowed_output_formats") val allowedFormats: List<String>,
+    // 1 signed in, 0 refused. Panels send it as a number, a string or a boolean, so it's read raw.
+    @SerializedName("auth") val auth: com.google.gson.JsonElement? = null,
 )
 
 data class ServerInfo(

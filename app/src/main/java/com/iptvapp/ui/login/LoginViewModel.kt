@@ -1,44 +1,92 @@
 package com.iptvapp.ui.login
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.iptvapp.data.local.PreferencesManager
 import com.iptvapp.data.repository.XtreamRepository
 import com.iptvapp.util.Resource
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/**
+ * The login screen's sign-in ([LoginFlow]), owned here so it carries on through rotation and the
+ * screen picks up where it was. Nickname and guide link are saved only once the sign-in works.
+ */
 @HiltViewModel
 class LoginViewModel @Inject constructor(
-    private val repository: XtreamRepository
+    private val repository: XtreamRepository,
+    private val prefs: PreferencesManager,
+    @ApplicationContext private val appContext: Context,
 ) : ViewModel() {
 
-    private val _loginState = MutableStateFlow<Resource<Unit>?>(null)
-    val loginState: StateFlow<Resource<Unit>?> = _loginState
+    private val flow = LoginFlow(
+        scope = viewModelScope,
+        authenticate = { url, u, p, onResponse -> repository.authenticate(url, u, p, onResponse) },
+        loadChannels = { loadLiveChannels() },
+        isOnline = { isOnline(appContext) },
+    )
 
-    fun login(serverUrl: String, username: String, password: String) {
-        if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
-            _loginState.value = Resource.Error("Please fill in all fields")
-            return
-        }
-        if (!serverUrl.startsWith("http://") && !serverUrl.startsWith("https://")) {
-            _loginState.value = Resource.Error("Server URL must start with http:// or https://")
-            return
-        }
-        viewModelScope.launch {
-            _loginState.value = Resource.Loading
-            val result = repository.authenticate(serverUrl.trimEnd('/'), username, password)
-            _loginState.value = when (result) {
-                is Resource.Success -> Resource.Success(Unit)
-                is Resource.Error -> Resource.Error(result.message)
-                else -> Resource.Error("Unknown error")
+    val state: StateFlow<LoginFlow.State> = flow.state
+
+    val isBusy: Boolean get() = flow.isBusy
+
+    /**
+     * Signs in (see [LoginFlow.start]); false when one is already running or the form has problems.
+     * [backupUri]: a backup file whose settings and favorites are restored once signed in, before
+     * the channels load, so its favorites land on them.
+     */
+    fun login(
+        server: String,
+        username: String,
+        password: String,
+        nickname: String = "",
+        epgUrl: String = "",
+        backupUri: Uri? = null,
+    ): Boolean = flow.start(server, username, password) {
+        if (nickname.isNotBlank()) prefs.setServerNickname(nickname.trim())
+        if (epgUrl.isNotBlank()) prefs.setEpgUrl(epgUrl.trim())
+        if (backupUri != null) {
+            try {
+                BackupRestore.restore(appContext, prefs, repository, backupUri)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("RESTORE", "Restore failed: ${e.javaClass.simpleName}")
             }
         }
     }
 
-    fun resetState() {
-        _loginState.value = null
+    fun cancel(): Boolean = flow.cancel()
+
+    fun reset() = flow.reset()
+
+    // Live channels now, so there's something to watch at once; Home loads movies, series and the
+    // guide in the background after (firstSetupCatalogPending).
+    private suspend fun loadLiveChannels(): Result<Int> = coroutineScope {
+        val categories = async { repository.fetchLiveCategories() }
+        val streams = async { repository.fetchLiveStreams() }
+        categories.await()
+        val result = streams.await()
+        prefs.setFirstSetupCatalogPending(true)
+        if (result is Resource.Error) Result.failure(result.cause ?: Exception("channels didn't load"))
+        else Result.success(repository.getChannelCount())
+    }
+
+    companion object {
+        fun isOnline(context: Context): Boolean = try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true // Can't tell: don't blame the connection.
+        }
     }
 }

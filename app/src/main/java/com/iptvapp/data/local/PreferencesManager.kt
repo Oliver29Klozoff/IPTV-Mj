@@ -246,6 +246,8 @@ class PreferencesManager @Inject constructor(
         // two different providers can reuse the same category id string.
         val FAVORITE_MERGED_CATEGORY_IDS = stringSetPreferencesKey("favorite_merged_category_ids")
         val PENDING_FAV_CHANNEL_IDS = stringSetPreferencesKey("pending_fav_channel_ids")
+        // Set by first-time setup once live channels are in: Home still owes the movies / series load.
+        val FIRST_SETUP_CATALOG_PENDING = booleanPreferencesKey("first_setup_catalog_pending")
         // Restored custom channel numbers ("streamId|number") for channels not loaded yet.
         val PENDING_CUSTOM_CHANNEL_NUMBERS = stringSetPreferencesKey("pending_custom_channel_numbers")
         // Movie / series favorites carried into the primary on a provider switch (see
@@ -1561,6 +1563,9 @@ class PreferencesManager @Inject constructor(
 
         val serverNickname: Flow<String> = context.dataStore.data
         .map { it[Keys.SERVER_NICKNAME] ?: "" }
+
+    suspend fun firstSetupCatalogPendingNow(): Boolean = context.dataStore.data.first()[Keys.FIRST_SETUP_CATALOG_PENDING] ?: false
+    suspend fun setFirstSetupCatalogPending(pending: Boolean) { context.dataStore.edit { it[Keys.FIRST_SETUP_CATALOG_PENDING] = pending } }
 
     suspend fun setServerNickname(nickname: String) {
         context.dataStore.edit { it[Keys.SERVER_NICKNAME] = nickname }

@@ -1567,8 +1567,35 @@ class HomeViewModel @Inject constructor(
             // never fetched again, which left Live and its categories empty. Treat as empty.
             val isEmpty = repository.getChannelCount() == 0 || repository.getLiveCategoryCount() == 0
             val isStale = repository.isChannelCacheStale()
-            if (!isEmpty && !isStale) return@launch
+            // First-time setup loaded the live channels itself (so they could be watched at once)
+            // and left the rest of the first load — movie / series categories and catalogs — here.
+            val setupLeftRest = prefs.firstSetupCatalogPendingNow()
+            if (!isEmpty && !isStale && !setupLeftRest) return@launch
             if (isEmpty) _loading.value = true
+            if (!isEmpty && !isStale) {
+                try {
+                    coroutineScope {
+                        launch { repository.fetchVodCategories() }
+                        launch { repository.fetchSeriesCategories() }
+                    }
+                    rebuildSmartGroupsAfterCatalog()
+                    if (repository.getVodCount() == 0) {
+                        repository.fetchVodStreams { saved, total ->
+                            _syncProgress.value = "Loading movies… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
+                        }
+                    }
+                    if (repository.getSeriesCount() == 0) {
+                        repository.fetchSeries { saved, total ->
+                            _syncProgress.value = "Loading series… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
+                        }
+                    }
+                    prefs.setFirstSetupCatalogPending(false)
+                } finally {
+                    _syncProgress.value = null
+                    _loading.value = false
+                }
+                return@launch
+            }
             try {
                 // fetchLiveStreams/fetchLiveCategories/fetchVodCategories/fetchSeriesCategories
                 // are each a single unpaginated API call with no per-item progress callback (see
@@ -1598,6 +1625,7 @@ class HomeViewModel @Inject constructor(
                     }
                 }
                 _syncProgress.value = null
+                if (setupLeftRest) prefs.setFirstSetupCatalogPending(false)
             } finally {
                 _loading.value = false
             }
