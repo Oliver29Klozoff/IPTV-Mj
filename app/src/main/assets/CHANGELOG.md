@@ -1,5 +1,14 @@
 # IPTV App - Changelog
 
+## v8.26 - 2026-12-15
+- **Fixed**: Set up with your phone: if the phone lost its connection just as you tapped Send, every
+  later try said the TV was already working on it until you scanned the code again. You can now just
+  send again.
+- **Fixed**: Pressing Connect a second time with the same field left empty or wrong cleared the
+  message saying what to fix. It now stays.
+- **Fixed**: After first-time setup, if loading movies or series failed, MKTV tries again the next
+  time it opens, but gives up after 3 tries instead of asking a provider without movies forever.
+
 ## v8.25 - 2026-12-14
 - **New**: Easier first-time setup. A welcome screen explains what MKTV needs (the login your TV
   provider sent you) and offers the easy ways in: on a TV, Set up with your phone (scan a code,

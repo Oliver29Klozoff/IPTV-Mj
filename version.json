@@ -1,7 +1,7 @@
 {
-  "versionCode": 663,
-  "versionName": "8.25",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.25/MKTV.apk",
-  "apkSha256": "f743c1ed77c6718a597fbe392092c1ed57ae4f1b331945bcd5a50d0d0025cd4b",
-  "changelog": "Easier first-time setup: welcome screen, set up with your phone, Smart Paste, clear sign-in messages."
+  "versionCode": 664,
+  "versionName": "8.26",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.26/MKTV.apk",
+  "apkSha256": "6d06c9daf7ad74b1a9731854c8c1099a0022372810c47000f0ad015f9a8cf195",
+  "changelog": "Setup fixes: phone setup can send again after a dropped connection; sign-in messages stay; movie/series retry capped."
 }
