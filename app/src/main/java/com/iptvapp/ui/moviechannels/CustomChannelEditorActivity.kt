@@ -457,18 +457,20 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private suspend fun rowsFor(s: Source, query: String): List<PickRow> = when (s) {
-        Source.MOVIES -> repository.movieChannelPickMovies(query, LIST_LIMIT).map { m ->
+        Source.MOVIES -> repository.movieChannelPickMovies(query, LIST_LIMIT, movieChannels.usOnly).map { m ->
             val key = "v${m.streamId}"
             PickRow(key, m.name.trim(), null, checkable = true)
         }
-        Source.SERIES -> repository.movieChannelPickSeries(query, LIST_LIMIT).map { m ->
+        Source.SERIES -> repository.movieChannelPickSeries(query, LIST_LIMIT, movieChannels.usOnly).map { m ->
             val key = "s${m.seriesId}"
             PickRow(key, m.name.trim(), m.genre?.takeIf { it.isNotBlank() }, checkable = true)
         }
         Source.CATEGORIES -> {
             val all = categories ?: run {
                 val filled = repository.movieChannelFilledCategories().first
-                repository.getVodCategories().first().filter { it.categoryId in filled }.map { it.categoryId to it.categoryName.trim() }
+                // US ONLY (Movie Channels' switch, on unless turned off): just US / EN categories.
+                val allowed = repository.movieChannelEnglishCategories("vod", movieChannels.usOnly)
+                repository.getVodCategories().first().filter { it.categoryId in filled && (allowed == null || it.categoryId in allowed) }.map { it.categoryId to it.categoryName.trim() }
                     .also { categories = it }
             }
             val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -476,12 +478,12 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                 PickRow("c:$id", name, if (MovieGenres.is4k(name)) "4K" else null, checkable = true)
             }
         }
-        Source.FAVORITES -> repository.movieChannelFavoriteMovies().take(LIST_LIMIT).map { m ->
+        Source.FAVORITES -> repository.movieChannelFavoriteMovies(movieChannels.usOnly).take(LIST_LIMIT).map { m ->
             PickRow("f${m.streamId}", m.name.trim(), null, checkable = false)
         }
         Source.MATCH -> if (query.isBlank()) emptyList() else {
             val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            repository.movieChannelMoviesMatching(query, LIST_LIMIT)
+            repository.movieChannelMoviesMatching(query, LIST_LIMIT, movieChannels.usOnly)
                 .filter { m -> val n = m.name.lowercase(); words.all { it in n } }
                 .map { m -> PickRow("m${m.streamId}", m.name.trim(), null, checkable = false) }
         }

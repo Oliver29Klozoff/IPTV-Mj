@@ -308,10 +308,13 @@ class MovieChannels @Inject constructor(
         val pickedMovies = repository.movieChannelMoviesByIds(def.movieIds).associateBy { it.streamId }
         val pickedShows = repository.movieChannelSeriesByIds(def.seriesIds).associateBy { it.seriesId }
         val extra = ArrayList<VodEntity>()
-        if (def.favorites) extra += repository.movieChannelFavoriteMovies().sortedBy { it.name.lowercase() }
+        // US ONLY: favorites and title words bring in only US / EN films (picks and ticked categories
+        // were chosen by hand, so they stay).
+        val usOnly = usOnly
+        if (def.favorites) extra += repository.movieChannelFavoriteMovies(usOnly).sortedBy { it.name.lowercase() }
         if (def.titleMatch.isNotBlank()) {
             val words = def.titleMatch.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-            extra += repository.movieChannelMoviesMatching(def.titleMatch, MATCH_LIMIT)
+            extra += repository.movieChannelMoviesMatching(def.titleMatch, MATCH_LIMIT, usOnly)
                 .filter { m -> val n = m.name.lowercase(); words.all { it in n } }
                 .sortedBy { it.name.lowercase() }
         }
@@ -607,7 +610,7 @@ class MovieChannels @Inject constructor(
         val pool = when {
             // My Channels: an edit makes a new revision, so only that channel's line-ups are built again,
             // and one built for an older revision is never served as the new one.
-            channel.custom != null -> "rev${channel.custom.revision}"
+            channel.custom != null -> "rev${channel.custom.revision}/us$usOnly"
             channel.kind != Kind.GENRE -> ""
             else -> channel.categoryIds.joinToString(",") + "/" + channel.titleSearchIds.joinToString(",") +
                 // A classics channel's key can move to another group when the provider's films change.

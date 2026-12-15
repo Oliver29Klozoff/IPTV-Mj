@@ -265,6 +265,9 @@ interface VodDao {
     // Home's Recently Added Movies at its chosen length (Customize Home → Smart Rows).
     @Query("SELECT * FROM vod_streams ORDER BY added DESC, name ASC LIMIT :limit")
     suspend fun getRecentlyAddedVodLimited(limit: Int): List<VodEntity>
+    // My Channels movie picker with nothing typed: the newest, only from [categoryIds] (char(31)-wrapped; null = all).
+    @Query("SELECT * FROM vod_streams WHERE (:categoryIds IS NULL OR instr(:categoryIds, char(31) || categoryId || char(31)) > 0) ORDER BY added DESC, name ASC LIMIT :limit")
+    suspend fun getRecentlyAddedVodInCategories(categoryIds: String?, limit: Int): List<VodEntity>
     @Query("SELECT * FROM vod_streams WHERE isFavorite = 1 ORDER BY name ASC")
     fun getFavoriteVod(): Flow<List<VodEntity>>
     // Home rows (HomeLayout): bounded reads, never the whole catalog.
@@ -410,9 +413,22 @@ interface SeriesDao {
     // Home rows (HomeLayout): bounded reads, never the whole catalog.
     @Query("SELECT * FROM series WHERE isFavorite = 1 AND isHidden = 0 ORDER BY name ASC LIMIT :limit")
     suspend fun getFavoriteSeriesLimited(limit: Int): List<SeriesEntity>
-    // My Channels series picker with nothing typed yet: a short A–Z list, never the whole table.
-    @Query("SELECT * FROM series WHERE isHidden = 0 ORDER BY name ASC LIMIT :limit")
-    suspend fun getSeriesFirstLimited(limit: Int): List<SeriesEntity>
+    // My Channels series picker with nothing typed yet: favorites, then a short A–Z list, never the
+    // whole table; only from [categoryIds] (char(31)-wrapped; null = all).
+    @Query("SELECT * FROM series WHERE isFavorite = 1 AND isHidden = 0 AND (:categoryIds IS NULL OR instr(:categoryIds, char(31) || categoryId || char(31)) > 0) ORDER BY name ASC LIMIT :limit")
+    suspend fun getFavoriteSeriesInCategories(categoryIds: String?, limit: Int): List<SeriesEntity>
+    @Query("SELECT * FROM series WHERE isHidden = 0 AND (:categoryIds IS NULL OR instr(:categoryIds, char(31) || categoryId || char(31)) > 0) ORDER BY name ASC LIMIT :limit")
+    suspend fun getSeriesFirstInCategories(categoryIds: String?, limit: Int): List<SeriesEntity>
+    // My Channels series picker search, only from [categoryIds].
+    @Query("""
+        SELECT series.* FROM series
+        JOIN series_fts ON series.seriesId = series_fts.rowid
+        WHERE series_fts.name MATCH :query AND series.isHidden = 0
+        AND (:categoryIds IS NULL OR instr(:categoryIds, char(31) || series.categoryId || char(31)) > 0)
+        ORDER BY series.name ASC
+        LIMIT :limit
+    """)
+    suspend fun searchSeriesInCategories(query: String, categoryIds: String?, limit: Int): List<SeriesEntity>
     @Query("SELECT * FROM series WHERE categoryId = :categoryId AND isHidden = 0 ORDER BY name ASC LIMIT :limit")
     suspend fun getSeriesByCategoryLimited(categoryId: String, limit: Int): List<SeriesEntity>
     @Query("SELECT * FROM series WHERE seriesId IN (:ids)")
