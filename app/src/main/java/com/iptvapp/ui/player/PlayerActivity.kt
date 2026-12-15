@@ -203,6 +203,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var movieChannelKey: String? = null
     private var movieChannelSlotStart = 0L
     private var movieChannelSlotEnd = 0L
+    /** The title this player was tuned to, as it was then (a refreshed schedule may differ). */
+    private var movieChannelTitle: com.iptvapp.data.moviechannels.MovieChannels.Title? = null
     private var movieChannelTuning = false
     private var movieChannelTuneJob: kotlinx.coroutines.Job? = null
     private val MOVIE_CHANNEL_RETRY_MS = 30_000L
@@ -657,6 +659,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             ?.takeIf { isVod && it.isNotBlank() }
         movieChannelSlotStart = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLOT_START, 0L)
         movieChannelSlotEnd = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLOT_END, 0L)
+        movieChannelTitle = com.iptvapp.data.moviechannels.MovieChannels.titleOf(
+            intent.getBundleExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_TITLE))
         // Arrived by changing channel: keep the controls down, as a live zap does.
         if (movieChannelKey != null && intent.getBooleanExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_ZAP, false)) {
             suppressOverlayOnReady = true
@@ -972,9 +976,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
     }
 
-    /** The title this Movie Channel player shows (the slot it was tuned to), or null. */
+    /** The title this Movie Channel player shows: the one it was tuned to (else its slot), or null. */
     private suspend fun currentMovieChannelTitle(): com.iptvapp.data.moviechannels.MovieChannels.Title? {
         val key = movieChannelKey ?: return null
+        movieChannelTitle?.let { return it }
         return try {
             val channel = movieChannels.channels().firstOrNull { it.key == key } ?: return null
             movieChannels.lineup(channel, movieChannelSlotStart).firstOrNull { it.startMs == movieChannelSlotStart }?.item

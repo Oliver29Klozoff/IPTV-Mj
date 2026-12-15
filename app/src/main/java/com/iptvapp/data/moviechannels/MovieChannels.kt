@@ -449,10 +449,10 @@ class MovieChannels @Inject constructor(
      */
     private suspend fun forgetCustomLineups(fromDay: Long) {
         lineupLock.withLock { lineups.keys.removeAll { it.contains("|rev") } }
-        // Kept progress too (it outlives a restart): days after the change are worked out again.
-        val provider = repository.movieChannelProvider() ?: return
+        // Kept progress too (it outlives a restart): days after the change are worked out again, on
+        // every provider (preferences belong to the profile, not one login).
         val profile = repository.movieChannelProfile()
-        for (def in customDefinitions()) customStore.forgetProgressAfter(provider, profile, def, fromDay)
+        withContext(Dispatchers.IO) { customStore.forgetProgressAfterEverywhere(profile, fromDay) }
     }
 
     suspend fun setSmartPrefs(value: SmartPrefs, now: Boolean = false) {
@@ -1239,6 +1239,20 @@ class MovieChannels @Inject constructor(
         const val EXTRA_CHANNEL = "movie_channel"
         const val EXTRA_SLOT_START = "movie_channel_slot_start"
         const val EXTRA_SLOT_END = "movie_channel_slot_end"
+        /** The title the player was tuned to (a Bundle, no URL): what Not Interested acts on. */
+        const val EXTRA_TITLE = "movie_channel_title"
+
+        fun titleBundle(t: Title): android.os.Bundle = android.os.Bundle().apply {
+            putString("id", t.id); putString("name", t.name); putString("ext", t.ext)
+            putInt("runtime", t.runtimeSec ?: -1); putInt("vod", t.vodStreamId)
+            putString("episode", t.episodeId); putString("series", t.seriesName)
+        }
+
+        fun titleOf(b: android.os.Bundle?): Title? {
+            val id = b?.getString("id") ?: return null
+            return Title(id, b.getString("name") ?: return null, null, b.getString("ext") ?: "",
+                b.getInt("runtime", -1).takeIf { it > 0 }, b.getInt("vod", -1), b.getString("episode"), b.getString("series"))
+        }
         /** Set when the player changes channel itself: no controls pop up, so Up/Down keeps surfing. */
         const val EXTRA_ZAP = "movie_channel_zap"
         /** A sleep timer's bedtime (wall clock), carried to the next title's player. */
