@@ -253,7 +253,8 @@ class SmartMovieChannelsTest {
         assertEquals(before.map { it.key to it.number }, after.filter { it.kind != MovieChannels.Kind.DECADE }.map { it.key to it.number })
         val ids = m.lineup(nineties, july).map { it.item.id }
         assertTrue(ids.isNotEmpty())
-        assertTrue(ids.all { it.removePrefix("v").toInt() in 9001..9100 })
+        // Only 1990s films (the Nineties category and "New Thriller (1995)"; its 4K copy is the same film).
+        assertTrue(ids.toString(), ids.all { it.removePrefix("v").toInt() in 9001..9100 || it == "v702" || it == "v712" })
         assertEquals(listOf(MovieChannels.DECADES_TAB), MovieChannels.tabs(after).filter { it.id == MovieChannels.DECADES_TAB_ID })
         m.setDecadeChannel(1990, false)
         assertTrue(m.channels(july).none { it.kind == MovieChannels.Kind.DECADE })
@@ -261,9 +262,11 @@ class SmartMovieChannelsTest {
 
     @Test
     fun aFilmDoesntComeBackWithinTheStretchWhenTheChannelHasEnough() = runBlocking {
+        // Enough films for a stretch of several days, however short each day's films could be.
+        db.vodDao().upsertVod((101..3 * SmartSelection.PER_DAY).map { movie(9000 + it, "90", "Nineties Film $it (${1990 + it % 10})", null) })
         val m = mc()
-        val stretch = SmartSelection.stretchDays(100, true)
-        assertEquals(5, stretch)
+        val stretch = SmartSelection.stretchDays(3 * SmartSelection.PER_DAY, true)
+        assertEquals(3, stretch)
         val first = julyDay / stretch * stretch
         val days = (first until first + stretch).map { d -> m.ids("v:90", noonOf(d)) }
         val all = days.flatMap { it }

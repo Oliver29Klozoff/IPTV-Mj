@@ -926,6 +926,8 @@ class MovieChannels @Inject constructor(
             // My Channels: an edit makes a new revision, so only that channel's line-ups are built again,
             // and one built for an older revision is never served as the new one.
             channel.custom != null -> "rev${channel.custom.revision}/us$usOnly"
+            // A decade channel's categories follow US ONLY.
+            channel.kind == Kind.DECADE -> channel.categoryIds.joinToString(",")
             channel.kind != Kind.GENRE -> ""
             else -> channel.categoryIds.joinToString(",") + "/" + channel.titleSearchIds.joinToString(",") +
                 // A classics channel's key can move to another group when the provider's films change.

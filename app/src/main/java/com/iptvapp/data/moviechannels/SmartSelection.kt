@@ -21,8 +21,11 @@ object SmartSelection {
     /** What's known about one movie (null = unknown). */
     data class Facts(val year: Int?, val rating: Double?, val popular: Boolean)
 
-    /** More films than a day holds (24 h of 72-minute films), so the next day never starts on one already shown. */
-    const val PER_DAY = 20
+    /**
+     * The most titles one schedule day can hold (24 h of the shortest running time the schedule
+     * accepts), so the next day never starts on one already shown, however short the films.
+     */
+    const val PER_DAY = 24 * 3600 / MovieChannelSchedule.MIN_SEC
     const val MAX_EPOCH_DAYS = 7
 
     /** How strongly a movie is favoured: 1 for an ordinary one, up to about 7. */

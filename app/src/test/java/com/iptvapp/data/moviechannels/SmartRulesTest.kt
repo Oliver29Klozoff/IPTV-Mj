@@ -133,7 +133,7 @@ class SmartRulesTest {
 
     @Test
     fun aStretchOfDaysNeverRepeatsAFilmWhenThereAreEnough() {
-        val items = (1..140).map { "v$it" }
+        val items = (1..7 * SmartSelection.PER_DAY).map { "v$it" }
         val days = SmartSelection.stretchDays(items.size, true)
         assertEquals(7, days)
         val start = 20_000L / days * days
