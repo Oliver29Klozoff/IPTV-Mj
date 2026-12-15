@@ -471,6 +471,7 @@ class MovieChannels @Inject constructor(
     suspend fun setChannelPrefs(channelKey: String, value: SmartPrefs?, now: Boolean = false) {
         val provider = repository.movieChannelProvider() ?: return
         smartStore.setOverride(provider, repository.movieChannelProfile(), channelKey, value, today(), now)
+        forgetCustomLineups(if (now) today() else today() + 1)
         _generation.value++
     }
 

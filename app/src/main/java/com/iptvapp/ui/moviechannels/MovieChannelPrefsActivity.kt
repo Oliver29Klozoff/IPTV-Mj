@@ -141,7 +141,8 @@ class MovieChannelPrefsActivity : com.iptvapp.ui.MktvActivity() {
             val key = channelKey
             if (key == null) movieChannels.setSmartPrefs(draft, now)
             else movieChannels.setChannelPrefs(key, if (ownPrefs) draft else null, now)
-            if (now) movieChannels.applySmartNow()
+            // Only the global screen applies everything waiting; a channel's own Apply now is that channel only.
+            if (now && key == null) movieChannels.applySmartNow()
             Toast.makeText(
                 this@MovieChannelPrefsActivity,
                 if (now) "Saved. Your movie channels follow it from now." else "Saved. Starts with tomorrow's schedule (5 AM).",
