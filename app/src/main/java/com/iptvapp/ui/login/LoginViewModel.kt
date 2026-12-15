@@ -39,6 +39,12 @@ class LoginViewModel @Inject constructor(
     val isBusy: Boolean get() = flow.isBusy
 
     /**
+     * A backup chosen on the login screen, restored by the next sign-in that works (a retry after a
+     * failed one included). Cleared once restored, or when the person backs out of the form.
+     */
+    var pendingBackupUri: Uri? = null
+
+    /**
      * Signs in (see [LoginFlow.start]); false when one is already running or the form has problems.
      * [backupUri]: a backup file whose settings and favorites are restored once signed in, before
      * the channels load, so its favorites land on them.
@@ -57,6 +63,7 @@ class LoginViewModel @Inject constructor(
         if (backupUri != null) {
             try {
                 BackupRestore.restore(appContext, prefs, repository, backupUri)
+                if (pendingBackupUri == backupUri) pendingBackupUri = null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
