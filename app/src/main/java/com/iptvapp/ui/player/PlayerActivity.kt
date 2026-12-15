@@ -984,7 +984,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     val channel = movieChannels.channels().firstOrNull { it.key == key }
                     when {
                         channel == null -> null
-                        back -> movieChannels.tune(movieChannels.backToSchedule(channel))
+                        // Tuned on the normal schedule first; the delay is dropped only once that worked.
+                        back -> movieChannels.tune(channel.copy(delayMs = 0L))?.also { movieChannels.backToSchedule(channel) }
                         // The title this player shows (in a title's last minute that's already the next one).
                         else -> movieChannels.startOver(channel, movieChannelSlotStart)
                     }
