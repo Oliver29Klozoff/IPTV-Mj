@@ -36,6 +36,7 @@ class LocalSyncManagerTest {
     private lateinit var db: IptvDatabase
     private lateinit var prefs: PreferencesManager
     private lateinit var sync: LocalSyncManager
+    private lateinit var mc: com.iptvapp.data.moviechannels.MovieChannels
     private val token = "a".repeat(64)
 
     @Before
@@ -56,7 +57,7 @@ class LocalSyncManagerTest {
             prefs.setTopFavoritesJson("")
         }
         val repo = XtreamRepository(api, db, prefs, client)
-        sync = LocalSyncManager(db, prefs, repo, com.iptvapp.data.smart.SmartChannelStore(db, repo))
+        sync = LocalSyncManager(db, prefs, repo, com.iptvapp.data.smart.SmartChannelStore(db, repo), com.iptvapp.data.moviechannels.MovieChannels(context, repo).also { mc = it })
     }
 
     @After
@@ -293,5 +294,61 @@ class LocalSyncManagerTest {
         assertEquals(-1, sync.resolveTaggedChannel(token, main, 902, "Bravo")?.serverIndex)
         assertEquals(902, sync.resolveTaggedChannel(token, main, 902, "Bravo")?.streamId)
         assertEquals(null, sync.resolveTaggedChannel(token, main, 903, "Nope"))
+    }
+
+    // ---- My Channels ----
+
+    private fun myChannel(name: String, picks: List<String> = listOf("v1", "v2")) =
+        com.iptvapp.data.moviechannels.CustomChannel(com.iptvapp.data.moviechannels.CustomChannel.newId(), name, picks = picks, categoryIds = listOf("5"))
+
+    @Test
+    fun myChannelsTravelAsRulesOnlyWithNoLogins() = runBlocking {
+        mc.updateCustom { emptyList() }
+        val saved = mc.saveCustom(myChannel("Bond Night"))!!
+        val text = sync.buildSyncPayload(token).toString()
+        val sent = JSONObject(text).getJSONArray("customChannels")
+        assertEquals(1, sent.length())
+        assertEquals(saved.id, sent.getJSONObject(0).getString("id"))
+        val single = sync.buildCustomChannelPayload(token, saved).toString()
+        for (secret in listOf("secret-pass", "backup-pass", "user1", "user2", "provider.test", "backup.test")) {
+            assertFalse("payload leaks $secret", text.contains(secret))
+            assertFalse("single send leaks $secret", single.contains(secret))
+        }
+    }
+
+    @Test
+    fun aSentChannelLandsOnlyOnTheSameMainProvider() = runBlocking {
+        mc.updateCustom { emptyList() }
+        val beamed = myChannel("Holiday Mix")
+        val single = { primary: String -> JSONObject().put("device", "Pixel")
+            .put("providers", JSONObject().put("-1", primary)).put("customChannelSingle", beamed.toJson()) }
+
+        val other = sync.applySyncPayload(single("someone-elses-tag"), token)
+        assertFalse(other.success)
+        assertTrue(other.message.contains("different main providers"))
+        assertTrue(mc.customDefinitions().isEmpty())
+
+        val same = sync.applySyncPayload(single(tag("http://provider.test", "user1")), token)
+        assertTrue(same.success)
+        assertTrue(same.message, same.message.startsWith("Added \"Holiday Mix\""))
+        assertEquals(listOf(beamed.id), mc.customDefinitions().map { it.id })
+
+        // Sent again unchanged: nothing changes, and it says so.
+        val again = sync.applySyncPayload(single(tag("http://provider.test", "user1")), token)
+        assertTrue(again.message.contains("already in My Channels"))
+        assertEquals(1, mc.customDefinitions().size)
+    }
+
+    @Test
+    fun pushingAllMyChannelsMergesAndKeepsLocalOnes() = runBlocking {
+        mc.updateCustom { emptyList() }
+        val mine = mc.saveCustom(myChannel("Only Here"))!!
+        val theirs = myChannel("From Phone")
+        val p = payload(tag("http://provider.test", "user1"), favorites = emptyMap())
+            .put("customChannels", JSONArray().put(theirs.toJson()))
+        val result = sync.applySyncPayload(p, token)
+        assertTrue(result.success)
+        assertTrue(result.message, result.message.contains("1 of My Channels"))
+        assertEquals(listOf(mine.id, theirs.id), mc.customDefinitions().map { it.id })
     }
 }

@@ -26,8 +26,8 @@ import javax.inject.Inject
 
 /**
  * My Channels: the channels the user made. Create one at the top; each row has Edit, Up, Down,
- * Turn on / off and Delete (asked first) as plain buttons, so a remote or a touchscreen can do it
- * all. After editing, focus goes back to the channel that was edited.
+ * Turn on / off, Send to TV (when a TV is paired) and Delete (asked first) as plain buttons, so a
+ * remote or a touchscreen can do it all. After editing, focus goes back to the channel that was edited.
  */
 @AndroidEntryPoint
 class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
@@ -38,7 +38,7 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
     private val adapter = Adapter()
     private var loadJob: Job? = null
     private var busy = false
-    /** After a reload, focus this channel's button ([focusButton]: 0 Edit … 4 Delete). */
+    /** After a reload, focus this channel's button ([focusButton]: 0 Edit … 4 Delete, 5 Send). */
     private var focusId: String? = null
     private var focusButton = 0
     private var loadedGeneration = -1
@@ -132,6 +132,55 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
+    /** Paired TVs this device can send to (none on a TV paired only with phones). */
+    private fun pairedTvs(): List<com.iptvapp.handoff.Peer> =
+        try { com.iptvapp.handoff.Handoff.registry(this).all().filter { it.isTv } } catch (_: Exception) { emptyList() }
+
+    /** Send to TV: straight to the only paired TV, or the TV picked from a list. */
+    private fun sendToTv(c: CustomChannel) {
+        val tvs = pairedTvs().sortedBy { it.label.lowercase() }
+        when (tvs.size) {
+            0 -> AlertDialog.Builder(this)
+                .setTitle("No paired TV")
+                .setMessage("Open MKTV on your TV, then pair it from Remote on this phone. After that, Send to TV puts this channel on it.")
+                .setPositiveButton("Open Remote") { _, _ -> startActivity(Intent(this, com.iptvapp.ui.remote.RemoteActivity::class.java)) }
+                .setNegativeButton("Cancel", null)
+                .show()
+            1 -> sendTo(c, tvs[0])
+            else -> AlertDialog.Builder(this)
+                .setTitle("Send \"${c.name}\" to")
+                .setItems(tvs.map { it.label }.toTypedArray()) { _, i -> sendTo(c, tvs[i]) }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+
+    private fun sendTo(c: CustomChannel, tv: com.iptvapp.handoff.Peer) {
+        val host = tv.lastHost
+        if (host.isNullOrBlank()) {
+            AlertDialog.Builder(this)
+                .setTitle("TV address unknown")
+                .setMessage("Open Remote once so this phone knows where ${tv.label} is on your Wi-Fi.")
+                .setPositiveButton("Open Remote") { _, _ -> startActivity(Intent(this, com.iptvapp.ui.remote.RemoteActivity::class.java)) }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        if (busy) return
+        busy = true
+        focusId = c.id
+        focusButton = 5
+        Toast.makeText(this, "Sending \"${c.name}\" to ${tv.label}…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val port = if (tv.lastPort > 0) tv.lastPort else com.iptvapp.remote.RemoteControlServer.PORT
+            // The saved copy, not the row's: an edit elsewhere may have changed it.
+            val latest = try { movieChannels.customDefinitions().firstOrNull { it.id == c.id } } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: c
+            val res = com.iptvapp.sync.LocalSyncManager.get(this@CustomChannelsActivity).pushCustomChannel(host, port, tv.secret, latest)
+            busy = false
+            Toast.makeText(this@CustomChannelsActivity, if (res.success) "Sent to ${tv.label}. It shows a message when it's in." else res.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun confirmDelete(c: CustomChannel) {
         AlertDialog.Builder(this)
             .setTitle("Delete ${c.name}?")
@@ -159,9 +208,14 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
     private inner class Adapter : RecyclerView.Adapter<Adapter.Holder>() {
         var items: List<CustomChannel> = emptyList()
             private set
+        /** A TV is paired (read with each list, so pairing meanwhile shows the button). */
+        var canSend = false
+            private set
+        private val narrow get() = resources.configuration.screenWidthDp < 480
 
         fun submit(list: List<CustomChannel>) {
             items = list
+            canSend = pairedTvs().isNotEmpty()
             notifyDataSetChanged()
         }
 
@@ -178,6 +232,7 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 1 -> if (b.btnCcUp.isEnabled) b.btnCcUp else b.btnCcEdit
                 2 -> if (b.btnCcDown.isEnabled) b.btnCcDown else b.btnCcEdit
                 3 -> b.btnCcToggle
+                5 -> if (b.btnCcSend.visibility == View.VISIBLE) b.btnCcSend else b.btnCcToggle
                 else -> b.btnCcDelete
             }
 
@@ -190,7 +245,11 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 b.tvCcName.text = c.name
                 b.tvCcName.alpha = if (c.enabled) 1f else 0.6f
                 b.tvCcSummary.text = CustomChannelEdits.manageSummary(c)
-                listOf(b.btnCcEdit, b.btnCcUp, b.btnCcDown, b.btnCcToggle, b.btnCcDelete).forEach { it.tag = c.id }
+                listOf(b.btnCcEdit, b.btnCcUp, b.btnCcDown, b.btnCcToggle, b.btnCcSend, b.btnCcDelete).forEach { it.tag = c.id }
+                b.btnCcSend.visibility = if (canSend) View.VISIBLE else View.GONE
+                b.btnCcSend.text = if (narrow) "SEND" else "SEND TO TV"
+                b.btnCcSend.contentDescription = "Send ${c.name} to your TV"
+                b.btnCcSend.setOnClickListener { sendToTv(c) }
                 b.btnCcEdit.contentDescription = "Edit ${c.name}"
                 b.btnCcUp.contentDescription = "Move ${c.name} up"
                 b.btnCcDown.contentDescription = "Move ${c.name} down"

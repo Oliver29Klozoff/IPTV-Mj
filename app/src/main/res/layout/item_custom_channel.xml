@@ -67,6 +67,8 @@
             <TextView android:id="@+id/btnCcUp" style="@style/CcButton" android:text="▲ UP" />
             <TextView android:id="@+id/btnCcDown" style="@style/CcButton" android:text="▼ DOWN" />
             <TextView android:id="@+id/btnCcToggle" style="@style/CcButton" android:text="TURN OFF" />
+            <!-- Shown when a TV is paired: sends this channel to it over Wi-Fi. -->
+            <TextView android:id="@+id/btnCcSend" style="@style/CcButton" android:text="SEND TO TV" android:visibility="gone" />
             <TextView android:id="@+id/btnCcDelete" style="@style/CcButton" android:text="DELETE" />
         </LinearLayout>
     </HorizontalScrollView>
