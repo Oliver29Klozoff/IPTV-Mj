@@ -1,7 +1,7 @@
 {
-  "versionCode": 665,
-  "versionName": "8.27",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.27/MKTV.apk",
-  "apkSha256": "a42bdf18f1a58240705e89e1d796608afc7d795c9af1f6a6b4591c3137f9fef9",
-  "changelog": "My Channels: create your own Movie Channels from your movies, series, favorites and categories."
+  "versionCode": 666,
+  "versionName": "8.28",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.28/MKTV.apk",
+  "apkSha256": "7958fc579965e45426c4143b36400700c2a1448a3e359c0d58d7d16a8563b8a1",
+  "changelog": "Create Channel lists only US and English titles; My Channels now sit near the top of the list."
 }

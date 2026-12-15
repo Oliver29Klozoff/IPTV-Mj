@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.28 - 2026-12-15
+- **Improved**: Create Channel now lists only US and English movies, series and categories while
+  US ONLY is on in Movie Channels (it is on unless you switched it off). Favorites and title words
+  on your channels bring in only US and English films too. Titles you picked by hand stay.
+- **Improved**: My Channels now sit near the top of the Movie Channels list, right after the holiday
+  channels (first when it is not the holiday season). Their numbers stay 1001 and up.
+
 ## v8.27 - 2026-12-15
 - **New**: My Channels. Make your own Movie Channels from what your provider already has: pick
   movies or series one by one, tick whole categories, use your favorite movies, or match title words
