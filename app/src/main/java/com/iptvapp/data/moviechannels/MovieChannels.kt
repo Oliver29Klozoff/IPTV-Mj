@@ -322,6 +322,8 @@ class MovieChannels @Inject constructor(
         slotStartMs: Long,
         clock: () -> Long = System::currentTimeMillis,
         expectId: String? = null,
+        /** False (Start over): a title that hasn't begun yet (tuned in the last minute) keeps its time; the schedule never moves ahead. */
+        ahead: Boolean = true,
     ): Tune? {
         val provider = repository.movieChannelProvider() ?: return null
         val prefix = delayPrefix() ?: return null
@@ -340,10 +342,12 @@ class MovieChannels @Inject constructor(
         if (repository.movieChannelProvider() != provider || delayPrefix() != prefix) return null
         // Everything is loaded: the title starts now.
         val at = clock()
-        val delay = channel.delayMs + (at - slot.startMs)
+        val delay = channel.delayMs + (at - slot.startMs).let { if (ahead) it else it.coerceAtLeast(0L) }
         if (kotlin.math.abs(delay) > MAX_SHIFT_MS) return null
         val moved = channel.copy(delayMs = delay)
-        return Tune(moved, t, url, 0L, at, at + (slot.endMs - slot.startMs), Shift(channel.key, delay, nextSeq(), prefix))
+        val start = slot.startMs + (delay - channel.delayMs)
+        val shift = if (delay == channel.delayMs) null else Shift(channel.key, delay, nextSeq(), prefix)
+        return Tune(moved, t, url, 0L, start, start + (slot.endMs - slot.startMs), shift)
     }
 
     /**
@@ -376,7 +380,7 @@ class MovieChannels @Inject constructor(
         slotStartMs: Long,
         clock: () -> Long = System::currentTimeMillis,
     ): Tune? {
-        val tune = planShift(channel, slotStartMs, clock) ?: return null
+        val tune = planShift(channel, slotStartMs, clock, ahead = false) ?: return null
         // Saved straight away (the v8.29 way); the screens use planShift and save once it plays.
         tune.shift?.let { commitShift(it) }
         return tune

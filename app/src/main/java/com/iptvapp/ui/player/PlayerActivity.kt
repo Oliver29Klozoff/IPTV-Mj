@@ -1052,7 +1052,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                         back -> movieChannels.tune(channel.copy(delayMs = 0L))?.also { movieChannels.backToSchedule(channel) }
                         // The title this player shows (in a title's last minute that's already the next one).
                         // Saved by the new player once the title plays (a title that won't start leaves the schedule).
-                        else -> movieChannels.planShift(channel, movieChannelSlotStart)
+                        else -> movieChannels.planShift(channel, movieChannelSlotStart, ahead = false)
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { null }
