@@ -804,6 +804,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             showMovieChannelOsd()
             followMovieChannelSchedule()
             setupMovieChannelPeek()
+            setupMovieChannelStartOver()
             // A sleep timer set before the channel moved on keeps its bedtime.
             val bedtime = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, 0L)
             if (bedtime > 0L && savedInstanceState == null) armSleepTimer((bedtime - System.currentTimeMillis()).coerceAtLeast(1_000L))
@@ -950,6 +951,56 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
         finish()
         startActivity(next)
+    }
+
+    /** Movie Channels' Start over (and Back to schedule once a channel runs behind it). */
+    private fun setupMovieChannelStartOver() {
+        val key = movieChannelKey ?: return
+        binding.btnMcStartOver.visibility = View.VISIBLE
+        binding.btnMcStartOver.setOnClickListener { moveMovieChannelSchedule(back = false) }
+        binding.btnMcOnSchedule.setOnClickListener { moveMovieChannelSchedule(back = true) }
+        lifecycleScope.launch {
+            val delay = try { movieChannels.channels().firstOrNull { it.key == key }?.delayMs ?: 0L }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { 0L }
+            binding.btnMcOnSchedule.visibility = if (delay > 0L) View.VISIBLE else View.GONE
+        }
+    }
+
+    /**
+     * Start over: this title from its start, the channel's schedule moved later to match (the next
+     * title starts when this one ends). [back]: the channel's own schedule again. Either way the
+     * channel is tuned again, so the banner, guide and Quick Peek all show the new times.
+     */
+    private fun moveMovieChannelSchedule(back: Boolean) {
+        val key = movieChannelKey ?: return
+        if (movieChannelTuning) return
+        movieChannelTuning = true
+        resetHideTimer()
+        val tab = intent.getStringExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_TAB)
+        movieChannelTuneJob = lifecycleScope.launch {
+            try {
+                val tune = try {
+                    val channel = movieChannels.channels().firstOrNull { it.key == key }
+                    when {
+                        channel == null -> null
+                        // Tuned on the normal schedule first; the delay is dropped only once that worked.
+                        back -> movieChannels.tune(channel.copy(delayMs = 0L))?.also { movieChannels.backToSchedule(channel) }
+                        // The title this player shows (in a title's last minute that's already the next one).
+                        else -> movieChannels.startOver(channel, movieChannelSlotStart)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { null }
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
+                if (tune == null) {
+                    Toast.makeText(this@PlayerActivity, if (back) "Couldn't go back to the schedule right now." else "Couldn't start over right now.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                openMovieChannelPlayer(tune, tab)
+            } finally {
+                movieChannelTuning = false
+            }
+        }
     }
 
     // ─── Quick Peek on a Movie Channel (see MovieChannelPeekPanel) ───────
