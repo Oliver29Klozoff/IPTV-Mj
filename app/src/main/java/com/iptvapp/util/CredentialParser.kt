@@ -119,8 +119,10 @@ object CredentialParser {
 
         // Login links anywhere in the paste.
         for (match in URL_RE.findAll(trimmed)) {
-            val url = match.value.trimEnd('.', ',', ';', ')', ']', '*', '!')
-            val login = loginLink(url)
+            // A login link is read exactly as written: "!" or "." at its end can be part of the
+            // password. Only other links lose sentence punctuation after them.
+            val login = loginLink(match.value)
+            val url = if (login != null) match.value else match.value.trimEnd('.', ',', ';', ')', ']', '*', '!')
             if (login != null) {
                 sawLoginLink = true
                 addServer(login.first)

@@ -82,6 +82,14 @@ class CredentialParserTest {
     }
 
     @Test
+    fun punctuationAtTheEndOfALoginLinkIsPartOfThePassword() {
+        assertEquals("secret!", parse("http://p.tv/get.php?username=jan&password=secret!").password)
+        assertEquals("pw.", parse("Link: http://p.tv/get.php?username=jan&password=pw.").password)
+        // Other links still lose sentence punctuation after them.
+        assertEquals("http://p.tv/list.m3u", parse("Your playlist is http://p.tv/list.m3u.").m3uUrl)
+    }
+
+    @Test
     fun linkWithBasePathKeepsIt() {
         val r = parse("http://p.tv/iptv/player_api.php?username=jan&password=x")
         assertEquals("http://p.tv/iptv", r.server)

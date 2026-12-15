@@ -132,6 +132,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
                 showError("This backup has no saved login. Enter your login details instead.")
                 return@launch
             }
+            if (importing) { showError("Wait until the playlist has been added."); return@launch }
             fillForm(saved.serverUrl, saved.username, saved.password)
             showPanel(Panel.FORM, focus = false)
             viewModel.login(saved.serverUrl, saved.username, saved.password, backupUri = uri)
@@ -401,6 +402,11 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
 
     /** Starts signing in with the form's values; false when it didn't start (already running, or form problems). */
     private fun attemptLogin(): Boolean {
+        // One way in at a time: a playlist being added finishes this screen when it's done.
+        if (importing) {
+            showError("Wait until the playlist has been added.")
+            return false
+        }
         clearFieldErrors()
         binding.tvFormError.visibility = View.GONE
         return viewModel.login(
@@ -634,7 +640,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
      * Closing it ends the session: nothing sent after that is used.
      */
     private fun showLoginFromPhoneDialog() {
-        if (viewModel.isBusy || phoneDialog != null) return
+        if (importing || viewModel.isBusy || phoneDialog != null) return
         val server = PhoneLoginServer(decodeShare = ::decodeShare)
         val status = TextView(this).apply {
             textSize = 16f
@@ -655,7 +661,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
                 if (isFinishing || isDestroyed || !server.isRunning || phoneServer !== server) return@runOnUiThread
                 fillForm(login.serverUrl, login.username, login.password)
                 if (!attemptLogin()) {
-                    val reason = if (viewModel.isBusy) "This TV is already signing in. Wait a moment." else "Check the details and send again."
+                    val reason = if (importing) "This TV is busy adding a playlist. Wait a moment, then send again." else if (viewModel.isBusy) "This TV is already signing in. Wait a moment." else "Check the details and send again."
                     server.markFailed(reason)
                     status.text = "⚠ $reason"
                 }
@@ -734,7 +740,8 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private suspend fun runImport(import: suspend () -> Resource<Int>) {
-        if (importing || viewModel.isBusy) return
+        if (importing) return
+        if (viewModel.isBusy) { showError("Wait until signing in has finished."); return }
         importing = true
         val working = Snackbar.make(binding.root, "Adding your playlist…", Snackbar.LENGTH_INDEFINITE).also { it.show() }
         val result = try { import() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Resource.Error("failed", e) }
