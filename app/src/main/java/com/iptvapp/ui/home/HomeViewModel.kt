@@ -1572,8 +1572,9 @@ class HomeViewModel @Inject constructor(
             val setupLeftRest = prefs.firstSetupCatalogPendingNow()
             if (!isEmpty && !isStale && !setupLeftRest) return@launch
             if (isEmpty) _loading.value = true
-            // Setup stays pending until every download worked, so a failed one is retried
-            // at the next Home launch instead of waiting for the cache to go stale.
+            // Setup stays pending until every download worked, so a failed one is retried at the
+            // next Home launch instead of waiting for the cache to go stale (a few times; see
+            // PreferencesManager.finishFirstSetupCatalogTry).
             val failed = java.util.concurrent.atomic.AtomicBoolean(false)
             fun note(r: com.iptvapp.util.Resource<*>) { if (r !is com.iptvapp.util.Resource.Success) failed.set(true) }
             if (!isEmpty && !isStale) {
@@ -1593,7 +1594,7 @@ class HomeViewModel @Inject constructor(
                             _syncProgress.value = "Loading series… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
                         })
                     }
-                    if (!failed.get()) prefs.setFirstSetupCatalogPending(false)
+                    prefs.finishFirstSetupCatalogTry(failed.get())
                 } finally {
                     _syncProgress.value = null
                     _loading.value = false
@@ -1629,7 +1630,7 @@ class HomeViewModel @Inject constructor(
                     })
                 }
                 _syncProgress.value = null
-                if (setupLeftRest && !failed.get()) prefs.setFirstSetupCatalogPending(false)
+                if (setupLeftRest) prefs.finishFirstSetupCatalogTry(failed.get())
             } finally {
                 _loading.value = false
             }

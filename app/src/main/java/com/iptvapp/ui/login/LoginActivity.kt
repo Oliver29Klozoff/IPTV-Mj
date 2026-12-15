@@ -414,13 +414,17 @@ class LoginActivity : com.iptvapp.ui.MktvActivity() {
         }
         clearFieldErrors()
         binding.tvFormError.visibility = View.GONE
-        return viewModel.login(
+        val started = viewModel.login(
             server = binding.etServerUrl.text.toString(),
             username = binding.etUsername.text.toString(),
             password = binding.etPassword.text.toString(),
             nickname = binding.etNickname.text.toString(),
             epgUrl = binding.etEpgUrl.text.toString(),
         )
+        // The same mistakes twice give an equal Failed state, which the state flow doesn't send
+        // again, so the messages cleared above would stay cleared. Show them from here.
+        if (!started) (viewModel.state.value as? LoginFlow.State.Failed)?.let { showFailure(it) }
+        return started
     }
 
     private fun observeState() {

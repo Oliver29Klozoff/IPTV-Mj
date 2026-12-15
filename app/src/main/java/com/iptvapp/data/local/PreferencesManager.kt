@@ -248,6 +248,7 @@ class PreferencesManager @Inject constructor(
         val PENDING_FAV_CHANNEL_IDS = stringSetPreferencesKey("pending_fav_channel_ids")
         // Set by first-time setup once live channels are in: Home still owes the movies / series load.
         val FIRST_SETUP_CATALOG_PENDING = booleanPreferencesKey("first_setup_catalog_pending")
+        val FIRST_SETUP_CATALOG_TRIES = intPreferencesKey("first_setup_catalog_tries")
         // Restored custom channel numbers ("streamId|number") for channels not loaded yet.
         val PENDING_CUSTOM_CHANNEL_NUMBERS = stringSetPreferencesKey("pending_custom_channel_numbers")
         // Movie / series favorites carried into the primary on a provider switch (see
@@ -1565,7 +1566,22 @@ class PreferencesManager @Inject constructor(
         .map { it[Keys.SERVER_NICKNAME] ?: "" }
 
     suspend fun firstSetupCatalogPendingNow(): Boolean = context.dataStore.data.first()[Keys.FIRST_SETUP_CATALOG_PENDING] ?: false
-    suspend fun setFirstSetupCatalogPending(pending: Boolean) { context.dataStore.edit { it[Keys.FIRST_SETUP_CATALOG_PENDING] = pending } }
+    suspend fun setFirstSetupCatalogPending(pending: Boolean) {
+        context.dataStore.edit { it[Keys.FIRST_SETUP_CATALOG_PENDING] = pending; it[Keys.FIRST_SETUP_CATALOG_TRIES] = 0 }
+    }
+
+    /**
+     * One Home launch tried to finish first-time setup. It stays pending after a failure so the next
+     * launch tries again, but only [FirstSetupRetry.MAX_TRIES] times: some live-only plans answer the
+     * movie or series request with an error every time, and those would otherwise be asked forever.
+     */
+    suspend fun finishFirstSetupCatalogTry(failed: Boolean) {
+        context.dataStore.edit {
+            val next = FirstSetupRetry.next(failed, it[Keys.FIRST_SETUP_CATALOG_TRIES] ?: 0)
+            it[Keys.FIRST_SETUP_CATALOG_PENDING] = next != null
+            it[Keys.FIRST_SETUP_CATALOG_TRIES] = next ?: 0
+        }
+    }
 
     suspend fun setServerNickname(nickname: String) {
         context.dataStore.edit { it[Keys.SERVER_NICKNAME] = nickname }

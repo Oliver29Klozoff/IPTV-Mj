@@ -141,6 +141,14 @@ abstract class LanFormServer<T : Any>(
     /** Finished: the session is used up and refuses further sends. */
     fun markDone(message: String? = null) { state = State.DONE; stateMessage = message }
 
+    /**
+     * A reply that carried a result couldn't be sent, so the result is never used. [respond] already
+     * marked the session working; without this every later send got "already working" until a rescan.
+     */
+    internal fun deliveryFailed(reply: Reply) {
+        if (reply.deliver != null && state == State.WORKING) { state = State.WAITING; stateMessage = null }
+    }
+
     // The usual port first so the address looks the same each time; any free one if it's taken.
     private fun bind(): ServerSocket? {
         for (port in listOf(preferredPort, 0)) {
@@ -174,9 +182,15 @@ abstract class LanFormServer<T : Any>(
                 if (contentLength in 1..maxBodyBytes) readBody(input, contentLength) else null
             } else null
             val reply = respond(method, path, body, tooLong = contentLength > maxBodyBytes)
-            val out = sock.getOutputStream()
-            writeResponse(out, reply)
-            out.flush()
+            try {
+                val out = sock.getOutputStream()
+                writeResponse(out, reply)
+                out.flush()
+            } catch (e: java.io.IOException) {
+                // The phone went away before hearing back: nothing is handed on, so let it send again.
+                deliveryFailed(reply)
+                return
+            }
             // Answer the phone first: using the result may close the dialog, and that closes this socket.
             // Closed while it was on its way: never hand it on.
             @Suppress("UNCHECKED_CAST")
