@@ -25,7 +25,8 @@ object SmartSelection {
      * The most titles one schedule day can hold (24 h of the shortest running time the schedule
      * accepts), so the next day never starts on one already shown, however short the films.
      */
-    const val PER_DAY = 24 * 3600 / MovieChannelSchedule.MIN_SEC
+    // The longest schedule day: 25 hours, when the clocks go back.
+    const val PER_DAY = 25 * 3600 / MovieChannelSchedule.MIN_SEC
     const val MAX_EPOCH_DAYS = 7
 
     /** How strongly a movie is favoured: 1 for an ordinary one, up to about 7. */

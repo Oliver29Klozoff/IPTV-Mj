@@ -734,7 +734,11 @@ class MovieChannels @Inject constructor(
         commit: Boolean,
     ): CustomProgress {
         val kept = customStore.progress(provider, profile, def)
-        kept[day]?.let { return it }
+        // Kept progress points into the pool of the day before it; a day whose filter differs gets it moved over.
+        kept[day]?.let { held ->
+            if (def.order == CustomChannel.Order.SHUFFLE || replaySignature(def, provider, day - 1) == replaySignature(def, provider, day)) return held
+            return CustomChannel.remapProgress(held, customPool(def, day - 1).entries, pool.entries)
+        }
         val origin = kept.keys.filter { it < day }.maxOrNull()
         var d: Long
         var p: CustomProgress
@@ -754,15 +758,28 @@ class MovieChannels @Inject constructor(
         // a day's schedule must not depend on which day was opened first. Built only when it differs.
         val wanted = replaySignature(def, provider, day)
         val pools = HashMap<String, CustomPool>().apply { put(wanted, pool) }
+        // The pool [p] points into (the day before d's), when known: [p] is moved onto each day's own.
+        var prevSig: String? = if (origin != null && d == origin) replaySignature(def, provider, d - 1) else null
         while (d < day) {
             val dayStart = dayStartOf(d)
             val sig = replaySignature(def, provider, d)
             val dayPool = pools[sig] ?: customPool(def, d).also { pools[sig] = it }
+            prevSig?.let { ps ->
+                if (ps != sig && def.order != CustomChannel.Order.SHUFFLE) {
+                    val before = pools[ps] ?: customPool(def, d - 1).also { pools[ps] = it }
+                    p = CustomChannel.remapProgress(p, before.entries, dayPool.entries)
+                }
+            }
+            prevSig = sig
             // A day with nothing to play (all left out that day) leaves the channel where it was.
             val next = if (dayPool.entries.isEmpty()) p else planCustomDay(def, dayPool, episodesOf, provider, d, dayStart, MovieChannelSchedule.nextDayStartMs(dayStart, zone), p).second
             d++
             p = next
             if (commit && repository.movieChannelProvider() == provider) customStore.saveProgress(provider, profile, def, d, p)
+        }
+        // [p] points into the last replayed day's pool; [day] may filter differently.
+        prevSig?.let { ps ->
+            if (ps != wanted && def.order != CustomChannel.Order.SHUFFLE) p = CustomChannel.remapProgress(p, (pools[ps] ?: return p).entries, pool.entries)
         }
         return p
     }

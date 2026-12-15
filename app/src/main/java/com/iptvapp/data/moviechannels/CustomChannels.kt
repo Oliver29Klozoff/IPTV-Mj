@@ -234,6 +234,22 @@ data class CustomChannel(
             return CustomProgress(entry, cursors)
         }
 
+        /**
+         * [p] made against [old] entries, moved onto [new] ones (a day's filter added or removed
+         * some): it points at the same entry, or the next one of [old] still in [new]. A series
+         * part-way through a run carries on only if it is still the entry pointed at.
+         */
+        fun remapProgress(p: CustomProgress, old: List<Entry>, new: List<Entry>): CustomProgress {
+            if (old == new || old.isEmpty() || new.isEmpty()) return p
+            val at = new.withIndex().associate { it.value.sortKey to it.index }
+            val start = p.entry.mod(old.size)
+            for (k in old.indices) {
+                val i = at[old[(start + k) % old.size].sortKey] ?: continue
+                return p.copy(entry = i, runLeft = if (k == 0) p.runLeft else 0)
+            }
+            return p.copy(entry = 0, runLeft = 0)
+        }
+
         /** About how many titles an "in order" channel gets through in a day (two-hour films). */
         const val IN_ORDER_PER_DAY = 12
     }
