@@ -487,7 +487,7 @@ class MovieChannels @Inject constructor(
         val list = all.filterNot { it.streamId == title.vodStreamId }
         val name = title.name.trim()
         // Marked again while a restore waits for tomorrow: it simply stays out (today unchanged).
-        val entry = if (kept != null && kept.fromDay <= today) kept.copy(untilDay = Excluded.FOREVER)
+        val entry = if (kept != null && kept.on(today)) kept.copy(untilDay = Excluded.FOREVER)
             else Excluded(title.vodStreamId, MovieGenres.sameFilmKey(name), name, today + 1)
         smartStore.setExcluded(provider, profile, list + entry, today)
         _generation.value++

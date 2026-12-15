@@ -94,17 +94,50 @@ data class SmartPrefs(
 }
 
 /**
- * A setting that changes on a schedule day: days before [fromDay] keep [previous], so a change
- * never rewrites a day already on screen. "Apply now" sets [fromDay] to today.
+ * A setting that changes on schedule days: each value with the day it starts ([entries], oldest
+ * first; the first counts from always). A change starts tomorrow, or today with "Apply now", and
+ * every day before keeps the value it had, so a change never rewrites a day already on screen,
+ * not even yesterday's that a started-over channel may still be playing. Days more than
+ * [KEEP_DAYS] back are forgotten.
  */
-data class Dated<T>(val current: T, val previous: T?, val fromDay: Long) {
-    fun on(day: Long): T = if (previous != null && day < fromDay) previous else current
+data class Dated<T>(val entries: List<Pair<Long, T>>) {
+    fun on(day: Long): T = entries.last { it.first <= day || it === entries.first() }.second
+    /** The value last chosen (what a settings screen shows). */
+    val current: T get() = entries.last().second
+    fun pendingAfter(today: Long) = entries.any { it.first > today }
+
+    /** Every change waiting for a later day counts from [today]. */
+    fun applyNow(today: Long): Dated<T> {
+        if (!pendingAfter(today)) return this
+        return Dated(entries.filter { it.first < today } + (today to current))
+    }
 
     companion object {
+        const val KEEP_DAYS = 7L
+
+        fun <T> of(value: T) = Dated(listOf(Long.MIN_VALUE to value))
+
         /** [old] changed to [value] on [today]: from tomorrow, or from today with [now]. */
-        fun <T> change(old: Dated<T>?, fallback: T, value: T, today: Long, now: Boolean): Dated<T> =
-            if (now) Dated(value, null, today)
-            else Dated(value, old?.on(today) ?: fallback, today + 1)
+        fun <T> change(old: Dated<T>?, fallback: T, value: T, today: Long, now: Boolean): Dated<T> {
+            val from = if (now) today else today + 1
+            val kept = (old?.entries ?: listOf(Long.MIN_VALUE to fallback)).filter { it.first < from }
+                .ifEmpty { listOf(Long.MIN_VALUE to (old?.on(from - 1) ?: fallback)) }
+            // Forget what no schedule can still show: the value on the oldest kept day counts from always.
+            val horizon = today - KEEP_DAYS
+            val base = kept.last { it.first <= horizon || it === kept.first() }
+            val recent = kept.filter { it.first > horizon && it !== base }
+            return Dated(listOf(Long.MIN_VALUE to base.second) + recent + (from to value))
+        }
+
+        fun <T> toJson(d: Dated<T>, write: (T) -> JSONObject?): JSONArray = JSONArray(d.entries.map { (from, v) ->
+            JSONObject().put("from", from).also { o -> write(v)?.let { o.put("v", it) } }
+        })
+
+        fun <T> fromJson(a: JSONArray?, read: (JSONObject?) -> T): Dated<T>? {
+            if (a == null || a.length() == 0) return null
+            val list = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { it.optLong("from") to read(it.optJSONObject("v")) }
+            return if (list.isEmpty()) null else Dated(list.sortedBy { it.first })
+        }
     }
 }
 
@@ -155,17 +188,24 @@ data class Excluded(val streamId: Int, val filmKey: String, val name: String, va
  */
 class SmartPrefsStore(private val prefs: SharedPreferences) {
 
-    private fun datedPrefs(key: String): Dated<SmartPrefs>? {
-        val o = prefs.getString(key, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
-        val prev = o.optJSONObject("prev")?.let { SmartPrefs.fromJson(it) }
-        return Dated(SmartPrefs.fromJson(o.optJSONObject("cur")), prev, o.optLong("from"))
+    private fun datedPrefs(key: String): Dated<SmartPrefs>? =
+        Dated.fromJson(prefs.getString(key, null)?.let { runCatching { JSONArray(it) }.getOrNull() }) { SmartPrefs.fromJson(it) }
+
+    private fun saveDated(key: String, d: Dated<SmartPrefs>) {
+        prefs.edit().putString(key, Dated.toJson(d) { it.toJson() }.toString()).commit()
     }
 
-    private fun saveDated(key: String, d: Dated<SmartPrefs>?) {
-        val e = prefs.edit()
-        if (d == null) e.remove(key)
-        else e.putString(key, JSONObject().put("cur", d.current.toJson()).put("prev", d.previous?.toJson()).put("from", d.fromDay).toString())
-        e.commit()
+    /** A channel's own preferences over the days; null values = the global ones then. */
+    private fun datedOverride(provider: String, profile: String, channel: String): Dated<SmartPrefs?>? =
+        Dated.fromJson(prefs.getString(overrideKey(provider, profile, channel), null)?.let { runCatching { JSONArray(it) }.getOrNull() }) { o ->
+            o?.let { SmartPrefs.fromJson(it) }
+        }
+
+    private fun saveOverride(provider: String, profile: String, channel: String, d: Dated<SmartPrefs?>) {
+        val key = overrideKey(provider, profile, channel)
+        // Global on every day kept: nothing to keep.
+        if (d.entries.all { it.second == null }) prefs.edit().remove(key).commit()
+        else prefs.edit().putString(key, Dated.toJson(d) { it?.toJson() }.toString()).commit()
     }
 
     private fun globalKey(profile: String) = "global/$profile"
@@ -173,7 +213,7 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
     private fun excludedKey(provider: String, profile: String) = "excluded/${CustomChannelStore.hash(provider)}/$profile"
     private fun decadesKey(profile: String) = "decades/$profile"
 
-    @Synchronized fun global(profile: String): Dated<SmartPrefs> = datedPrefs(globalKey(profile)) ?: Dated(SmartPrefs(), null, Long.MIN_VALUE)
+    @Synchronized fun global(profile: String): Dated<SmartPrefs> = datedPrefs(globalKey(profile)) ?: Dated.of(SmartPrefs())
 
     @Synchronized fun setGlobal(profile: String, value: SmartPrefs, today: Long, now: Boolean) {
         val old = datedPrefs(globalKey(profile))
@@ -186,30 +226,17 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
      * [channel]'s own preferences on [day], or null when it uses the global ones then. Stored as
      * the current choice, the one before it and the day the current one starts.
      */
-    @Synchronized fun overrideOn(provider: String, profile: String, channel: String, day: Long): SmartPrefs? {
-        val o = readOverride(provider, profile, channel) ?: return null
-        val cur = o.optJSONObject("cur")?.let { SmartPrefs.fromJson(it) }
-        if (day >= o.optLong("from")) return cur
-        return o.optJSONObject("prev")?.let { SmartPrefs.fromJson(it) }
-    }
+    @Synchronized fun overrideOn(provider: String, profile: String, channel: String, day: Long): SmartPrefs? =
+        datedOverride(provider, profile, channel)?.on(day)
 
     /** [channel]'s own preferences as last chosen (the screen shows these), or null for global. */
     @Synchronized fun overrideChosen(provider: String, profile: String, channel: String): SmartPrefs? =
-        readOverride(provider, profile, channel)?.optJSONObject("cur")?.let { SmartPrefs.fromJson(it) }
-
-    private fun readOverride(provider: String, profile: String, channel: String): JSONObject? =
-        prefs.getString(overrideKey(provider, profile, channel), null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        datedOverride(provider, profile, channel)?.current
 
     /** Sets (or, with null, drops) [channel]'s own preferences, from tomorrow or [now]. */
     @Synchronized fun setOverride(provider: String, profile: String, channel: String, value: SmartPrefs?, today: Long, now: Boolean) {
-        val key = overrideKey(provider, profile, channel)
-        val before = overrideOn(provider, profile, channel, today)
         if (now) startNow(today) else smartFromDay(today)
-        if (value == null && (now || before == null)) { prefs.edit().remove(key).commit(); return }
-        val o = JSONObject().put("from", if (now) today else today + 1)
-        if (value != null) o.put("cur", value.toJson())
-        if (!now && before != null) o.put("prev", before.toJson())
-        prefs.edit().putString(key, o.toString()).commit()
+        saveOverride(provider, profile, channel, Dated.change(datedOverride(provider, profile, channel), null, value, today, now))
     }
 
     /** Every channel key with its own preferences chosen (for this login and profile). */
@@ -226,8 +253,8 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
 
     @Synchronized fun setExcluded(provider: String, profile: String, list: List<Excluded>, today: Long? = null) {
         val key = excludedKey(provider, profile)
-        // Restores that have taken effect are forgotten.
-        @Suppress("NAME_SHADOWING") val list = if (today == null) list else list.filter { it.untilDay > today }
+        // Restores that took effect before any day a schedule can still show are forgotten.
+        @Suppress("NAME_SHADOWING") val list = if (today == null) list else list.filter { it.untilDay > today - Dated.KEEP_DAYS }
         if (list.isEmpty()) prefs.edit().remove(key).commit()
         else prefs.edit().putString(key, JSONArray(list.takeLast(MAX_EXCLUDED).map { it.toJson() }).toString()).commit()
     }
@@ -254,22 +281,17 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
      * Smart Movie Channels itself) counts from [today] instead.
      */
     @Synchronized fun applyNow(provider: String, profile: String, today: Long) {
-        datedPrefs(globalKey(profile))?.let { if (it.fromDay > today) saveDated(globalKey(profile), Dated(it.current, null, today)) }
+        datedPrefs(globalKey(profile))?.let { if (it.pendingAfter(today)) saveDated(globalKey(profile), it.applyNow(today)) }
         for (channel in overriddenChannels(provider, profile)) {
-            val o = readOverride(provider, profile, channel) ?: continue
-            if (o.optLong("from") > today) {
-                o.remove("prev")
-                o.put("from", today)
-                if (o.optJSONObject("cur") == null) prefs.edit().remove(overrideKey(provider, profile, channel)).commit()
-                else prefs.edit().putString(overrideKey(provider, profile, channel), o.toString()).commit()
-            }
+            val d = datedOverride(provider, profile, channel) ?: continue
+            if (d.pendingAfter(today)) saveOverride(provider, profile, channel, d.applyNow(today))
         }
         val ex = excluded(provider, profile)
         if (ex.any { it.fromDay > today || (it.untilDay != Excluded.FOREVER && it.untilDay > today) }) {
             setExcluded(provider, profile, ex.mapNotNull {
                 when {
-                    // A restore waiting for tomorrow: done now.
-                    it.untilDay != Excluded.FOREVER && it.untilDay > today -> null
+                    // A restore waiting for tomorrow: done now (yesterday keeps it out).
+                    it.untilDay != Excluded.FOREVER && it.untilDay > today -> it.copy(untilDay = today)
                     it.fromDay > today -> it.copy(fromDay = today)
                     else -> it
                 }
@@ -285,8 +307,8 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
 
     /** Whether anything waits for tomorrow (the screen then offers Apply now). */
     @Synchronized fun hasPending(provider: String, profile: String, today: Long): Boolean =
-        (datedPrefs(globalKey(profile))?.fromDay ?: Long.MIN_VALUE) > today ||
-            overriddenChannels(provider, profile).any { (readOverride(provider, profile, it)?.optLong("from") ?: 0L) > today } ||
+        datedPrefs(globalKey(profile))?.pendingAfter(today) == true ||
+            overriddenChannels(provider, profile).any { datedOverride(provider, profile, it)?.pendingAfter(today) == true } ||
             excluded(provider, profile).any { it.fromDay > today || (it.untilDay != Excluded.FOREVER && it.untilDay > today) }
 
     companion object {

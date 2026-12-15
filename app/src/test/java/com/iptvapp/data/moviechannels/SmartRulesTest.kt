@@ -164,7 +164,7 @@ class SmartRulesTest {
 
     @Test
     fun aChangeCountsFromTomorrowUnlessAppliedNow() {
-        val old = Dated(SmartPrefs(), null, Long.MIN_VALUE)
+        val old = Dated.of(SmartPrefs())
         val next = Dated.change(old, SmartPrefs(), SmartPrefs(minYear = 2000), today = 100, now = false)
         assertEquals(1980, next.on(100).minYear)
         assertEquals(2000, next.on(101).minYear)
@@ -190,5 +190,25 @@ class SmartRulesTest {
         // Restoring one leaves the rest alone.
         assertEquals(listOf(active, markedToday).map { it.streamId }.toSet(),
             Excluded.restored(listOf(active, markedToday), setOf(99), 100).map { it.streamId }.toSet())
+    }
+
+    @Test
+    fun earlierDaysKeepTheirValueEvenAfterApplyNow() {
+        // Changed on day 100 for day 101, then on 101 applied at once: day 100 (a started-over
+        // channel may still be on it) keeps 1980, 101 keeps 2000 until its own change.
+        val a = Dated.change(Dated.of(SmartPrefs()), SmartPrefs(), SmartPrefs(minYear = 2000), today = 100, now = false)
+        val b = Dated.change(a, SmartPrefs(), SmartPrefs(minYear = 2010), today = 101, now = true)
+        assertEquals(1980, b.on(100).minYear)
+        assertEquals(2010, b.on(101).minYear)
+        assertEquals(2010, b.current.minYear)
+        // A pending change applied now leaves earlier days alone too.
+        val c = Dated.change(b, SmartPrefs(), SmartPrefs(minYear = 1990), today = 101, now = false).applyNow(101)
+        assertEquals(1980, c.on(100).minYear)
+        assertEquals(1990, c.on(101).minYear)
+        assertFalse(c.pendingAfter(101))
+        // Days long gone are forgotten; what they had becomes the oldest value.
+        val d = Dated.change(c, SmartPrefs(), SmartPrefs(minYear = 2020), today = 101 + Dated.KEEP_DAYS + 1, now = false)
+        assertTrue(d.entries.size <= 3)
+        assertEquals(1990, d.on(0).minYear)
     }
 }

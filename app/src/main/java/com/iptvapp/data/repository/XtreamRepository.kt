@@ -1087,7 +1087,10 @@ class XtreamRepository @Inject constructor(
     suspend fun movieChannelMoviesOfDecade(decade: Int, categoryIds: Collection<String>, limit: Int): List<VodEntity> {
         if (categoryIds.isEmpty()) return emptyList()
         val p = (decade / 10).toString()
-        val rows = db.vodDao().getVodNamedWithYear("%(${p}_)%", "%[${p}_]%", "% - ${p}_%", sqlSet(categoryIds), limit)
+        // Any title holding a year of the decade: brackets with spaces, any dash, "- 1995 4K". The
+        // title's year is then read properly (MovieFacts.yearFromTitle), so a stray number is dropped.
+        val any = "%${p}_%"
+        val rows = db.vodDao().getVodNamedWithYear(any, any, any, sqlSet(categoryIds), limit)
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
     }
 
