@@ -233,9 +233,12 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
     @Synchronized fun overrideChosen(provider: String, profile: String, channel: String): SmartPrefs? =
         datedOverride(provider, profile, channel)?.current
 
-    /** Sets (or, with null, drops) [channel]'s own preferences, from tomorrow or [now]. */
+    /**
+     * Sets (or, with null, drops) [channel]'s own preferences, from tomorrow or [now]. [now] is this
+     * channel only: Smart Movie Channels as a whole keeps its own start day.
+     */
     @Synchronized fun setOverride(provider: String, profile: String, channel: String, value: SmartPrefs?, today: Long, now: Boolean) {
-        if (now) startNow(today) else smartFromDay(today)
+        smartFromDay(today)
         saveOverride(provider, profile, channel, Dated.change(datedOverride(provider, profile, channel), null, value, today, now))
     }
 

@@ -40,4 +40,15 @@ class MovieChannelRound9Test {
         assertEquals(e, MovieChannels.titleOf(MovieChannels.titleBundle(e)))
         assertNull(MovieChannels.titleOf(null))
     }
+
+    @Test
+    fun aChannelsOwnApplyNowLeavesSmartChannelsStartDayAlone() {
+        val s = SmartPrefsStore(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("round11-test", Context.MODE_PRIVATE))
+        val today = 20_000L
+        val own = SmartPrefs(minYear = 1980)
+        s.setOverride("prov", "p1", "g:1", own, today, now = true)
+        assertEquals(today + 1, s.smartFromDay(today))
+        assertEquals(own, s.overrideOn("prov", "p1", "g:1", today))
+        assertNull(s.overrideOn("prov", "p1", "g:2", today))
+    }
 }

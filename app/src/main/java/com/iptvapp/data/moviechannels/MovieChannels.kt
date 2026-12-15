@@ -354,8 +354,10 @@ class MovieChannels @Inject constructor(
             usesPreferences(channel) && channel.kind == Kind.DECADE -> (smartStore.overrideOn(provider, profile, channel.key, day)
                 ?: smartStore.global(profile).on(day)).copy(minYear = channel.decade, maxYear = channel.decade + 9, includeUnknownYear = false)
             !usesPreferences(channel) -> null
-            day < smartStore.smartFromDay(today()) -> null
-            else -> smartStore.overrideOn(provider, profile, channel.key, day) ?: smartStore.global(profile).on(day)
+            // A channel's own preferences count from the day they were applied, even before Smart
+            // Movie Channels as a whole starts (Apply now on one channel changes that channel only).
+            else -> smartStore.overrideOn(provider, profile, channel.key, day)
+                ?: if (day < smartStore.smartFromDay(today())) null else smartStore.global(profile).on(day)
         }
         val ex = if (excluded.isEmpty()) "" else "x" + excluded.map { it.streamId }.sorted().hashCode()
         return SmartPlan(prefs, excluded, (prefs?.signature?.hashCode()?.toString() ?: "-") + ex)
