@@ -1,5 +1,14 @@
 # IPTV App - Changelog
 
+## v8.31 - 2026-12-15
+- **New**: Send to TV for My Channels. Make a channel on your phone, then press SEND TO TV on its row
+  in My Channels: it appears in My Channels on your paired TV straight away, and the TV says so. With
+  two or more paired TVs you pick which one.
+- **New**: Push to TV and Pull from TV (Paired devices) now carry My Channels too. Channels on only
+  one device are kept, and for the same channel the newer edit wins.
+- My Channels only travel between devices on the same main provider, because they point at that
+  provider's movies. Only the channel's rules travel: never your login or stream addresses.
+
 ## v8.30 - 2026-12-15
 - **New**: Movie Channel Preferences (⚙ PREFERENCES on Movie Channels, or Settings). Regular Movie
   Channels now play movies from 1980 and newer by default. Pick All years, 1990+, 2000+, 2010+, 2020+

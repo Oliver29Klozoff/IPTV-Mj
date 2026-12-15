@@ -44,3 +44,4 @@ S4MK3/
 
 # Firestore emulator log, written by firestore-tests/rules.test.js runs
 firestore-debug.log
+.vscode/scripts/antigravity-review-latest.md
