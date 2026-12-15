@@ -29,5 +29,10 @@
     <string name="search_favorite_failed">Couldn\'t change that favorite. Try again.</string>
     <string name="search_play">Play</string>
     <string name="search_open">Open</string>
+    <string name="search_mc_now_playing">Now: %1$s</string>
+    <string name="search_mc_my_channels">My Channels</string>
+    <string name="search_mc_movie_channels">Movie Channels</string>
+    <string name="search_mc_loading">Searching Movie Channels…</string>
+    <string name="search_mc_pending">Nothing found yet. %1$d Movie Channel schedules are still loading: search again in a moment.</string>
     <string name="search_channel_number_title">CH %1$d • %2$s</string>
 </resources>

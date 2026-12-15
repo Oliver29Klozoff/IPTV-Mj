@@ -268,6 +268,16 @@ interface VodDao {
     // My Channels movie picker with nothing typed: the newest, only from [categoryIds] (char(31)-wrapped; null = all).
     @Query("SELECT * FROM vod_streams WHERE (:categoryIds IS NULL OR instr(:categoryIds, char(31) || categoryId || char(31)) > 0) ORDER BY added DESC, name ASC LIMIT :limit")
     suspend fun getRecentlyAddedVodInCategories(categoryIds: String?, limit: Int): List<VodEntity>
+    // Movie Channels' decade channels: titles stating a year as "(198_)", "[198_]" or "- 198_", from
+    // [categoryIds] only, at most [limit], in a fixed scattered order so a cap doesn't favour A–M.
+    @Query("""
+        SELECT * FROM vod_streams
+        WHERE (name LIKE :paren OR name LIKE :bracket OR name LIKE :dash)
+        AND (:categoryIds IS NULL OR instr(:categoryIds, char(31) || categoryId || char(31)) > 0)
+        ORDER BY (streamId * 1103515245 + 12345) % 2147483648
+        LIMIT :limit
+    """)
+    suspend fun getVodNamedWithYear(paren: String, bracket: String, dash: String, categoryIds: String?, limit: Int): List<VodEntity>
     @Query("SELECT * FROM vod_streams WHERE isFavorite = 1 ORDER BY name ASC")
     fun getFavoriteVod(): Flow<List<VodEntity>>
     // Home rows (HomeLayout): bounded reads, never the whole catalog.

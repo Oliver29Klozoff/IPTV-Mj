@@ -300,6 +300,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("Live Channel Preview", null, R.id.switchLiveChannelPreview),
             SettingSearchEntry("Show USA Channels Only", null, R.id.cbUsaOnlyChannels),
             SettingSearchEntry("Show English Movies & Series Only", null, R.id.cbEnglishOnlyMovies),
+            SettingSearchEntry("Movie Channel Preferences", null, R.id.btnMovieChannelPrefs),
             SettingSearchEntry("Channels & Tabs", null, R.id.cbUsaOnlyChannels),
             SettingSearchEntry("Show Movies Tab", null, R.id.cbShowMovies),
             SettingSearchEntry("Show Series Tab", null, R.id.cbShowSeries),
@@ -706,6 +707,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             }
         }
 
+        binding.btnMovieChannelPrefs.setOnClickListener {
+            startActivity(com.iptvapp.ui.moviechannels.MovieChannelPrefsActivity.intent(this))
+        }
         binding.cbEnglishOnlyMovies.setOnCheckedChangeListener { _, isChecked ->
             if (isLoadingSettings) return@setOnCheckedChangeListener
             lifecycleScope.launch { prefs.setEnglishOnlyMovies(isChecked) }

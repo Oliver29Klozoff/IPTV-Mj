@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An on/off setting on the Movie Channel Preferences screen: a full-width row, its state in the text. -->
+<Button xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/CcButton"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="0dp"
+    android:layout_marginBottom="6dp"
+    android:gravity="start|center_vertical"
+    android:maxLines="3"
+    android:minHeight="52dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp"
+    android:textAllCaps="false" />

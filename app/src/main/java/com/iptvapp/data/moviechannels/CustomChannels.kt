@@ -37,6 +37,11 @@ data class CustomChannel(
     val revision: Int = 1,
     /** The schedule day its content was set ([MovieChannelSchedule.dayNumber]): where it starts playing from the top. */
     val createdDay: Long = 0L,
+    /**
+     * Smart Movie Channels' preferences (release years, rating) also choose among the movies its
+     * categories, favorites and title words bring in. Movies picked by hand always play.
+     */
+    val usePrefs: Boolean = false,
 ) {
     enum class Order {
         /** A new mix every day (series still play their episodes in order). */
@@ -49,7 +54,7 @@ data class CustomChannel(
 
     /** What the channel plays and how: its progress is kept for this, so a rename keeps it. */
     val contentKey: String
-        get() = CustomChannelStore.hash(listOf(picks.joinToString(","), categoryIds.joinToString(","), favorites, titleMatch.trim().lowercase(), order).joinToString("|"))
+        get() = CustomChannelStore.hash(listOf(picks.joinToString(","), categoryIds.joinToString(","), favorites, titleMatch.trim().lowercase(), order).joinToString("|") + if (usePrefs) "|smart" else "")
     val movieIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Movie>().map { it.streamId }
     val seriesIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Show>().map { it.seriesId }
 
@@ -63,7 +68,7 @@ data class CustomChannel(
         .put("favorites", favorites).put("match", titleMatch)
         .put("order", order.name)
         .put("color", color).put("icon", icon).put("enabled", enabled)
-        .put("revision", revision).put("createdDay", createdDay)
+        .put("revision", revision).put("createdDay", createdDay).put("usePrefs", usePrefs)
 
     companion object {
         const val KEY_PREFIX = "c:"
@@ -117,6 +122,7 @@ data class CustomChannel(
                 enabled = o.optBoolean("enabled", true),
                 revision = o.optInt("revision", 1).coerceAtLeast(1),
                 createdDay = o.optLong("createdDay", 0L),
+                usePrefs = o.optBoolean("usePrefs", false),
             )
         }
 
@@ -228,6 +234,22 @@ data class CustomChannel(
             return CustomProgress(entry, cursors)
         }
 
+        /**
+         * [p] made against [old] entries, moved onto [new] ones (a day's filter added or removed
+         * some): it points at the same entry, or the next one of [old] still in [new]. A series
+         * part-way through a run carries on only if it is still the entry pointed at.
+         */
+        fun remapProgress(p: CustomProgress, old: List<Entry>, new: List<Entry>): CustomProgress {
+            if (old == new || old.isEmpty() || new.isEmpty()) return p
+            val at = new.withIndex().associate { it.value.sortKey to it.index }
+            val start = p.entry.mod(old.size)
+            for (k in old.indices) {
+                val i = at[old[(start + k) % old.size].sortKey] ?: continue
+                return p.copy(entry = i, runLeft = if (k == 0) p.runLeft else 0)
+            }
+            return p.copy(entry = 0, runLeft = 0)
+        }
+
         /** About how many titles an "in order" channel gets through in a day (two-hour films). */
         const val IN_ORDER_PER_DAY = 12
     }
@@ -306,6 +328,39 @@ class CustomChannelStore(private val prefs: SharedPreferences) {
         val days = JSONObject()
         all.filterKeys { it in keep }.forEach { (d, v) -> days.put(d.toString(), v.toJson()) }
         prefs.edit().putString(progressKey(provider, profileId, def.id), JSONObject().put("content", def.contentKey).put("days", days).toString()).apply()
+    }
+
+    /**
+     * Forgets where [def]'s days after [day] start: a change from [day] on (preferences, Not
+     * Interested) moves them, so they are worked out again from the days before.
+     */
+    @Synchronized
+    fun forgetProgressAfter(provider: String, profileId: String, def: CustomChannel, day: Long) {
+        val all = progress(provider, profileId, def)
+        if (all.keys.none { it > day }) return
+        val days = JSONObject()
+        all.filterKeys { it <= day }.forEach { (d, v) -> days.put(d.toString(), v.toJson()) }
+        prefs.edit().putString(progressKey(provider, profileId, def.id), JSONObject().put("content", def.contentKey).put("days", days).toString()).commit()
+    }
+
+    /**
+     * [forgetProgressAfter] for every login [profileId] has: preferences belong to the profile, so a
+     * change to them moves the days after [day] on each provider's My Channels.
+     */
+    @Synchronized
+    fun forgetProgressAfterEverywhere(profileId: String, day: Long) {
+        val keys = prefs.all.keys.filter { it.startsWith("progress/") && it.split("/").getOrNull(2) == profileId }
+        if (keys.isEmpty()) return
+        val e = prefs.edit()
+        for (k in keys) {
+            val o = try { JSONObject(prefs.getString(k, null) ?: continue) } catch (_: Exception) { e.remove(k); continue }
+            val days = o.optJSONObject("days") ?: continue
+            val later = days.keys().asSequence().filter { (it.toLongOrNull() ?: Long.MAX_VALUE) > day }.toList()
+            if (later.isEmpty()) continue
+            later.forEach { days.remove(it) }
+            e.putString(k, o.put("days", days).toString())
+        }
+        e.commit()
     }
 
     /** A deleted channel's progress, under every login and profile. */

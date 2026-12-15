@@ -26,6 +26,8 @@ class KidsGuard private constructor(
             !KidsFilter.isAdult(hit.merged?.categoryName)
         is SearchHit.Episode -> !KidsFilter.isAdult(hit.title) && allows(hit.series)
         is SearchHit.Recording -> !KidsFilter.isAdult(hit.title) && !KidsFilter.isAdult(hit.recording.channelName)
+        // Its schedule is already built Kids safe; the names are checked as everywhere else.
+        is SearchHit.MovieChannelHit -> !KidsFilter.isAdult(hit.title) && !KidsFilter.isAdult(hit.channel.name)
     }
 
     companion object {

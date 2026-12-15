@@ -52,6 +52,11 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         load(focusRow = id != null)
     }
 
+    /** Back from Movie Channel Preferences: list again (a decade channel may have come or gone). */
+    private val smartPrefs = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) {
+        load(focusRow = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMovieChannelsBinding.inflate(layoutInflater)
@@ -204,6 +209,9 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         if (customCount > 0) row.addView(actionChip("✎ MY CHANNELS", ACTION_MANAGE, "Manage my channels: edit, reorder, turn off or delete", primary = false) {
             myChannels.launch(CustomChannelsActivity.intent(this))
         })
+        row.addView(actionChip("⚙ PREFERENCES", ACTION_PREFS, "Movie Channel Preferences: release years, decades, quality, decade channels and Not Interested", primary = false) {
+            smartPrefs.launch(MovieChannelPrefsActivity.intent(this))
+        })
         if (genres.isNotEmpty()) (listOf<Pair<String?, String>>(null to "All") + genres.map { it.id to it.name }).forEach { (id, name) ->
             val chip = android.widget.TextView(this).apply {
                 text = name.uppercase()
@@ -271,7 +279,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         val off = getColor(com.iptvapp.R.color.rack_text_secondary)
         for (i in 0 until row.childCount) {
             val chip = row.getChildAt(i) as android.widget.TextView
-            if (chip.tag == ACTION_CREATE || chip.tag == ACTION_MANAGE) continue
+            if (chip.tag == ACTION_CREATE || chip.tag == ACTION_MANAGE || chip.tag == ACTION_PREFS) continue
             val selected = chip.tag == tab
             chip.isSelected = selected
             chip.setTextColor(if (selected) on else off)
@@ -339,6 +347,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                     channel.kind == MovieChannels.Kind.GENRE -> "GENRE · "
                     channel.kind == MovieChannels.Kind.SERIES -> "SERIES · "
                     channel.kind == MovieChannels.Kind.CUSTOM -> "MY CHANNEL · "
+                    channel.kind == MovieChannels.Kind.DECADE -> "DECADE · "
                     else -> "MOVIES · "
                 }
                 val custom = channel.custom
@@ -349,6 +358,10 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 // Hold (long-press, or hold OK on a remote) to edit one of My Channels.
                 if (custom != null) b.root.setOnLongClickListener {
                     myChannels.launch(CustomChannelEditorActivity.editIntent(this@MovieChannelsActivity, custom.id))
+                    true
+                } else if (MovieChannels.usesPreferences(channel)) b.root.setOnLongClickListener {
+                    // Hold a regular movie channel: its own Movie Channel Preferences.
+                    smartPrefs.launch(MovieChannelPrefsActivity.channelIntent(this@MovieChannelsActivity, channel))
                     true
                 } else {
                     b.root.setOnLongClickListener(null)
@@ -367,7 +380,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                         val airing = try { movieChannels.airing(channel) } catch (_: Exception) { null }
                         airings[channel] = airing
                         if (bindingAdapterPosition != RecyclerView.NO_POSITION && channels.getOrNull(bindingAdapterPosition) == channel) {
-                            if (airing == null) showNothing() else show(channel, airing)
+                            if (airing == null) showNothing(channel) else show(channel, airing)
                         }
                     }
                 }
@@ -380,9 +393,13 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 Glide.with(b.ivMcPoster).clear(b.ivMcPoster)
             }
 
-            private fun showNothing() {
-                b.tvMcNow.text = "Nothing to show on this channel"
-                b.tvMcNext.text = ""
+            private fun showNothing(channel: MovieChannels.Channel) {
+                // The preferences left nothing: say so, and how to fix it (never quietly ignore them).
+                val filtered = movieChannels.emptiedByPreferences(channel)
+                b.tvMcNow.text = if (filtered) "No movies match your Movie Channel Preferences" else "Nothing to show on this channel"
+                b.tvMcNext.text = if (filtered) "Hold to change this channel's preferences, or open ⚙ Preferences." else ""
+                b.root.contentDescription = "Channel ${channel.number}, ${channel.name}. " +
+                    if (filtered) "No movies match your Movie Channel Preferences. Hold to change them." else "Nothing to show."
                 b.pbMcNow.progress = 0
                 Glide.with(b.ivMcPoster).clear(b.ivMcPoster)
             }
@@ -407,7 +424,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                     }
                 }
                 b.root.contentDescription = "Channel ${channel.number}, ${channel.name}. Now: $title, $leftMin minutes left." +
-                    if (channel.custom != null) " Hold to edit." else ""
+                    if (channel.custom != null) " Hold to edit." else if (MovieChannels.usesPreferences(channel)) " Hold for this channel's preferences." else ""
                 val poster = slot.item.poster
                 if (poster.isNullOrBlank()) Glide.with(b.ivMcPoster).clear(b.ivMcPoster)
                 else Glide.with(b.ivMcPoster).load(poster).into(b.ivMcPoster)
@@ -419,6 +436,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         private const val REFRESH = "refresh"
         private const val ACTION_CREATE = "action:create"
         private const val ACTION_MANAGE = "action:manage"
+        private const val ACTION_PREFS = "action:prefs"
         private const val PREFS = "movie_channels"
         private const val KEY_LAST = "last_channel"
         private const val KEY_TAB = "tab"
@@ -469,6 +487,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 putExtra(MovieChannels.EXTRA_CHANNEL, tune.channel.key)
                 putExtra(MovieChannels.EXTRA_SLOT_START, tune.slotStartMs)
                 putExtra(MovieChannels.EXTRA_SLOT_END, tune.slotEndMs)
+                putExtra(MovieChannels.EXTRA_TITLE, MovieChannels.titleBundle(tune.title))
                 putExtra(MovieChannels.EXTRA_ZAP, zap)
                 // Up/Down in the player stays inside this genre tab.
                 if (tab != null) putExtra(MovieChannels.EXTRA_TAB, tab)

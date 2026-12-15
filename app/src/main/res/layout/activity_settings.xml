@@ -431,6 +431,13 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
+                        <!-- Smart Movie Channels: the same screen as Movie Channels' ⚙ Preferences. -->
+                        <Button
+                            android:id="@+id/btnMovieChannelPrefs"
+                            style="@style/Rack.Button.Link"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Movie Channel Preferences" />
                         <LinearLayout
                             style="@style/Rack.Row.Toggle"
                             android:layout_width="match_parent"

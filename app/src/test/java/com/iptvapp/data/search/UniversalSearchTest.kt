@@ -61,7 +61,7 @@ class UniversalSearchTest {
             prefs.saveCredentials("http://provider.test", "u", "p")
             prefs.setEnglishOnlyMovies(false)
         }
-        search = UniversalSearch(XtreamRepository(api, db, prefs, client), db, prefs)
+        search = UniversalSearch(XtreamRepository(api, db, prefs, client), db, prefs, { error("Movie Channels aren't searched here") })
     }
 
     private val seriesInfo = """{"info":{"name":"Show"},"episodes":{

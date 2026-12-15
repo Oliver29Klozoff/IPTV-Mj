@@ -26,6 +26,8 @@ class MovieChannelPeekAdapter(
     private val entryFor: (MovieChannels.Channel) -> MovieChannelPeek.Entry?,
     private val onPick: (MovieChannels.Channel) -> Unit,
     private val onHighlight: (MovieChannels.Channel, Int) -> Unit,
+    /** Held (long-press, or OK held on a remote): Not Interested in what's on. */
+    private val onHold: (MovieChannels.Channel) -> Unit = {},
 ) : RecyclerView.Adapter<MovieChannelPeekAdapter.ViewHolder>() {
 
     private val ids = MovieChannelPeek.StableIds()
@@ -97,6 +99,11 @@ class MovieChannelPeekAdapter(
             view.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) onPick(rows[pos])
+            }
+            view.setOnLongClickListener {
+                val pos = bindingAdapterPosition
+                if (pos != RecyclerView.NO_POSITION) onHold(rows[pos])
+                true
             }
             view.setOnFocusChangeListener { _, hasFocus ->
                 val pos = bindingAdapterPosition

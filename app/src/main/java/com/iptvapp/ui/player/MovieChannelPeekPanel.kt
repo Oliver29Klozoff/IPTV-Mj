@@ -57,7 +57,7 @@ class MovieChannelPeekPanel(
     private val handler = Handler(Looper.getMainLooper())
     private val selection = MovieChannelPeek.Selection(host.playingKey())
     private val loader = MovieChannelAiringLoader(activity.lifecycleScope, { movieChannels.airing(it) })
-    private val adapter = MovieChannelPeekAdapter(loader::entry, onPick = ::pick, onHighlight = ::onHighlight)
+    private val adapter = MovieChannelPeekAdapter(loader::entry, onPick = ::pick, onHighlight = ::onHighlight, onHold = ::hold)
     private val layoutManager = LinearLayoutManager(activity)
 
     var isOpen = false
@@ -376,6 +376,19 @@ class MovieChannelPeekPanel(
         rows.getOrNull(highlightIndex)?.let { showDetail(it) }
     }
 
+    /** Held row: Not Interested in the movie on now there (from tomorrow's schedule). */
+    private fun hold(channel: MovieChannels.Channel) {
+        keepAlive()
+        activity.lifecycleScope.launch {
+            val title = try { movieChannels.airing(channel)?.now?.item } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            if (title == null || !com.iptvapp.ui.moviechannels.NotInterestedUi.offered(channel, title)) {
+                android.widget.Toast.makeText(activity, "Not Interested is for movies on automatic channels.", android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            com.iptvapp.ui.moviechannels.NotInterestedUi.mark(activity, movieChannels, title) { keepAlive() }
+        }
+    }
+
     private fun showDetail(channel: MovieChannels.Channel) {
         val entry = loader.entry(channel) as? MovieChannelPeek.Entry.On
         if (entry == null) {
@@ -387,7 +400,11 @@ class MovieChannelPeekPanel(
         b.tvPeekDetailTitle.text = show.title
         b.tvPeekDetailTime.text = "${adapter.clock(show.startMs)} – ${adapter.clock(show.endMs)}  ·  " +
             QuickPeek.remainingLabel(QuickPeek.minutesLeft(show.endMs, now))
-        b.tvPeekDetailDesc.visibility = View.GONE
+        // How to mark it Not Interested (movies on automatic channels only).
+        if (channel.kind != MovieChannels.Kind.CUSTOM && channel.kind != MovieChannels.Kind.SERIES) {
+            b.tvPeekDetailDesc.text = "Hold OK (or press and hold) for Not interested."
+            b.tvPeekDetailDesc.visibility = View.VISIBLE
+        } else b.tvPeekDetailDesc.visibility = View.GONE
         val next = entry.shows.next
         if (next != null) {
             b.tvPeekDetailNext.text = activity.getString(R.string.quick_peek_next, adapter.clock(next.startMs), next.title)

@@ -29,6 +29,7 @@ import com.iptvapp.databinding.ItemSearchResultBinding
 import com.iptvapp.util.focusFirstItemWhenLaidOut
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -52,6 +53,7 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
     @Inject lateinit var search: UniversalSearch
     @Inject lateinit var repository: XtreamRepository
     @Inject lateinit var prefs: com.iptvapp.data.local.PreferencesManager
+    @Inject lateinit var movieChannels: com.iptvapp.data.moviechannels.MovieChannels
 
     private lateinit var binding: ActivitySearchBinding
     private val adapter = ResultAdapter { onPick(it) }
@@ -90,8 +92,14 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
         MOVIES("Movies", setOf(SearchHit.Kind.MOVIE)),
         SERIES("Series", setOf(SearchHit.Kind.SERIES, SearchHit.Kind.EPISODE)),
         CATCH_UP("Catch-up", setOf(SearchHit.Kind.CATCH_UP)),
-        RECORDINGS("Recordings", setOf(SearchHit.Kind.RECORDING))
+        RECORDINGS("Recordings", setOf(SearchHit.Kind.RECORDING)),
+        MOVIE_CHANNELS("Movie Channels", setOf(SearchHit.Kind.MC_CHANNEL, SearchHit.Kind.MC_ON_AIR, SearchHit.Kind.MC_COMING_UP))
     }
+
+    /** Movie Channel results still being found for the search showing. */
+    private var movieChannelsLoading = false
+    /** Movie Channels whose schedules weren't ready for the search showing. */
+    private var movieChannelsPending = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -220,6 +228,8 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
         }
         if (!UniversalSearch.canSearch(q, mode)) {
             results = emptyList()
+            movieChannelsLoading = false
+            movieChannelsPending = 0
             binding.searchProgress.visibility = View.GONE
             show(status = if (q.isEmpty()) getString(R.string.search_prompt) else getString(R.string.search_more_letters))
             return
@@ -228,6 +238,17 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
             if (debounce) delay(300)
             binding.searchProgress.visibility = View.VISIBLE
             val searchNumber = ++searchesStarted
+            // Movie Channels' schedules can take a moment to build: searched alongside, and shown
+            // when they come (no "nothing found" before then).
+            val numberOnly = q.length < 2
+            movieChannelsLoading = !numberOnly
+            movieChannelsPending = 0
+            val onChannels = if (numberOnly) null else async {
+                try { search.movieChannelHits(q) } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    UniversalSearch.MovieChannelResults(emptyList(), 0)
+                }
+            }
             val local = try { search.search(q) } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 emptyList()
@@ -235,14 +256,32 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
             settleFavoriteChanges(searchNumber)
             results = local
             show()
-            // Episodes ask the series' provider: shown as soon as they arrive, after the rest.
-            val episodes = try { search.episodes(q, local) } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                emptyList()
-            }
-            if (episodes.isNotEmpty()) {
-                results = UniversalSearch.rank(local + episodes, q, mode)
+            // Episodes (asked of the series' provider) and Movie Channels: each shown as soon as it
+            // arrives, whichever comes first, merged with what's already there.
+            var channelHits: List<SearchHit> = emptyList()
+            var episodeHits: List<SearchHit> = emptyList()
+            fun publish() {
+                results = UniversalSearch.capPerKind(UniversalSearch.rank(local + channelHits + episodeHits, q, mode))
                 show()
+            }
+            kotlinx.coroutines.coroutineScope {
+                launch {
+                    val episodes = try { search.episodes(q, local) } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        emptyList()
+                    }
+                    if (episodes.isNotEmpty()) {
+                        episodeHits = episodes
+                        publish()
+                    }
+                }
+                if (onChannels != null) launch {
+                    val found = onChannels.await()
+                    movieChannelsLoading = false
+                    movieChannelsPending = found.pending
+                    channelHits = found.hits
+                    publish()
+                }
             }
             binding.searchProgress.visibility = View.GONE
         }
@@ -258,6 +297,8 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
         }
         val message = status ?: when {
             visible.isNotEmpty() -> null
+            movieChannelsLoading -> getString(R.string.search_mc_loading)
+            movieChannelsPending > 0 -> getString(R.string.search_mc_pending, movieChannelsPending)
             results.isEmpty() -> getString(R.string.search_nothing_found)
             else -> getString(R.string.search_nothing_in_filter, filter.label)
         }
@@ -320,8 +361,11 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
                     putExtra("catchup_channel_name", replay.channelName)
                 })
                 finish()
-            })
+            },
+            movieChannelPick = { movieChannelActions.open(it) })
     }
+
+    private val movieChannelActions by lazy { MovieChannelSearchActions(this, movieChannels) }
 
     private fun onPick(hit: SearchHit) = hitUi.open(hit)
 

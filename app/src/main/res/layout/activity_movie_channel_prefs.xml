@@ -1,0 +1,274 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Movie Channel Preferences (MovieChannelPrefsActivity): release years, favourite decades, movie
+     quality, decade channels and Not Interested, for every regular movie channel or (opened for one
+     channel) that channel alone. Every choice is a plain focusable button: remote, touch and Crabox. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rack_bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="8dp">
+
+        <ImageButton
+            android:id="@+id/btnMcsBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/rack_row_bg"
+            android:contentDescription="Back"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_player_back"
+            app:tint="@color/rack_text" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvMcsTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:letterSpacing="0.12"
+                android:maxLines="1"
+                android:text="MOVIE CHANNEL PREFERENCES"
+                android:textColor="@color/oled_cyan_primary"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/tvMcsSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow"
+                android:maxLines="2"
+                android:text="What your movie channels pick from and play more often."
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/scrollMcs"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="16dp">
+
+            <LinearLayout
+                android:id="@+id/groupMcsMode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView style="@style/CcHeading" android:layout_marginTop="8dp" android:text="THIS CHANNEL" />
+
+                <TextView
+                    android:id="@+id/tvMcsModeNote"
+                    style="@style/CcBody"
+                    android:layout_marginBottom="6dp" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowMcsMode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/groupMcsSettings"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView style="@style/CcHeading" android:layout_marginTop="12dp" android:text="RELEASE YEARS" />
+
+                <TextView
+                    style="@style/CcBody"
+                    android:layout_marginBottom="6dp"
+                    android:text="Only movies from these years play. Holiday classics and your own picks are never removed." />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowMcsYears"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <HorizontalScrollView
+                    android:id="@+id/scrollMcsRange"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:scrollbars="none"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/rowMcsRange"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView style="@style/CcHeading" android:layout_marginTop="16dp" android:text="FAVOURITE DECADES" />
+
+                <TextView
+                    style="@style/CcBody"
+                    android:layout_marginBottom="6dp"
+                    android:text="Movies from these decades come up more often. Nothing else is left out." />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowMcsDecades"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView style="@style/CcHeading" android:layout_marginTop="16dp" android:text="MOVIE QUALITY" />
+
+                <LinearLayout
+                    android:id="@+id/colMcsQuality"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical" />
+
+                <TextView style="@style/CcHeading" android:layout_marginTop="12dp" android:text="MINIMUM RATING" />
+
+                <TextView
+                    style="@style/CcBody"
+                    android:layout_marginBottom="6dp"
+                    android:text="Your provider's rating, out of 10." />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowMcsRating"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/groupMcsGlobal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView style="@style/CcHeading" android:layout_marginTop="16dp" android:text="DECADE CHANNELS" />
+
+                <TextView
+                    style="@style/CcBody"
+                    android:layout_marginBottom="6dp"
+                    android:text="Extra channels for one decade's movies. One shows only when your provider has enough of them." />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowMcsDecadeChannels"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView style="@style/CcHeading" android:layout_marginTop="16dp" android:text="NOT INTERESTED" />
+
+                <TextView
+                    android:id="@+id/tvMcsExcludedNote"
+                    style="@style/CcBody"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:id="@+id/colMcsExcluded"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <Button
+                    android:id="@+id/btnMcsClearExcluded"
+                    style="@style/CcButton"
+                    android:text="CLEAR ALL"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvMcsWhen"
+                style="@style/CcBody"
+                android:layout_marginTop="16dp" />
+        </LinearLayout>
+    </ScrollView>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
+
+            <Button
+                android:id="@+id/btnMcsSave"
+                style="@style/CcPrimaryButton"
+                android:text="SAVE" />
+
+            <Button
+                android:id="@+id/btnMcsApplyNow"
+                style="@style/CcButton"
+                android:text="SAVE &amp; APPLY NOW" />
+
+            <Button
+                android:id="@+id/btnMcsDefaults"
+                style="@style/CcButton"
+                android:text="RESTORE DEFAULTS" />
+        </LinearLayout>
+    </HorizontalScrollView>
+</LinearLayout>
