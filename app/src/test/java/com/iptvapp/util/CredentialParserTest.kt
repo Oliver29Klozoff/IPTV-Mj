@@ -85,6 +85,8 @@ class CredentialParserTest {
     fun punctuationAtTheEndOfALoginLinkIsPartOfThePassword() {
         assertEquals("secret!", parse("http://p.tv/get.php?username=jan&password=secret!").password)
         assertEquals("pw.", parse("Link: http://p.tv/get.php?username=jan&password=pw.").password)
+        assertEquals("ab'cd", parse("http://p.tv/get.php?username=jan&password=ab'cd").password)
+        assertEquals("ab'cd", parse("Link: 'http://p.tv/get.php?username=jan&password=ab'cd'").password)
         // Other links still lose sentence punctuation after them.
         assertEquals("http://p.tv/list.m3u", parse("Your playlist is http://p.tv/list.m3u.").m3uUrl)
     }

@@ -83,7 +83,8 @@ object CredentialParser {
     // "Username: a Password: b" on one line: split before each later "label:".
     private val INLINE_SPLIT = Regex("\\s+(?=(?:$ANY_LABEL)\\s*[:=])", RegexOption.IGNORE_CASE)
 
-    private val URL_RE = Regex("https?://[^\\s\"'<>`]+", RegexOption.IGNORE_CASE)
+    // Apostrophes are allowed inside (a password may have one); a link quoted in '…' loses the closing one (see [linkText]).
+    private val URL_RE = Regex("https?://[^\\s\"<>`]+", RegexOption.IGNORE_CASE)
 
     private val LOGIN_FILES = setOf("get.php", "player_api.php", "xmltv.php", "panel_api.php")
 
@@ -121,8 +122,9 @@ object CredentialParser {
         for (match in URL_RE.findAll(trimmed)) {
             // A login link is read exactly as written: "!" or "." at its end can be part of the
             // password. Only other links lose sentence punctuation after them.
-            val login = loginLink(match.value)
-            val url = if (login != null) match.value else match.value.trimEnd('.', ',', ';', ')', ']', '*', '!')
+            val raw = linkText(trimmed, match)
+            val login = loginLink(raw)
+            val url = if (login != null) raw else raw.trimEnd('.', ',', ';', ')', ']', '*', '!')
             if (login != null) {
                 sawLoginLink = true
                 addServer(login.first)
@@ -228,6 +230,13 @@ object CredentialParser {
                 if (gaps.isNotEmpty()) append(" Not found: ").append(gaps.joinToString(", ")).append('.')
             }
         }
+    }
+
+    /** A found link as written; when the paste wrapped it in '…', the closing quote isn't part of it. */
+    private fun linkText(text: String, match: MatchResult): String {
+        val v = match.value
+        val quoted = match.range.first > 0 && text[match.range.first - 1] == '\''
+        return if (quoted && v.endsWith('\'')) v.dropLast(1) else v
     }
 
     /** (server, username, password) from a `…/get.php?username=…&password=…` style link, or null. */
