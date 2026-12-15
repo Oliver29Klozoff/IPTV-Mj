@@ -345,6 +345,21 @@ class CustomMovieChannelsTest {
     }
 
     @Test
+    fun aSeriesRunCutByTheDayFinishesNextDayThenTheNextPickPlays() = runBlocking {
+        // Five-hour episodes: a run of six can't fit in a day.
+        seriesInfo = """{"info":{"name":"Show"},"episodes":{"1":[""" + (1..8).joinToString(",") {
+            """{"id":"$it","episode_num":$it,"title":"Part $it","container_extension":"mkv","season":1,"info":{"duration_secs":18000}}"""
+        } + "]}}"
+        val m = mc()
+        val c = m.saveCustom(def("s7", "v1", order = CustomChannel.Order.IN_ORDER))!!
+        val played = ArrayList<String>()
+        for (d in 0 until 3) played += ids(m.lineup(m.custom(c.id), july + d * 86_400_000L))
+        assertTrue("the film after the series gets its turn: $played", "v1" in played)
+        // The run of six, each episode once in order (one cut at 5 a.m. is shown again from its start).
+        assertEquals(listOf("e1", "e2", "e3", "e4", "e5", "e6"), played.takeWhile { it != "v1" }.distinct())
+    }
+
+    @Test
     fun aOneFilmChannelAsksForItsRunningTimeOnce() = runBlocking {
         val m = mc()
         val c = m.saveCustom(def("v4"))!!

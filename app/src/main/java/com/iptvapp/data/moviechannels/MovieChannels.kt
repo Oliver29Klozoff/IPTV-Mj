@@ -451,6 +451,8 @@ class MovieChannels @Inject constructor(
         val needSec = (end - start) / 1000
         var sec = 0L
         var missed = 0
+        // A series run the last day stopped in the middle of finishes first (only its episodes left).
+        var runLeft = if (def.order == CustomChannel.Order.IN_ORDER) from.runLeft else 0
         while (sec < needSec && titles.size < MAX_DAY_TITLES && missed < size) {
             when (val e = ordered[entry]) {
                 is CustomChannel.Companion.Entry.Movie -> {
@@ -467,9 +469,9 @@ class MovieChannels @Inject constructor(
                     if (eps.isEmpty()) missed++ else {
                         missed = 0
                         val first = (cursors[e.seriesId] ?: 0).mod(eps.size)
-                        val run = minOf(MARATHON_EPISODES, eps.size)
+                        val run = if (runLeft > 0) minOf(runLeft, eps.size) else minOf(MARATHON_EPISODES, eps.size)
                         for (k in 0 until run) {
-                            startsHere += CustomProgress(entry, HashMap(cursors).also { it[e.seriesId] = (first + k) % eps.size })
+                            startsHere += CustomProgress(entry, HashMap(cursors).also { it[e.seriesId] = (first + k) % eps.size }, runLeft = run - k)
                             val ep = eps[(first + k) % eps.size]
                             titles += ep
                             sec += MovieChannelSchedule.usableSec(ep.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC)
@@ -478,6 +480,7 @@ class MovieChannels @Inject constructor(
                     }
                 }
             }
+            runLeft = 0
             entry = (entry + 1) % size
         }
         if (titles.isEmpty()) return emptyList<MovieChannelSchedule.Slot<Title>>() to from
@@ -493,7 +496,7 @@ class MovieChannels @Inject constructor(
         val cut = last.endMs - last.startMs < MovieChannelSchedule.usableSec(secOf(last.item), MovieChannelSchedule.DEFAULT_MOVIE_SEC) * 1000L
         val nextIndex = if (cut) slots.size - 1 else slots.size
         val next = if (nextIndex == titles.size) afterAll else startsHere[nextIndex % titles.size]
-        return slots to (if (def.order == CustomChannel.Order.SHUFFLE) next.copy(entry = 0) else next)
+        return slots to (if (def.order == CustomChannel.Order.SHUFFLE) next.copy(entry = 0, runLeft = 0) else next)
     }
 
     /** Whether [categoryIds] hold any holiday film ([any]), and how many different films of each classics group. */

@@ -237,8 +237,13 @@ data class CustomChannel(
  * Where a custom channel's day starts: the entry it's on ([entry], in the user's order) and each
  * series' next episode ([cursors], series id → episode index).
  */
-data class CustomProgress(val entry: Int, val cursors: Map<Int, Int>) {
-    fun toJson(): JSONObject = JSONObject().put("entry", entry)
+data class CustomProgress(
+    val entry: Int,
+    val cursors: Map<Int, Int>,
+    /** The day starts in the middle of a series run: this many of its episodes are left (0: a new run). */
+    val runLeft: Int = 0,
+) {
+    fun toJson(): JSONObject = JSONObject().put("entry", entry).put("runLeft", runLeft)
         .put("cursors", JSONObject().apply { cursors.forEach { (k, v) -> put(k.toString(), v) } })
 
     companion object {
@@ -248,7 +253,7 @@ data class CustomProgress(val entry: Int, val cursors: Map<Int, Int>) {
             val c = o.optJSONObject("cursors")
             val cursors = HashMap<Int, Int>()
             c?.keys()?.forEach { k -> k.toIntOrNull()?.let { cursors[it] = c.optInt(k) } }
-            return CustomProgress(o.optInt("entry").coerceAtLeast(0), cursors)
+            return CustomProgress(o.optInt("entry").coerceAtLeast(0), cursors, o.optInt("runLeft").coerceAtLeast(0))
         }
     }
 }
