@@ -444,15 +444,20 @@ class MovieChannels @Inject constructor(
     /**
      * My Channels carry each day on from where the day before stopped. A change to the preferences or
      * Not Interested can change a day already built, so the days after it are built again (from the
-     * progress the rebuilt day saves) rather than served from memory.
+     * progress the rebuilt day saves) rather than served from memory or saved progress. [fromDay] is the
+     * first day the change counts.
      */
-    private suspend fun forgetCustomLineups() = lineupLock.withLock {
-        lineups.keys.removeAll { it.contains("|rev") }
+    private suspend fun forgetCustomLineups(fromDay: Long) {
+        lineupLock.withLock { lineups.keys.removeAll { it.contains("|rev") } }
+        // Kept progress too (it outlives a restart): days after the change are worked out again.
+        val provider = repository.movieChannelProvider() ?: return
+        val profile = repository.movieChannelProfile()
+        for (def in customDefinitions()) customStore.forgetProgressAfter(provider, profile, def, fromDay)
     }
 
     suspend fun setSmartPrefs(value: SmartPrefs, now: Boolean = false) {
         smartStore.setGlobal(repository.movieChannelProfile(), value, today(), now)
-        forgetCustomLineups()
+        forgetCustomLineups(if (now) today() else today() + 1)
         _generation.value++
     }
 
@@ -479,7 +484,7 @@ class MovieChannels @Inject constructor(
     suspend fun applySmartNow() {
         val provider = repository.movieChannelProvider() ?: return
         smartStore.applyNow(provider, repository.movieChannelProfile(), today())
-        forgetCustomLineups()
+        forgetCustomLineups(today())
         _generation.value++
     }
 
@@ -504,7 +509,7 @@ class MovieChannels @Inject constructor(
             else all.filterNot { it.streamId == title.vodStreamId && it.fromDay > today } +
                 Excluded(title.vodStreamId, MovieGenres.sameFilmKey(name), name, today + 1)
         smartStore.setExcluded(provider, profile, list, today)
-        forgetCustomLineups()
+        forgetCustomLineups(today() + 1)
         _generation.value++
         return true
     }
@@ -520,7 +525,7 @@ class MovieChannels @Inject constructor(
         val profile = repository.movieChannelProfile()
         val today = today()
         smartStore.setExcluded(provider, profile, Excluded.restored(smartStore.excluded(provider, profile), setOf(streamId), today), today)
-        forgetCustomLineups()
+        forgetCustomLineups(today() + 1)
         _generation.value++
     }
 
@@ -529,7 +534,7 @@ class MovieChannels @Inject constructor(
         val profile = repository.movieChannelProfile()
         val today = today()
         smartStore.setExcluded(provider, profile, Excluded.restored(smartStore.excluded(provider, profile), null, today), today)
-        forgetCustomLineups()
+        forgetCustomLineups(today() + 1)
         _generation.value++
     }
 

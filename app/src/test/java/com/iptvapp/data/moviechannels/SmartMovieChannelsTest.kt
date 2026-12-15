@@ -451,4 +451,24 @@ class SmartMovieChannelsTest {
         assertEquals(freshToday, today)
         assertEquals(freshTomorrow, tomorrow)
     }
+
+    @Test
+    fun afterApplyNowAndARestartTomorrowIsTheSameWhicheverDayIsOpenedFirst() = runBlocking {
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        runtimeOf = { id -> if (id in 9001..9100 && (id - 9000) % 10 < 5) 1800 else 5400 }
+        val m = mc()
+        val c = m.saveCustom(CustomChannel(id = CustomChannel.newId(), name = "Nineties In Order", categoryIds = listOf("90"),
+            order = CustomChannel.Order.IN_ORDER, usePrefs = true, createdDay = julyDay))!!
+        suspend fun ch(x: MovieChannels) = x.channels(july).first { it.key == c.id }
+        // Today and tomorrow built (and tomorrow's start saved) before the change.
+        m.lineup(ch(m), july); m.lineup(ch(m), july + day)
+        m.setSmartPrefs(SmartPrefs(minYear = 1995), now = true)
+        // A restart, then tomorrow opened first.
+        val first = mc()
+        val tomorrowFirst = first.lineup(ch(first), july + day).map { it.item.id }
+        // Another restart, today then tomorrow.
+        val second = mc()
+        second.lineup(ch(second), july)
+        assertEquals(second.lineup(ch(second), july + day).map { it.item.id }, tomorrowFirst)
+    }
 }

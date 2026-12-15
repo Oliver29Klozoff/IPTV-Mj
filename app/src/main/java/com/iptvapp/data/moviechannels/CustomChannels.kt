@@ -314,6 +314,19 @@ class CustomChannelStore(private val prefs: SharedPreferences) {
         prefs.edit().putString(progressKey(provider, profileId, def.id), JSONObject().put("content", def.contentKey).put("days", days).toString()).apply()
     }
 
+    /**
+     * Forgets where [def]'s days after [day] start: a change from [day] on (preferences, Not
+     * Interested) moves them, so they are worked out again from the days before.
+     */
+    @Synchronized
+    fun forgetProgressAfter(provider: String, profileId: String, def: CustomChannel, day: Long) {
+        val all = progress(provider, profileId, def)
+        if (all.keys.none { it > day }) return
+        val days = JSONObject()
+        all.filterKeys { it <= day }.forEach { (d, v) -> days.put(d.toString(), v.toJson()) }
+        prefs.edit().putString(progressKey(provider, profileId, def.id), JSONObject().put("content", def.contentKey).put("days", days).toString()).commit()
+    }
+
     /** A deleted channel's progress, under every login and profile. */
     @Synchronized
     fun forgetProgress(id: String) {
