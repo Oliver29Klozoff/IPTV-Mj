@@ -232,7 +232,11 @@ class MovieChannels @Inject constructor(
         val builtIn = genres.map { it.copy(number = ++n) } +
             movies.map { Channel("v:${it.categoryId}", ++n, it.categoryName.trim(), Kind.MOVIES, it.categoryId) } +
             series.map { Channel("s:${it.categoryId}", ++n, it.categoryName.trim(), Kind.SERIES, it.categoryId) }
-        builtIn + customChannels(customDefinitions().filter { it.enabled }, builtIn.size)
+        val mine = customChannels(customDefinitions().filter { it.enabled }, builtIn.size)
+        // My Channels near the top: right after the holiday channels (first in the season), else
+        // first. They keep their own numbers (1001 on), so the built-in channels' numbers never move.
+        val holidays = builtIn.takeWhile { it.kind == Kind.GENRE && it.categoryId == MovieGenres.CHRISTMAS }.size
+        builtIn.take(holidays) + mine + builtIn.drop(holidays)
     }
 
     // ---- My Channels: the user's own channels (CustomChannel), kept per provider login and profile ----
