@@ -219,7 +219,7 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
         val old = datedPrefs(globalKey(profile))
         saveDated(globalKey(profile), Dated.change(old, SmartPrefs(), value, today, now))
         // Saved before any schedule was built: Smart Movie Channels starts when promised.
-        if (now) startNow(today) else smartFromDay(today)
+        if (now) startNow(today, profile) else smartFromDay(today)
     }
 
     /**
@@ -271,13 +271,18 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
 
     /**
      * The first schedule day Smart Movie Channels picks for. Set to tomorrow the first time it's
-     * asked, so updating MKTV never changes a day already on screen.
+     * asked, so updating MKTV never changes a day already on screen. With [profile]: that
+     * profile's own start, earlier when it chose Apply now (other profiles keep theirs).
      */
-    @Synchronized fun smartFromDay(today: Long): Long {
-        if (prefs.contains(KEY_FROM_DAY)) return prefs.getLong(KEY_FROM_DAY, today + 1)
-        prefs.edit().putLong(KEY_FROM_DAY, today + 1).commit()
-        return today + 1
+    @Synchronized fun smartFromDay(today: Long, profile: String? = null): Long {
+        val all = if (prefs.contains(KEY_FROM_DAY)) prefs.getLong(KEY_FROM_DAY, today + 1)
+            else (today + 1).also { prefs.edit().putLong(KEY_FROM_DAY, it).commit() }
+        if (profile == null) return all
+        val own = profileFromKey(profile)
+        return if (prefs.contains(own)) minOf(all, prefs.getLong(own, all)) else all
     }
+
+    private fun profileFromKey(profile: String) = "$KEY_FROM_DAY/$profile"
 
     /**
      * Apply now: every change waiting for tomorrow (preferences, a channel's own, Not Interested,
@@ -300,12 +305,15 @@ class SmartPrefsStore(private val prefs: SharedPreferences) {
                 }
             })
         }
-        startNow(today)
+        startNow(today, profile)
     }
 
-    /** Smart Movie Channels itself counts from [today], whether or not a schedule has been built yet. */
-    @Synchronized fun startNow(today: Long) {
-        if (!prefs.contains(KEY_FROM_DAY) || prefs.getLong(KEY_FROM_DAY, Long.MIN_VALUE) > today) prefs.edit().putLong(KEY_FROM_DAY, today).commit()
+    /**
+     * Smart Movie Channels itself counts from [today] for [profile], whether or not a schedule has
+     * been built yet. Other profiles keep the start they had.
+     */
+    @Synchronized fun startNow(today: Long, profile: String) {
+        if (smartFromDay(today, profile) > today) prefs.edit().putLong(profileFromKey(profile), today).commit()
     }
 
     /** Whether anything waits for tomorrow (the screen then offers Apply now). */

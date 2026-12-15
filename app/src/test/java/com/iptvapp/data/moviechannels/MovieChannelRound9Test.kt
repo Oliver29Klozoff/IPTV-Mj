@@ -51,4 +51,15 @@ class MovieChannelRound9Test {
         assertEquals(own, s.overrideOn("prov", "p1", "g:1", today))
         assertNull(s.overrideOn("prov", "p1", "g:2", today))
     }
+
+    @Test
+    fun applyNowStartsSmartChannelsForThatProfileOnly() {
+        val s = SmartPrefsStore(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("round14-test", Context.MODE_PRIVATE))
+        val today = 20_000L
+        assertEquals(today + 1, s.smartFromDay(today))
+        s.applyNow("prov", "p1", today)
+        assertEquals(today, s.smartFromDay(today, "p1"))
+        assertEquals(today + 1, s.smartFromDay(today, "p2"))
+        assertEquals(today + 1, s.smartFromDay(today))
+    }
 }
