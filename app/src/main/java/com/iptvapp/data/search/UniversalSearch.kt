@@ -38,7 +38,9 @@ sealed class SearchHit {
 
     enum class Kind(val label: String) {
         CHANNEL("Live"), ON_NOW("On now"), MOVIE("Movie"), SERIES("Series"), EPISODE("Episode"),
-        RECORDING("Recording"), CATCH_UP("Catch-up"), UPCOMING("Upcoming")
+        RECORDING("Recording"), CATCH_UP("Catch-up"), UPCOMING("Upcoming"),
+        /** Movie Channels: a channel by name, a title on air now, a title coming up today or the next day. */
+        MC_CHANNEL("Movie Channel"), MC_ON_AIR("On Air"), MC_COMING_UP("Coming Up")
     }
 
     /** A live channel: [channel] on the main provider, or [merged] on another. */
@@ -83,6 +85,22 @@ sealed class SearchHit {
         override val kind get() = Kind.EPISODE
     }
 
+    /**
+     * A Movie Channel ([Kind.MC_CHANNEL], [item] = what's on now, if known), or a title on its
+     * actual schedule: on air now ([Kind.MC_ON_AIR]) or coming up ([Kind.MC_COMING_UP]), from
+     * [startMs] to [stopMs] on the channel's clock (a started-over channel's delay included).
+     * Holds no stream link: playing it asks the channel again (see MovieChannelSearchActions).
+     */
+    data class MovieChannelHit(
+        val channel: com.iptvapp.data.moviechannels.MovieChannels.Channel,
+        val item: com.iptvapp.data.moviechannels.MovieChannels.Title?,
+        val startMs: Long, val stopMs: Long, override val kind: Kind,
+    ) : SearchHit() {
+        override val title get() = if (kind == Kind.MC_CHANNEL) channel.name else item?.let { it.seriesName ?: it.name }.orEmpty()
+        override val provider: String? get() = null
+        val image get() = item?.poster
+    }
+
     data class Recording(val recording: RecordingEntity) : SearchHit() {
         override val title get() = recording.programTitle ?: recording.channelName
         override val provider: String? get() = null
@@ -104,9 +122,15 @@ sealed class SearchHit {
 class UniversalSearch @Inject constructor(
     private val repository: XtreamRepository,
     private val db: IptvDatabase,
-    private val prefs: PreferencesManager
+    private val prefs: PreferencesManager,
+    private val movieChannels: javax.inject.Provider<com.iptvapp.data.moviechannels.MovieChannels>,
 ) {
     companion object {
+        /** How long a search waits for Movie Channel schedules not built yet. */
+        const val MOVIE_CHANNEL_BUDGET_MS = 8_000L
+        /** Schedules built at once for a search. */
+        const val MOVIE_CHANNEL_PARALLEL = 4
+
         /** How far back catch-up looks (the longest archive a provider commonly keeps). */
         const val CATCH_UP_DAYS = 7L
         /** How far ahead upcoming looks. */
@@ -125,9 +149,12 @@ class UniversalSearch @Inject constructor(
         }
 
         // Equal scores: the kind most likely meant first.
+        // Movie Channels: a title on air sits with what's on now; one coming up ahead of
+        // catch-up and the live guide's upcoming (it plays from the start at its time).
         private val kindOrder = listOf(
-            SearchHit.Kind.CHANNEL, SearchHit.Kind.ON_NOW, SearchHit.Kind.MOVIE, SearchHit.Kind.SERIES,
-            SearchHit.Kind.EPISODE, SearchHit.Kind.RECORDING, SearchHit.Kind.CATCH_UP, SearchHit.Kind.UPCOMING
+            SearchHit.Kind.CHANNEL, SearchHit.Kind.MC_CHANNEL, SearchHit.Kind.ON_NOW, SearchHit.Kind.MC_ON_AIR,
+            SearchHit.Kind.MOVIE, SearchHit.Kind.SERIES, SearchHit.Kind.EPISODE, SearchHit.Kind.RECORDING,
+            SearchHit.Kind.MC_COMING_UP, SearchHit.Kind.CATCH_UP, SearchHit.Kind.UPCOMING
         )
 
         /**
@@ -151,6 +178,8 @@ class UniversalSearch @Inject constructor(
                 val shown = if (number != null) channelNumberOf(hit, lcnMode) else null
                 val numbered = number != null && shown != null && shown.toString().startsWith(number)
                 if (numbered) score = if (shown == exact) EXACT_NUMBER else minOf(score, 1)
+                // A Movie Channel title matched as part of a word ranks after every good match.
+                if (hit is SearchHit.MovieChannelHit && score >= 4 && !t.contains(q)) score = 5
                 Ranked(hit, score, kindOrder.indexOf(hit.kind), if (numbered) shown!! else Int.MAX_VALUE,
                     if (isFavorite(hit)) 0 else 1, -feedScoreOf(hit), t.length)
             }.sortedWith(compareBy<Ranked>({ it.score }, { it.kind }, { it.number }, { it.favorite }, { it.feed }, { it.length }))
@@ -219,6 +248,89 @@ class UniversalSearch @Inject constructor(
             }
             return null
         }
+
+        /** Whether a Movie Channel [title] (normalized, lowercase) matches [q]: by word start, or anywhere in it. */
+        fun movieChannelMatches(title: String, q: String): Boolean =
+            q.isNotEmpty() && (MovieSearch.score(title, q) <= 3 || MovieSearch.normalizeTitle(title).lowercase().contains(q))
+
+        /**
+         * [query]'s matches on one Movie Channel: the channel itself by name, and each title in
+         * [slots] (its schedule, today and the next day) that is on air at [nowMs] or still to
+         * come, once per title: on air if it is, else its next airing.
+         */
+        fun matchMovieChannel(
+            query: String,
+            channel: com.iptvapp.data.moviechannels.MovieChannels.Channel,
+            slots: List<com.iptvapp.data.moviechannels.MovieChannelSchedule.Slot<com.iptvapp.data.moviechannels.MovieChannels.Title>>,
+            nowMs: Long,
+        ): List<SearchHit.MovieChannelHit> {
+            val q = MovieSearch.normalizeTitle(query).lowercase()
+            if (q.length < 2) return emptyList()
+            val out = ArrayList<SearchHit.MovieChannelHit>()
+            val onNow = slots.firstOrNull { it.startMs <= nowMs && it.endMs > nowMs }
+            if (movieChannelMatches(channel.name, q)) {
+                out += SearchHit.MovieChannelHit(channel, onNow?.item, onNow?.startMs ?: 0L, onNow?.endMs ?: 0L, SearchHit.Kind.MC_CHANNEL)
+            }
+            val seen = HashSet<String>()
+            for (slot in slots.sortedBy { it.startMs }) {
+                if (slot.endMs <= nowMs) continue
+                val t = slot.item
+                val names = listOfNotNull(t.seriesName, t.name)
+                if (names.none { movieChannelMatches(it, q) }) continue
+                // An episode is found by its series or its own title, once per episode.
+                if (!seen.add(t.id)) continue
+                val kind = if (slot.startMs <= nowMs) SearchHit.Kind.MC_ON_AIR else SearchHit.Kind.MC_COMING_UP
+                out += SearchHit.MovieChannelHit(channel, t, slot.startMs, slot.endMs, kind)
+            }
+            return out
+        }
+    }
+
+    /** Movie Channel results, and how many channels' schedules weren't ready in time ([pending]). */
+    data class MovieChannelResults(val hits: List<SearchHit>, val pending: Int)
+
+    /**
+     * [query] on every Movie Channel the Movie Channels screen lists (so US ONLY, the profile,
+     * the provider, Kids safe, preferences and Not Interested all apply as they do there): the
+     * channels by name, and their titles on air now or coming up, from each channel's actual
+     * schedule for today and the next schedule day. Schedules already built come straight from
+     * memory; the rest are built a few at a time within [budgetMs], and any not ready by then are
+     * counted in [MovieChannelResults.pending] rather than reported as no match.
+     */
+    suspend fun movieChannelHits(
+        query: String,
+        nowMs: Long = System.currentTimeMillis(),
+        budgetMs: Long = MOVIE_CHANNEL_BUDGET_MS,
+    ): MovieChannelResults = coroutineScope {
+        val q = query.trim()
+        if (q.length < 2) return@coroutineScope MovieChannelResults(emptyList(), 0)
+        val channels = movieChannels.get().channels(nowMs)
+        if (channels.isEmpty()) return@coroutineScope MovieChannelResults(emptyList(), 0)
+        val gate = kotlinx.coroutines.sync.Semaphore(MOVIE_CHANNEL_PARALLEL)
+        val done = java.util.concurrent.ConcurrentHashMap<String, List<SearchHit.MovieChannelHit>>()
+        withTimeoutOrNull(budgetMs) {
+            channels.map { channel ->
+                async {
+                    gate.acquire()
+                    try {
+                        val mc = movieChannels.get()
+                        val today = mc.lineup(channel, nowMs)
+                        // The next schedule day: from the end of today's last title.
+                        val next = today.maxOfOrNull { it.endMs }?.let { mc.lineup(channel, it) }.orEmpty()
+                        val slots = (today + next).distinctBy { it.startMs }
+                        done[channel.key] = matchMovieChannel(q, channel, slots, nowMs)
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        done[channel.key] = emptyList()
+                    } finally {
+                        gate.release()
+                    }
+                }
+            }.awaitAll()
+        }
+        val hits = channels.flatMap { done[it.key].orEmpty() }
+        val guard = com.iptvapp.data.profile.KidsGuard.forActive(db, prefs.kidsSafeMode.first())
+        MovieChannelResults(if (guard == null) hits else hits.filter(guard::allows), channels.count { !done.containsKey(it.key) })
     }
 
     /**

@@ -163,6 +163,8 @@ class SmartMovieChannelsTest {
 
     @Test
     fun notInterestedLeavesFromTomorrowWithItsOtherCopiesAndCanBeRestored() = runBlocking {
+        // The suite shares one settings store: start on the main profile whatever ran before.
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
         val m = mc()
         val title = m.lineup(m.channel("v:70"), july).first { it.item.id == "v702" }.item
         assertTrue(m.notInterested(title))
@@ -177,7 +179,7 @@ class SmartMovieChannelsTest {
         assertNotNull(repository.movieChannelPickMovies("New Thriller", 10).firstOrNull { it.streamId == 702 })
         assertEquals(listOf(702), m.excludedMovies().map { it.streamId })
         // Another profile isn't affected.
-        prefs.switchProfilePrefs("kid-profile", kids = false, removeNames = emptySet()) {}
+        prefs.switchProfilePrefs("smart-test-other-profile", kids = false, removeNames = emptySet()) {}
         assertTrue(m.excludedMovies().isEmpty())
         assertTrue("v702" in m.ids("v:70", july + day))
         prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
@@ -287,5 +289,47 @@ class SmartMovieChannelsTest {
         assertTrue("v703" in m.ids("v:70"))
         // Learned today: tomorrow it's a 1970 film, so the 1980 minimum leaves it out.
         assertFalse("v703" in m.ids("v:70", july + day))
+    }
+
+    // ---- Universal Search 2.0: Movie Channel results come from the channels as they play ----
+
+    private fun searchOver(m: MovieChannels) =
+        com.iptvapp.data.search.UniversalSearch(repository, db, prefs, { m })
+
+    @Test
+    fun searchFindsTitlesOnTheirActualScheduleAndNeverOnesPreferencesLeaveOut() = runBlocking {
+        val m = mc()
+        val search = searchOver(m)
+        val found = search.movieChannelHits("thriller", july)
+        assertEquals(0, found.pending)
+        val hits = found.hits.filterIsInstance<com.iptvapp.data.search.SearchHit.MovieChannelHit>()
+        // The Thriller channels by name.
+        assertTrue(hits.any { it.kind == com.iptvapp.data.search.SearchHit.Kind.MC_CHANNEL && it.channel.key == "g:thriller" })
+        // Every title found is on that channel's schedule at that very time.
+        val titled = hits.filter { it.item != null && it.kind != com.iptvapp.data.search.SearchHit.Kind.MC_CHANNEL }
+        assertTrue(titled.isNotEmpty())
+        for (h in titled) {
+            val slots = m.lineup(h.channel, h.startMs)
+            assertTrue(h.toString(), slots.any { it.startMs == h.startMs && it.item.id == h.item!!.id })
+            assertTrue(h.stopMs > july)
+        }
+        // 1975 is before the default 1980: not on any channel, so not in search.
+        assertFalse(titled.any { it.item!!.id == "v701" })
+    }
+
+    @Test
+    fun notInterestedLeavesSearchWhenItLeavesTheSchedule() = runBlocking {
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        val m = mc()
+        val title = m.lineup(m.channel("v:70"), july).first { it.item.id == "v702" }.item
+        m.notInterested(title)
+        val search = searchOver(m)
+        fun ids(r: com.iptvapp.data.search.UniversalSearch.MovieChannelResults, from: Long) =
+            r.hits.filterIsInstance<com.iptvapp.data.search.SearchHit.MovieChannelHit>()
+                .filter { it.kind != com.iptvapp.data.search.SearchHit.Kind.MC_CHANNEL && it.startMs >= from }.map { it.item!!.id }
+        // Tomorrow's schedule no longer has it (today's still does).
+        val tomorrowStart = MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(july, zone), zone)
+        assertFalse("v702" in ids(search.movieChannelHits("new thriller", july + day), tomorrowStart))
+        m.clearExcluded()
     }
 }

@@ -108,6 +108,8 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
     private var holdAnchor = false
     /** The channel to focus once its row is on screen (a day change, Up/Down past the screen). */
     private var pendingFocus: String? = null
+    /** The channel search asked to show: its tab is left for All when the saved tab doesn't hold it. */
+    private var searchFocus: String? = null
     /** The channel whose row last had focus. */
     private var focusedKey: String? = null
 
@@ -141,6 +143,16 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
             dayIndex = days.indexOfFirst { it.startMs == savedDay }.coerceAtLeast(0)
             anchorMs = s.getLong(STATE_ANCHOR, -1L).takeIf { it >= 0 }
             pendingFocus = s.getString(STATE_FOCUS)
+        }
+        // View in Guide from search: that channel's row, at that title's time and day.
+        if (savedInstanceState == null) intent.getStringExtra(EXTRA_FOCUS_CHANNEL)?.let { key ->
+            pendingFocus = key
+            searchFocus = key
+            val at = intent.getLongExtra(EXTRA_FOCUS_TIME, -1L)
+            if (at > 0L) {
+                dayIndex = days.indexOfFirst { at >= it.startMs && at < it.endMs }.coerceAtLeast(0)
+                anchorMs = at
+            }
         }
         loader = MovieChannelLineupLoader(
             lifecycleScope,
@@ -244,6 +256,11 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
             allChannels = channels
             tabs = MovieChannelPeek.tabs(channels)
             tab = MovieChannelsActivity.savedTab(this@MovieChannelGuideActivity)?.takeIf { id -> tabs.any { it.id == id } }
+            searchFocus?.let { key ->
+                val wanted = channels.firstOrNull { it.key == key }
+                if (wanted != null && !MovieChannels.inTab(wanted, tab)) tab = null
+                searchFocus = null
+            }
             buildChips()
             buildRuler()
             showSubtitle()
@@ -1014,6 +1031,10 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     companion object {
+        /** Optional: a channel key to bring into view and focus (View in Guide from search). */
+        const val EXTRA_FOCUS_CHANNEL = "mcg_focus_channel"
+        /** Optional, with [EXTRA_FOCUS_CHANNEL]: the time (ms) to show, on its schedule day. */
+        const val EXTRA_FOCUS_TIME = "mcg_focus_time"
         private const val REDRAW = "redraw"
         private const val READ_AHEAD = 2
         /** How far in from the left a time scrolled to sits. */

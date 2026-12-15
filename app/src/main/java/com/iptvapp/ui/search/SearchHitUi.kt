@@ -30,7 +30,9 @@ class SearchHitUi(
     /** Play a live channel: [ChannelEntity] on the main provider, or [MergedChannelEntity]. */
     private val playChannel: (ChannelEntity?, MergedChannelEntity?) -> Unit,
     /** Play a replay of a past programme (main provider; see SearchHit.Kind.CATCH_UP). */
-    private val playReplay: (Replay) -> Unit
+    private val playReplay: (Replay) -> Unit,
+    /** A Movie Channel result's actions (search only; see MovieChannelSearchActions). */
+    private val movieChannelPick: ((SearchHit.MovieChannelHit) -> Unit)? = null,
 ) {
     /**
      * A replay ready to play: [url] is the provider's timeshift URL for it. [serverIndex] -1 is
@@ -58,6 +60,7 @@ class SearchHitUi(
             is SearchHit.Series -> openSeries(hit, null)
             is SearchHit.Episode -> openSeries(hit.series, hit, launcherLink)
             is SearchHit.Recording -> openRecording(hit)
+            is SearchHit.MovieChannelHit -> movieChannelPick?.invoke(hit)
         }
     }
 
@@ -201,6 +204,17 @@ class SearchHitUi(
                     parts += hit.series.title
                     parts += "S${hit.season}E${hit.episode}"
                 }
+                is SearchHit.MovieChannelHit -> {
+                    val c = hit.channel
+                    if (hit.kind != SearchHit.Kind.MC_CHANNEL) parts += "CH ${c.number} ${c.name}"
+                    else hit.item?.let { parts += context.getString(R.string.search_mc_now_playing, it.seriesName ?: it.name) }
+                    when (hit.kind) {
+                        SearchHit.Kind.MC_ON_AIR -> parts += context.getString(R.string.search_until, formatWhen(context, hit.stopMs, past = false))
+                        SearchHit.Kind.MC_COMING_UP -> parts += formatWhen(context, hit.startMs, past = false)
+                        else -> parts += "CH ${c.number}"
+                    }
+                    parts += context.getString(if (c.kind == com.iptvapp.data.moviechannels.MovieChannels.Kind.CUSTOM) R.string.search_mc_my_channels else R.string.search_mc_movie_channels)
+                }
                 is SearchHit.Recording -> {
                     parts += hit.recording.channelName
                     parts += formatWhen(context, hit.recording.scheduledStartMs, past = true)
@@ -228,6 +242,7 @@ class SearchHitUi(
             is SearchHit.Series -> hit.cover
             is SearchHit.Episode -> hit.series.cover
             is SearchHit.Recording -> null
+            is SearchHit.MovieChannelHit -> hit.image
         }
     }
 }
