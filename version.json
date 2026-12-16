@@ -1,7 +1,7 @@
 {
-  "versionCode": 673,
-  "versionName": "8.35",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.35/MKTV.apk",
-  "apkSha256": "d3f41e98f7e91bcf8f8858d72ce8176e31f1b02242942f6efb6ee37652678b78",
-  "changelog": "Send My Channels to your TV even when your phone isn't on the same Wi-Fi."
+  "versionCode": 674,
+  "versionName": "8.36",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.36/MKTV.apk",
+  "apkSha256": "5cd03f12174ddf5010050984f32ae9dce3b5f018c1ff3b1baaf056d7a13b4bca",
+  "changelog": "Smart Channels: make a channel from actors, directors, genres, decades and ratings. It keeps itself up to date."
 }
