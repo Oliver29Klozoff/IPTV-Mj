@@ -332,7 +332,8 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                 val res = MyChannelTvSend.send(this@CustomChannelEditorActivity, tv, host, port, saved)
                 if (MyChannelTvSend.offerRepair(this@CustomChannelEditorActivity, tv, res) { closeSaved(saved) }) return@launch
                 Toast.makeText(this@CustomChannelEditorActivity,
-                    if (res.success) "Saved & sent \"${saved.name}\" to ${tv.label}."
+                    if (res.success && res.queued) "Saved. ${res.message}"
+                    else if (res.success) "Saved & sent \"${saved.name}\" to ${tv.label}."
                     else "Saved ${saved.name}, but it wasn't sent: ${res.message}", Toast.LENGTH_LONG).show()
                 closeSaved(saved)
             }

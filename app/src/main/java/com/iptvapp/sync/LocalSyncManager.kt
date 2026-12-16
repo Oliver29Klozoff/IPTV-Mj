@@ -33,6 +33,8 @@ data class LocalSyncResult(
     /** The HTTP code the TV answered with (0: none) and its error text, when it refused. */
     val httpCode: Int = 0,
     val refusal: String = "",
+    /** Left in the online mailbox: the TV adds it the next time MKTV is open there. */
+    val queued: Boolean = false,
 )
 
 /**
@@ -69,6 +71,8 @@ class LocalSyncManager @Inject constructor(
 
     companion object {
         private const val TAG = "LocalSyncManager"
+        /** Mailbox items read per phone per check. */
+        private const val MAILBOX_BATCH = 20
 
         fun get(context: Context): LocalSyncManager =
             EntryPointAccessors.fromApplication(context.applicationContext, LocalSyncEntryPoint::class.java).localSyncManager()
@@ -651,6 +655,74 @@ class LocalSyncManager @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "pushCustomChannel failed", e)
             LocalSyncResult(success = false, message = "Could not reach the TV. Check it's on and on the same Wi-Fi.")
+        }
+    }
+
+    // ---- Off-network Send to TV: the online mailbox (MailboxEnvelope, MyChannelMailbox) ----
+
+    private var mailboxStoreOverride: MailboxStore? = null
+    private val mailboxStore: MailboxStore by lazy { mailboxStoreOverride ?: FirestoreMailboxStore() }
+    private val mailboxLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Tests replace the online mailbox with their own. */
+    internal fun useMailboxStore(store: MailboxStore) { mailboxStoreOverride = store }
+
+    /**
+     * Leaves one of My Channels for the TV paired under [token] ([tvLabel]) in the online mailbox,
+     * locked with the pairing secret. The TV adds it the next time MKTV is open there.
+     */
+    suspend fun mailCustomChannel(
+        tvLabel: String,
+        token: String,
+        channel: com.iptvapp.data.moviechannels.CustomChannel,
+        nowMs: Long = System.currentTimeMillis(),
+    ): LocalSyncResult = withContext(Dispatchers.IO) {
+        try {
+            val payload = com.iptvapp.handoff.MailboxEnvelope.onlyMyChannel(buildCustomChannelPayload(token, channel))
+                ?: return@withContext LocalSyncResult(success = false, message = "Couldn't send \"${channel.name}\".")
+            val item = com.iptvapp.handoff.MailboxEnvelope.seal(token, payload, nowMs)
+                ?: return@withContext LocalSyncResult(success = false, message = "\"${channel.name}\" is too big to send off Wi-Fi. Send it when you're on the TV's Wi-Fi.")
+            mailboxStore.put(com.iptvapp.handoff.MailboxEnvelope.boxId(token), item, nowMs + com.iptvapp.handoff.MailboxEnvelope.MAX_AGE_MS)
+            LocalSyncResult(success = true, queued = true,
+                message = "Sent \"${channel.name}\". It appears on $tvLabel the next time MKTV is open there.")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "mailCustomChannel failed: ${e.javaClass.simpleName}")
+            LocalSyncResult(success = false, message = "Couldn't reach $tvLabel or the internet. Try again when this phone is online.")
+        }
+    }
+
+    /**
+     * Adds My Channels left in the online mailbox by the phones paired under [secrets] (this TV's
+     * pairing secrets, RemoteControlServer.pairedTokens: the ones Wi-Fi sends are accepted with),
+     * then deletes them. Anything that isn't for this pairing, was changed, or is more
+     * than a week old is deleted unread. Returns what each one did, for the TV to show.
+     */
+    suspend fun collectMailbox(
+        secrets: Collection<String>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<LocalSyncResult> = withContext(Dispatchers.IO) {
+        if (!mailboxLock.tryLock()) return@withContext emptyList()
+        try {
+            val out = mutableListOf<LocalSyncResult>()
+            for (secret in secrets.filter { it.isNotEmpty() }.distinct()) {
+                val box = com.iptvapp.handoff.MailboxEnvelope.boxId(secret)
+                val items = try { mailboxStore.list(box, MAILBOX_BATCH) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { Log.w(TAG, "mailbox check failed: ${e.javaClass.simpleName}"); continue }
+                for ((id, item) in items.sortedBy { it.second?.sentAtMs ?: 0L }) {
+                    val payload = item?.let { com.iptvapp.handoff.MailboxEnvelope.open(secret, it, nowMs) }
+                        ?.let { com.iptvapp.handoff.MailboxEnvelope.onlyMyChannel(it) }
+                    if (payload != null) out += applySyncPayload(payload, secret)
+                    try { mailboxStore.delete(box, id) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { Log.w(TAG, "mailbox delete failed: ${e.javaClass.simpleName}") }
+                }
+            }
+            out
+        } finally {
+            mailboxLock.unlock()
         }
     }
 

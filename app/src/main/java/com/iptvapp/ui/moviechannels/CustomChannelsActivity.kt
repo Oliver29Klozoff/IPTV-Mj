@@ -154,7 +154,7 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
             val res = MyChannelTvSend.send(this@CustomChannelsActivity, tv, host, port, latest)
             busy = false
             if (MyChannelTvSend.offerRepair(this@CustomChannelsActivity, tv, res)) return@launch
-            Toast.makeText(this@CustomChannelsActivity, if (res.success) "Sent to ${tv.label}. It shows a message when it's in." else res.message, Toast.LENGTH_LONG).show()
+            Toast.makeText(this@CustomChannelsActivity, if (res.success && !res.queued) "Sent to ${tv.label}. It shows a message when it's in." else res.message, Toast.LENGTH_LONG).show()
         }
     }
 

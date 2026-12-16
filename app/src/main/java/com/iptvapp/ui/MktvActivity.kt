@@ -31,4 +31,11 @@ abstract class MktvActivity : AppCompatActivity() {
         builtWith = settings?.screenSignature
         super.attachBaseContext(AccessibilityContextWrapper.wrap(newBase, settings?.textSize?.scale ?: 1.0f))
     }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        // My Channels a paired phone left online while it couldn't reach this TV on Wi-Fi: checked
+        // on whatever screen is up (a TV mostly sits on the player).
+        com.iptvapp.ui.moviechannels.MyChannelMailboxCheck.start(this)
+    }
 }
