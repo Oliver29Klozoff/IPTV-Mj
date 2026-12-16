@@ -575,7 +575,8 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
             val s = currentScan()
             val off = isNew && s != null && s.matches.isEmpty()
             val def = draft.copy(name = name, rules = rules.cleaned(), enabled = if (off) false else draft.enabled,
-                createdDay = if (isNew) todayNumber() else draft.createdDay)
+                // Today: the store keeps the old start day when the content is unchanged (a rename), else starts afresh.
+                createdDay = todayNumber())
             val saved = try { movieChannels.saveSmart(def, s) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
             if (saved == null) {
                 saving = false
