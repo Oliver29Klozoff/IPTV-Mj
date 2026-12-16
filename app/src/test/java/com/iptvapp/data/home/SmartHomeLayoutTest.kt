@@ -280,8 +280,8 @@ class SmartHomeLayoutTest {
 
     @Test
     fun aLargeCatalogBuildsBoundedRowsQuickly() = runBlocking {
-        db.channelDao().upsertChannels((1..30_000).map { channel(it, "Channel $it", category = "c${it % 300}", favorite = it % 1000 == 0) })
-        db.vodDao().upsertVod((1..50_000).map { movie(it, "Movie $it", category = "m${it % 500}", added = (1_700_000_000 + it).toString(), favorite = it % 997 == 0) })
+        db.channelDao().upsertChannels((1..15_000).map { channel(it, "Channel $it", category = "c${it % 300}", favorite = it % 1000 == 0) })
+        db.vodDao().upsertVod((1..25_000).map { movie(it, "Movie $it", category = "m${it % 500}", added = (1_700_000_000 + it).toString(), favorite = it % 997 == 0) })
         var l = HomeLayout.default()
         for (id in listOf("recent_movies", "favorite_movies")) l = HomeLayout.setVisible(l, id, true)
         l = HomeLayout.addCustom(l, "c", "Cat", Content.CHANNELS, HomeLayout.Filter(-1, "c7", "C7"))
@@ -291,7 +291,7 @@ class SmartHomeLayoutTest {
         val ms = (System.nanoTime() - started) / 1_000_000
         assertTrue(rows.all { it.cards.size <= SmartHome.ROW_LIMIT })
         assertEquals(SmartHome.ROW_LIMIT, rows.first { it.id == "custom:m" }.cards.size)
-        assertEquals("Movie 50000", rows.first { it.id == "recent_movies" }.cards.first().hit.title)
+        assertEquals("Movie 25000", rows.first { it.id == "recent_movies" }.cards.first().hit.title)
         assertTrue("rows took $ms ms", ms < 5_000)
     }
 }

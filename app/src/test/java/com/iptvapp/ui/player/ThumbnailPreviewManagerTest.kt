@@ -61,15 +61,18 @@ class ThumbnailPreviewManagerTest {
         return ThumbnailPreviewManager.Source.Local(uri, "rec|$name|1|0")
     }
 
-    /** Runs the main looper until [done] or five seconds pass. */
-    private fun runUntil(done: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000
+    /** Runs the main looper until [done] or [waitMs] pass. */
+    private fun runUntil(waitMs: Long = 5_000, done: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + waitMs
         while (!done() && System.currentTimeMillis() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.yield()
         }
         shadowOf(Looper.getMainLooper()).idle()
     }
+
+    /** How long to wait when checking that no answer comes: the work runs locally, so a second is plenty. */
+    private val NOTHING_COMES_MS = 1_000L
 
     private class Answer { var bucket = -1L; var bitmap: Bitmap? = null; var calls = 0 }
 
@@ -116,13 +119,13 @@ class ThumbnailPreviewManagerTest {
         manager.setSource(recording("d", frames = true))
         val forOld = ask(60_000)
         manager.setSource(recording("e", frames = true))
-        runUntil { forOld.calls > 0 }
+        runUntil(NOTHING_COMES_MS) { forOld.calls > 0 }
         assertEquals(0, forOld.calls)
         // No source: nothing is asked, nothing is answered.
         manager.setSource(null)
         assertFalse(manager.supported)
         val none = ask(60_000)
-        runUntil { none.calls > 0 }
+        runUntil(NOTHING_COMES_MS) { none.calls > 0 }
         assertEquals(0, none.calls)
     }
 
@@ -139,7 +142,7 @@ class ThumbnailPreviewManagerTest {
         // The time alone from here on; no more attempts.
         assertFalse(manager.supported)
         val third = ask(180_000)
-        runUntil { third.calls > 0 }
+        runUntil(NOTHING_COMES_MS) { third.calls > 0 }
         assertEquals(0, third.calls)
     }
 
@@ -166,7 +169,7 @@ class ThumbnailPreviewManagerTest {
         manager.allowed = false
         assertFalse(manager.supported)
         val waiting = ask(60_000)
-        runUntil { waiting.calls > 0 }
+        runUntil(NOTHING_COMES_MS) { waiting.calls > 0 }
         assertEquals(0, waiting.calls)
         manager.allowed = true
         repeat(2) { i -> val a = ask(120_000L + i * 60_000L); runUntil { a.calls > 0 } }
@@ -183,7 +186,7 @@ class ThumbnailPreviewManagerTest {
         manager.setSource(recording("broken2", frames = false))
         val dropped = ask(60_000)
         manager.cancelPending()
-        runUntil { dropped.calls > 0 }
+        runUntil(NOTHING_COMES_MS) { dropped.calls > 0 }
         assertEquals(0, dropped.calls)
         // Still on: a cancelled request is not one of the two failures that switch pictures off.
         val next = ask(120_000)
@@ -196,7 +199,7 @@ class ThumbnailPreviewManagerTest {
         manager.setSource(recording("g", frames = true))
         val a = ask(60_000)
         manager.close()
-        runUntil { a.calls > 0 }
+        runUntil(NOTHING_COMES_MS) { a.calls > 0 }
         assertEquals(0, a.calls)
     }
 

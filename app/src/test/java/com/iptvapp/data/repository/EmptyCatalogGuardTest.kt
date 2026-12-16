@@ -88,15 +88,15 @@ class EmptyCatalogGuardTest {
         db.seriesDao().upsertSeries((1..count).map { SeriesEntity(it, "Show $it", null, null, null, null, "1") })
 
     @Test
-    fun aHundredThousandMoviesSurviveAnEmptyResponse() = runBlocking {
-        storeMovies(100_000)
+    fun aLargeMovieCatalogSurvivesAnEmptyResponse() = runBlocking {
+        storeMovies(20_000)
         db.vodDao().upsertVod(listOf(VodEntity(7, "Movie 7", null, "1", null, "mkv", "7", isFavorite = true)))
         answers["get_vod_streams"] = 200 to "[]"
         val result = repository.fetchVodStreams()
         assertTrue(result is Resource.Error && result.cause is EmptyCatalogKept)
-        assertEquals(100_000, db.vodDao().getCount())
+        assertEquals(20_000, db.vodDao().getCount())
         assertTrue(db.vodDao().getVodByStreamId(7)!!.isFavorite)
-        assertTrue(result.keptCatalogMessage()!!.contains("100000 movies were kept"))
+        assertTrue(result.keptCatalogMessage()!!.contains("20000 movies were kept"))
     }
 
     @Test

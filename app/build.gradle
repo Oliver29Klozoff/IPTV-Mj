@@ -180,6 +180,12 @@ android {
         unitTests.returnDefaultValues = true
         // Migration tests read the exported Room schema from assets.
         unitTests.includeAndroidResources = true
+        // Two test workers: 90 s vs 203 s with one. Three were slower (16 GB of memory).
+        // Try more with -PtestForks=N.
+        unitTests.all {
+            maxParallelForks = (project.findProperty("testForks") ?: "2").toString().toInteger()
+            maxHeapSize = "1536m"
+        }
     }
 
     // Room migration tests read the exported schema through the debug asset merge.
