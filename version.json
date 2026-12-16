@@ -1,7 +1,7 @@
 {
-  "versionCode": 670,
-  "versionName": "8.32",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.32/MKTV.apk",
-  "apkSha256": "38a78c646c22d8ef5ed47b9055f9166221018ccce3ef3b1607d6b6f19a091032",
-  "changelog": "Play now and Start from beginning on Movie Channels: the channel's schedule moves to follow."
+  "versionCode": 671,
+  "versionName": "8.33",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.33/MKTV.apk",
+  "apkSha256": "5501fe06857fd78180a8c2223075d1c1600872b74affa6727de229a5e7e73685",
+  "changelog": "My Channels play from your extra providers too, and travel between devices with different providers. Save & send to TV."
 }

@@ -1,5 +1,16 @@
 # IPTV App - Changelog
 
+## v8.33 - 2026-12-16
+- **New**: My Channels can play from your extra providers too (Settings > Providers). When you
+  pick movies, series or categories, the extra providers' titles are listed too, with the
+  provider's name. Title words ("Star Wars") and favorites reach them as well. When both
+  providers have the same film, your main provider's copy plays.
+- **New**: SAVE & SEND TO TV on the last step of making a channel, when a TV is paired.
+- My Channels sent between a phone and a TV with different main providers now arrive: title-word
+  and favorites channels as they are, picked titles matched by name. A provider the two share
+  (for example the phone's main provider being an extra one on the TV) keeps its exact titles.
+- A TV that has forgotten the pairing offers Re-pair TV instead of an error.
+
 ## v8.32 - 2026-12-15
 - **New**: Play now on Movie Channels. Pick a movie coming up in the guide and press PLAY NOW: it
   starts from the beginning right away and the rest of the channel's schedule moves to follow. The
