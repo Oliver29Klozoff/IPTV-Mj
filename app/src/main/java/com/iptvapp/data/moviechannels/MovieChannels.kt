@@ -1740,12 +1740,26 @@ class MovieChannels @Inject constructor(
         return (DAILY_LOOKUPS - used).coerceAtLeast(0)
     }
 
-    private fun spendLookups(provider: String, today: Long, n: Int) {
-        if (n <= 0) return
+    /** Takes up to [n] of today's lookups at once (two passes can't both spend the same ones); returns how many. */
+    private fun reserveLookups(provider: String, today: Long, n: Int): Int = synchronized(lookupLock) {
+        val granted = minOf(n, lookupsLeft(provider, today))
+        if (granted > 0) addLookups(provider, today, granted)
+        granted
+    }
+
+    /** Gives back [n] reserved lookups that weren't made. */
+    private fun returnLookups(provider: String, today: Long, n: Int) = synchronized(lookupLock) {
+        if (n > 0) addLookups(provider, today, -n)
+    }
+
+    private fun addLookups(provider: String, today: Long, n: Int) {
         val key = "smartLookups/${CustomChannelStore.hash(provider)}"
         val used = DAILY_LOOKUPS - lookupsLeft(provider, today)
-        settings.edit().putString(key, "$today:${used + n}").apply()
+        settings.edit().putString(key, "$today:${(used + n).coerceAtLeast(0)}").apply()
     }
+    private val lookupLock = Any()
+    /** Movies being looked up right now (by any pass): another pass skips them. */
+    private val lookingUp = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** Lookups left today (the editor says when they've run out). */
     suspend fun smartLookupsLeft(): Int {
@@ -1764,13 +1778,17 @@ class MovieChannels @Inject constructor(
         details.use(provider)
         loadRuntimes(provider)
         val today = today()
-        val allowed = minOf(max, lookupsLeft(provider, today))
-        if (allowed <= 0) return@withContext 0
-        val todo = scan.toLookUp.asSequence().filter { details.needsLookup(it.key, today) }.take(allowed).toList()
+        if (max <= 0 || lookupsLeft(provider, today) <= 0) return@withContext 0
+        val todo = scan.toLookUp.asSequence().filter { details.needsLookup(it.key, today) && lookingUp.add(it.key) }.take(max).toList()
+        val allowed = reserveLookups(provider, today, todo.size)
+        // Over the allowance (another pass took some meanwhile): the rest are let go for later.
+        todo.drop(allowed).forEach { lookingUp.remove(it.key) }
+        val mine = todo.take(allowed)
+        if (mine.isEmpty()) return@withContext 0
         var done = 0
         var failedInARow = 0
         try {
-            for (chunk in todo.chunked(LEARN_PARALLEL * 2)) {
+            for (chunk in mine.chunked(LEARN_PARALLEL * 2)) {
                 if (failedInARow >= MAX_FAILURES_IN_A_ROW) break
                 kotlinx.coroutines.yield()
                 val ok = coroutineScope {
@@ -1789,7 +1807,8 @@ class MovieChannels @Inject constructor(
                 if (repository.movieChannelProvider() != provider) break
             }
         } finally {
-            spendLookups(provider, today, done)
+            returnLookups(provider, today, allowed - done)
+            mine.forEach { lookingUp.remove(it.key) }
             saveRuntimes(provider)
         }
         done
