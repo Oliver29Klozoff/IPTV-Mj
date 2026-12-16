@@ -198,6 +198,12 @@
             android:name=".ui.moviechannels.MovieChannelPrefsActivity"
             android:exported="false"
             android:screenOrientation="unspecified" />
+        <!-- Smart Channel Builder (v8.36): My Channels that play whatever matches their rules. -->
+        <activity
+            android:name=".ui.moviechannels.SmartChannelEditorActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
             android:name=".ui.moviechannels.CustomChannelEditorActivity"
             android:exported="false"

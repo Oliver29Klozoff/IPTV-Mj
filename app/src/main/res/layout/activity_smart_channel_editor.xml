@@ -1,0 +1,364 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Smart Channel Builder (SmartChannelEditorActivity) in four steps: Start (describe it or pick a
+     preset), Rules, Preview, Save. One step shows at a time; Back and Next sit at the bottom.
+     Everything is a focusable control for remotes and 48dp+ for touch (phones, the Crabox). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rack_bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="6dp">
+
+        <ImageButton
+            android:id="@+id/btnSbClose"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/rack_row_bg"
+            android:contentDescription="Close without saving"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_player_back"
+            app:tint="@color/rack_text" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvSbTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:letterSpacing="0.12"
+                android:maxLines="1"
+                android:text="SMART CHANNEL"
+                android:textColor="@color/oled_cyan_primary"
+                android:textSize="20sp" />
+
+            <TextView
+                android:id="@+id/tvSbStep"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:fontFamily="@font/barlow_condensed_semibold"
+                android:letterSpacing="0.08"
+                android:maxLines="1"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:paddingHorizontal="16dp">
+
+        <!-- Step 1: describe it in words, or start from a preset. -->
+        <ScrollView
+            android:id="@+id/panelSbStart"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:labelFor="@+id/etSbDescribe"
+                    android:text="Describe your channel" />
+
+                <TextView
+                    style="@style/CcBody"
+                    android:layout_marginBottom="8dp"
+                    android:text="For example: 80s and 90s action movies starring Stallone or Schwarzenegger, or Spielberg movies rated 7 or higher. You'll see how it's read before anything is saved." />
+
+                <EditText
+                    android:id="@+id/etSbDescribe"
+                    style="@style/CcEdit"
+                    android:hint="What should it play?"
+                    android:imeOptions="actionGo"
+                    android:inputType="textCapSentences"
+                    android:maxLength="200" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnSbRead"
+                        style="@style/CcPrimaryButton"
+                        android:text="READ IT" />
+
+                    <TextView
+                        android:id="@+id/btnSbUseReading"
+                        style="@style/CcButton"
+                        android:text="USE THESE RULES"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvSbReading"
+                    style="@style/CcBody"
+                    android:layout_marginTop="8dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/rack_text"
+                    android:visibility="gone" />
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:layout_marginTop="20dp"
+                    android:text="Or start from a preset" />
+
+                <TextView
+                    style="@style/CcBody"
+                    android:layout_marginBottom="8dp"
+                    android:text="Every preset is only a starting point: you can change all of it." />
+
+                <LinearLayout
+                    android:id="@+id/boxSbPresets"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- Step 2: the rules, a row each, with the logic in plain words and a live count. -->
+        <ScrollView
+            android:id="@+id/panelSbRules"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    android:id="@+id/tvSbSummary"
+                    style="@style/CcBody"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/rack_text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/tvSbLive"
+                    style="@style/CcBody"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginBottom="10dp"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/oled_cyan_primary" />
+
+                <LinearLayout
+                    android:id="@+id/boxSbRules"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- Step 3: what matches now, with exclusions and sorting. -->
+        <LinearLayout
+            android:id="@+id/panelSbPreview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvSbCount"
+                style="@style/CcHeading"
+                android:accessibilityLiveRegion="polite" />
+
+            <TextView
+                android:id="@+id/tvSbStatus"
+                style="@style/CcBody"
+                android:accessibilityLiveRegion="polite" />
+
+            <TextView
+                android:id="@+id/tvSbWarn"
+                style="@style/CcBody"
+                android:layout_marginTop="4dp"
+                android:textColor="#FFD08A"
+                android:visibility="gone" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/rowSbSort"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvSbMovies"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="6dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:descendantFocusability="afterDescendants" />
+        </LinearLayout>
+
+        <!-- Step 4: name, look, order, then Save or Save & Send to TV. -->
+        <ScrollView
+            android:id="@+id/panelSbSave"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:labelFor="@+id/etSbName"
+                    android:text="Name" />
+
+                <EditText
+                    android:id="@+id/etSbName"
+                    style="@style/CcEdit"
+                    android:layout_marginTop="6dp"
+                    android:hint="Channel name"
+                    android:imeOptions="actionDone"
+                    android:maxLength="30" />
+
+                <TextView
+                    android:id="@+id/tvSbNameError"
+                    style="@style/CcBody"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="#FFB4A8"
+                    android:visibility="gone" />
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:layout_marginTop="16dp"
+                    android:text="Icon" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowSbIcons"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:layout_marginTop="16dp"
+                    android:text="Colour" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/rowSbColors"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    style="@style/CcHeading"
+                    android:layout_marginTop="16dp"
+                    android:text="Order" />
+
+                <LinearLayout
+                    android:id="@+id/rowSbOrder"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal" />
+
+                <CheckBox
+                    android:id="@+id/cbSbPrefs"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/rack_row_bg"
+                    android:buttonTint="@color/oled_cyan_primary"
+                    android:fontFamily="@font/barlow"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="Also follow my Movie Channel preferences (release years and rating)"
+                    android:textColor="@color/rack_text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/tvSbSaveNote"
+                    style="@style/CcBody"
+                    android:layout_marginTop="12dp"
+                    android:accessibilityLiveRegion="polite" />
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="10dp">
+
+        <TextView
+            android:id="@+id/btnSbBack"
+            style="@style/CcButton"
+            android:text="BACK" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/btnSbSaveSend"
+            style="@style/CcButton"
+            android:text="SAVE &amp; SEND TO TV"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/btnSbNext"
+            style="@style/CcPrimaryButton"
+            android:layout_marginEnd="0dp"
+            android:text="NEXT" />
+    </LinearLayout>
+</LinearLayout>

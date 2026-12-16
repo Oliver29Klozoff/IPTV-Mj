@@ -67,6 +67,7 @@ object CustomChannelEdits {
 
     /** A row of My Channels: what it plays, how, and whether it's off. */
     fun manageSummary(c: CustomChannel): String {
+        c.rules?.let { r -> return "Smart · " + r.describe { k -> if (k == SmartRules.MAIN) "main provider" else "another provider" } + " · " + orderLabel(c.order) + if (c.enabled) "" else " · Off" }
         val what = chosenSummary(c).removePrefix("Chosen: ").let { if (c.hasNoSources) "Nothing chosen" else it }
         return what + " · " + orderLabel(c.order) + if (c.enabled) "" else " · Off"
     }

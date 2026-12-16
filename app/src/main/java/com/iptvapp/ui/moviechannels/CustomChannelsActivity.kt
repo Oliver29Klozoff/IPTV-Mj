@@ -55,6 +55,17 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityCustomChannelsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        if (!MovieChannelTips.seen(this, MovieChannelTips.SMART_CHANNELS)) {
+            binding.groupCcSmartTip.visibility = View.VISIBLE
+            binding.btnCcTipHow.setOnClickListener { MovieChannelTips.explainSmart(this) }
+            binding.btnCcTipOk.setOnClickListener {
+                MovieChannelTips.markSmartSeen(this)
+                binding.groupCcSmartTip.visibility = View.GONE
+                binding.btnCcCreate.requestFocus()
+            }
+        }
+        // Smart Channels catch up (new movies, more details checked) while the list is open.
+        movieChannels.refreshSmartSoon()
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             val bars = insets.getInsets(
                 androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()
@@ -93,7 +104,9 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
             Toast.makeText(this, "You can have up to ${CustomChannel.MAX_CHANNELS} channels. Delete one to make another.", Toast.LENGTH_LONG).show()
             return
         }
-        editor.launch(CustomChannelEditorActivity.createIntent(this))
+        MovieChannelTips.chooseKind(this,
+            smart = { editor.launch(SmartChannelEditorActivity.createIntent(this)) },
+            picked = { editor.launch(CustomChannelEditorActivity.createIntent(this)) })
     }
 
     private fun load(firstFocus: Boolean = false) {
@@ -210,6 +223,7 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 2 -> if (b.btnCcDown.isEnabled) b.btnCcDown else b.btnCcEdit
                 3 -> b.btnCcToggle
                 5 -> if (b.btnCcSend.visibility == View.VISIBLE) b.btnCcSend else b.btnCcToggle
+                6 -> b.btnCcCopy
                 else -> b.btnCcDelete
             }
 
@@ -222,7 +236,18 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 b.tvCcName.text = c.name
                 b.tvCcName.alpha = if (c.enabled) 1f else 0.6f
                 b.tvCcSummary.text = CustomChannelEdits.manageSummary(c)
-                listOf(b.btnCcEdit, b.btnCcUp, b.btnCcDown, b.btnCcToggle, b.btnCcSend, b.btnCcDelete).forEach { it.tag = c.id }
+                listOf(b.btnCcEdit, b.btnCcUp, b.btnCcDown, b.btnCcToggle, b.btnCcSend, b.btnCcCopy, b.btnCcDelete).forEach { it.tag = c.id }
+                b.btnCcCopy.contentDescription = "Make a copy of ${c.name}"
+                b.btnCcCopy.setOnClickListener {
+                    if (items.size >= CustomChannel.MAX_CHANNELS) {
+                        Toast.makeText(this@CustomChannelsActivity, "You can have up to ${CustomChannel.MAX_CHANNELS} channels.", Toast.LENGTH_LONG).show()
+                    } else change(c.id, 6) {
+                        movieChannels.duplicateCustom(c.id)?.let { copy ->
+                            focusId = copy.id
+                            Toast.makeText(this@CustomChannelsActivity, "Made \"${copy.name}\". Edit it to make it your own.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
                 b.btnCcSend.visibility = if (canSend) View.VISIBLE else View.GONE
                 b.btnCcSend.text = if (narrow) "SEND" else "SEND TO TV"
                 b.btnCcSend.contentDescription = "Send ${c.name} to your TV"
@@ -241,7 +266,8 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 b.btnCcDown.alpha = if (last) 0.35f else 1f
                 b.btnCcEdit.setOnClickListener {
                     focusId = c.id
-                    editor.launch(CustomChannelEditorActivity.editIntent(this@CustomChannelsActivity, c.id))
+                    editor.launch(if (c.isSmart) SmartChannelEditorActivity.editIntent(this@CustomChannelsActivity, c.id)
+                        else CustomChannelEditorActivity.editIntent(this@CustomChannelsActivity, c.id))
                 }
                 b.btnCcUp.setOnClickListener { change(c.id, if (position - 1 == 0) 2 else 1) { movieChannels.moveCustom(c.id, -1) } }
                 b.btnCcDown.setOnClickListener { change(c.id, if (position + 1 == items.size - 1) 1 else 2) { movieChannels.moveCustom(c.id, 1) } }
