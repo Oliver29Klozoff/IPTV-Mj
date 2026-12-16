@@ -59,6 +59,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private val viewModel: HomeViewModel by viewModels()
 
     @javax.inject.Inject lateinit var prefs: com.iptvapp.data.local.PreferencesManager
+    @javax.inject.Inject lateinit var movieChannels: com.iptvapp.data.moviechannels.MovieChannels
     @javax.inject.Inject lateinit var db: com.iptvapp.data.local.IptvDatabase
     @javax.inject.Inject lateinit var okHttpClient: okhttp3.OkHttpClient
     @javax.inject.Inject lateinit var playbackHandoffManager: com.iptvapp.sync.PlaybackHandoffManager
@@ -588,6 +589,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (hasEnabledExtraServer && (sinceLastRefresh >= staleMs || viewModel.mergedListsUsaOnlyChanged() || viewModel.mergedChannelsMissing())) {
                 viewModel.refreshMergedChannels()
             }
+            // Their movies and series too, which Movie Channels and My Channels play from: only
+            // when missing or a day old, and after start-up has settled.
+            if (hasEnabledExtraServer) movieChannels.refreshExtrasIfNeeded(delayMs = 20_000)
         }
         // Same LAST_PLAYED_* cold-boot resume phone's HomeActivity does — TV previously always
         // cold-booted straight to an empty sidebar with nothing auto-playing at all, unlike

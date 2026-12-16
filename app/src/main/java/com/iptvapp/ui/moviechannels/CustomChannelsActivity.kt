@@ -73,6 +73,8 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rvCustomChannels.itemAnimator = null
         focusId = savedInstanceState?.getString(STATE_FOCUS) ?: intent.getStringExtra(CustomChannelEditorActivity.EXTRA_ID)
         load(firstFocus = true)
+        // My Channels can use other providers' movies and series: get them if they never downloaded.
+        movieChannels.refreshExtrasIfNeeded()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

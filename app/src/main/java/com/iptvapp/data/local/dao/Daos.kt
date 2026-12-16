@@ -1096,6 +1096,9 @@ interface MergedVodDao {
     suspend fun clearAll()
     @Query("DELETE FROM merged_vod WHERE serverIndex = :serverIndex")
     suspend fun clearForServer(serverIndex: Int)
+    /** The providers with any movies stored. */
+    @Query("SELECT DISTINCT serverIndex FROM merged_vod")
+    suspend fun serverIndexesStored(): List<Int>
 
     @Query("SELECT serverIndex, serverNickname, COUNT(*) as vodCount FROM merged_vod GROUP BY serverIndex, serverNickname ORDER BY serverIndex")
     fun getServerSummaries(): Flow<List<MergedVodServerSummary>>
@@ -1196,6 +1199,9 @@ interface MergedSeriesDao {
     suspend fun clearAll()
     @Query("DELETE FROM merged_series WHERE serverIndex = :serverIndex")
     suspend fun clearForServer(serverIndex: Int)
+    /** The providers with any series stored. */
+    @Query("SELECT DISTINCT serverIndex FROM merged_series")
+    suspend fun serverIndexesStored(): List<Int>
 
     @Query("SELECT serverIndex, serverNickname, COUNT(*) as seriesCount FROM merged_series GROUP BY serverIndex, serverNickname ORDER BY serverIndex")
     fun getServerSummaries(): Flow<List<MergedSeriesServerSummary>>

@@ -186,7 +186,12 @@ class MovieChannels @Inject constructor(
                 val movies = repository.fetchVodCategories().takeIf { it.wasSuperseded() } ?: repository.fetchVodStreams()
                 // Series channels come from the series categories, so those download too.
                 val series = repository.fetchSeriesCategories().takeIf { it.wasSuperseded() } ?: repository.fetchSeries()
-                refreshMessage(describe(movies, "movies"), describe(series, "series"))
+                val main = refreshMessage(describe(movies, "movies"), describe(series, "series"))
+                // The extra providers' movies and series, which My Channels can play from.
+                val extras = try { repository.refreshExtraCatalogs(force = true) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { null }
+                listOfNotNull(main, extras?.let { extrasMessage(it) }?.takeIf { it.isNotBlank() }).joinToString("\n")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -198,6 +203,38 @@ class MovieChannels @Inject constructor(
                 _refreshing.value = false
             }
             _refreshed.tryEmit(said)
+        }
+    }
+
+    private val _extrasDownloading = MutableStateFlow(false)
+    /** Whether the extra providers' movies and series are downloading on their own. */
+    val extrasDownloading: StateFlow<Boolean> = _extrasDownloading
+    @Volatile private var extrasJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Downloads the extra providers' movies and series in the background when none are stored
+     * or they're a day old (see [XtreamRepository.refreshExtraCatalogs]); otherwise does nothing.
+     */
+    fun refreshExtrasIfNeeded(delayMs: Long = 0) {
+        if (extrasJob?.isActive == true) return
+        extrasJob = refreshScope.launch {
+            if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
+            val result = try {
+                repository.refreshExtraCatalogs(force = false) { _extrasDownloading.value = true }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } finally {
+                _extrasDownloading.value = false
+            }
+            if (result?.ran == true) {
+                if (result.stored) {
+                    forgetCatalog()
+                    _generation.value++
+                }
+                _refreshed.tryEmit(extrasMessage(result))
+            }
         }
     }
 
@@ -1555,6 +1592,17 @@ class MovieChannels @Inject constructor(
         /** The genre tabs [channels] has, in order: one per genre channel. */
         /** The message after a refresh: "Refreshed: 12,345 movies · 2,000 series". */
         fun refreshMessage(movies: String, series: String): String = "Refreshed: $movies · $series"
+
+        /** One line per extra provider: what downloaded and what didn't. Empty with none. */
+        fun extrasMessage(r: XtreamRepository.ExtraCatalogResult): String =
+            (r.movies.keys + r.series.keys + r.failed.keys).distinct().joinToString("\n") { name ->
+                val parts = listOfNotNull(
+                    r.movies[name]?.let { "%,d movies".format(it) },
+                    r.series[name]?.let { "%,d series".format(it) },
+                    r.failed[name],
+                )
+                "$name: " + parts.joinToString(" · ")
+            }
 
         fun tabs(channels: List<Channel>): List<MovieGenres.Genre> =
             (if (channels.any { it.kind == Kind.CUSTOM }) listOf(MY_CHANNELS_TAB) else emptyList()) +

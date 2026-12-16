@@ -1105,6 +1105,57 @@ class XtreamRepository @Inject constructor(
             MovieChannelServer(it.serverIndex, com.iptvapp.data.moviechannels.CustomChannelStore.hash("${it.serverUrl}\u0000${it.username}"), it.nickname)
         }
 
+    /** What downloading the extra providers' movies and series did, per provider name. */
+    data class ExtraCatalogResult(
+        val ran: Boolean,
+        val movies: Map<String, Int> = emptyMap(),
+        val series: Map<String, Int> = emptyMap(),
+        /** Provider name to a short reason; never a URL or login. */
+        val failed: Map<String, String> = emptyMap(),
+    ) {
+        val stored: Boolean get() = movies.values.any { it > 0 } || series.values.any { it > 0 }
+    }
+
+    private val extraCatalogMutex = Mutex()
+
+    /**
+     * Downloads the enabled extra Xtream providers' movies and series, which Movie Channels and My
+     * Channels play from (otherwise only a manual refresh on the Providers tab downloads them).
+     * Unless [force], it runs only when a provider has none stored (at most every half hour) or
+     * a day has passed since the last full success. One provider and one list at a time, so a
+     * TV box isn't holding two big catalogs at once.
+     */
+    suspend fun refreshExtraCatalogs(force: Boolean, timeoutMs: Long = 180_000, onStart: () -> Unit = {}): ExtraCatalogResult = extraCatalogMutex.withLock {
+        val servers = movieChannelExtraServers()
+        if (servers.isEmpty()) return@withLock ExtraCatalogResult(ran = false)
+        val now = System.currentTimeMillis()
+        val haveMovies = db.mergedVodDao().serverIndexesStored().toSet()
+        val haveSeries = db.mergedSeriesDao().serverIndexesStored().toSet()
+        if (!force) {
+            val missing = servers.any { it.index !in haveMovies || it.index !in haveSeries }
+            if (!extraCatalogDue(now, prefs.lastExtraCatalogRefresh.first(), prefs.lastExtraCatalogAttempt.first(), missing)) {
+                return@withLock ExtraCatalogResult(ran = false)
+            }
+        }
+        prefs.setLastExtraCatalogAttempt(now)
+        onStart()
+        val movies = LinkedHashMap<String, Int>()
+        val series = LinkedHashMap<String, Int>()
+        val failed = LinkedHashMap<String, String>()
+        for (s in servers) {
+            var moviesNow = 0
+            val vodError = refreshMergedVod(s.index, timeoutMs) { _, _, n -> moviesNow = n }[s.index]
+            if (vodError != null) failed[s.nickname] = "movies " + shortReason(vodError) else movies[s.nickname] = moviesNow
+            var seriesNow = 0
+            val seriesError = refreshMergedSeries(s.index, timeoutMs) { _, _, n -> seriesNow = n }[s.index]
+            if (seriesError != null) {
+                failed[s.nickname] = listOfNotNull(failed[s.nickname], "series " + shortReason(seriesError)).joinToString(", ")
+            } else series[s.nickname] = seriesNow
+        }
+        if (failed.isEmpty()) prefs.setLastExtraCatalogRefresh(now)
+        ExtraCatalogResult(ran = true, movies = movies, series = series, failed = failed)
+    }
+
     private suspend fun enabledExtraIndexes(): Set<Int> = movieChannelExtraServers().mapTo(HashSet()) { it.index }
 
     private suspend fun englishOk(englishOnly: Boolean): (String?) -> Boolean =
@@ -3126,6 +3177,7 @@ class XtreamRepository @Inject constructor(
      * refresh buttons for the primary provider too. */
     suspend fun refreshMergedVod(
         targetServerIndex: Int? = null,
+        timeoutMs: Long = 60_000,
         onProgress: (completedServers: Int, totalServers: Int, itemsSoFar: Int) -> Unit = { _, _, _ -> }
     ): Map<Int, String> = withContext(Dispatchers.Default) { mergedVodRefreshMutex.withLock {
         // Serialized against concurrent overlapping calls — see refreshMergedChannels' own kdoc
@@ -3148,7 +3200,7 @@ class XtreamRepository @Inject constructor(
                         // channel lists (which use a 15s budget just above/below) — 15s here was
                         // timing out both configured providers every time in practice, even
                         // though the request was genuinely still in flight, not actually stuck.
-                        kotlinx.coroutines.withTimeout(60_000) {
+                        kotlinx.coroutines.withTimeout(timeoutMs) {
                             val builder = XtreamUrlBuilder(server.serverUrl, server.username, server.password)
                             val catResponse = api.getVodCategories(builder.apiUrl(), server.username, server.password)
                             val categoryNames = if (catResponse.isSuccessful) {
@@ -3257,6 +3309,7 @@ class XtreamRepository @Inject constructor(
      * cached, matching how the primary provider's SeriesDetailActivity already works. */
     suspend fun refreshMergedSeries(
         targetServerIndex: Int? = null,
+        timeoutMs: Long = 60_000,
         onProgress: (completedServers: Int, totalServers: Int, itemsSoFar: Int) -> Unit = { _, _, _ -> }
     ): Map<Int, String> = withContext(Dispatchers.Default) { mergedSeriesRefreshMutex.withLock {
         // Serialized against concurrent overlapping calls — see refreshMergedChannels' own kdoc
@@ -3278,7 +3331,7 @@ class XtreamRepository @Inject constructor(
                         // Same reasoning as merged VOD's refresh above — series catalogs are
                         // large/slow enough that the 15s budget live channels use was timing out
                         // real, still-in-flight requests rather than catching genuinely stuck ones.
-                        kotlinx.coroutines.withTimeout(60_000) {
+                        kotlinx.coroutines.withTimeout(timeoutMs) {
                             val builder = XtreamUrlBuilder(server.serverUrl, server.username, server.password)
                             val catResponse = api.getSeriesCategories(builder.apiUrl(), server.username, server.password)
                             val categoryNames = if (catResponse.isSuccessful) {
@@ -4010,6 +4063,21 @@ class XtreamRepository @Inject constructor(
     }
 
     companion object {
+        /** Whether the extra providers' movies and series should download now. */
+        fun extraCatalogDue(now: Long, lastSuccess: Long, lastAttempt: Long, missing: Boolean): Boolean {
+            val day = 24 * 60 * 60 * 1000L
+            // A clock set back makes the stamps "future": treat those as due.
+            if (lastSuccess > now || now - lastSuccess >= day) return lastAttempt > now || now - lastAttempt >= 30 * 60 * 1000L
+            return missing && (lastAttempt > now || now - lastAttempt >= 30 * 60 * 1000L)
+        }
+
+        /** A provider's failure in a few words, never with a URL or login in it. */
+        fun shortReason(error: String): String = when {
+            error == "Timed out" -> "timed out"
+            Regex("""^Server returned \d{3}$""").matches(error) -> error.replaceFirst("Server", "server")
+            else -> "didn't download"
+        }
+
         /** Why a channel download stopped part way: the provider was changed meanwhile. */
         const val PROVIDER_CHANGED = "Provider changed, so the old channel download was stopped"
 
