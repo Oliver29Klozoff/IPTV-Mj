@@ -133,50 +133,25 @@ class CustomChannelsActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     /** Paired TVs this device can send to (none on a TV paired only with phones). */
-    private fun pairedTvs(): List<com.iptvapp.handoff.Peer> =
-        try { com.iptvapp.handoff.Handoff.registry(this).all().filter { it.isTv } } catch (_: Exception) { emptyList() }
+    private fun pairedTvs(): List<com.iptvapp.handoff.Peer> = MyChannelTvSend.pairedTvs(this)
 
     /** Send to TV: straight to the only paired TV, or the TV picked from a list. */
     private fun sendToTv(c: CustomChannel) {
-        val tvs = pairedTvs().sortedBy { it.label.lowercase() }
-        when (tvs.size) {
-            0 -> AlertDialog.Builder(this)
-                .setTitle("No paired TV")
-                .setMessage("Open MKTV on your TV, then pair it from Remote on this phone. After that, Send to TV puts this channel on it.")
-                .setPositiveButton("Open Remote") { _, _ -> startActivity(Intent(this, com.iptvapp.ui.remote.RemoteActivity::class.java)) }
-                .setNegativeButton("Cancel", null)
-                .show()
-            1 -> sendTo(c, tvs[0])
-            else -> AlertDialog.Builder(this)
-                .setTitle("Send \"${c.name}\" to")
-                .setItems(tvs.map { it.label }.toTypedArray()) { _, i -> sendTo(c, tvs[i]) }
-                .setNegativeButton("Cancel", null)
-                .show()
-        }
+        MyChannelTvSend.chooseTv(this, c.name) { tv, host, port -> sendTo(c, tv, host, port) }
     }
 
-    private fun sendTo(c: CustomChannel, tv: com.iptvapp.handoff.Peer) {
-        val host = tv.lastHost
-        if (host.isNullOrBlank()) {
-            AlertDialog.Builder(this)
-                .setTitle("TV address unknown")
-                .setMessage("Open Remote once so this phone knows where ${tv.label} is on your Wi-Fi.")
-                .setPositiveButton("Open Remote") { _, _ -> startActivity(Intent(this, com.iptvapp.ui.remote.RemoteActivity::class.java)) }
-                .setNegativeButton("Cancel", null)
-                .show()
-            return
-        }
+    private fun sendTo(c: CustomChannel, tv: com.iptvapp.handoff.Peer, host: String, port: Int) {
         if (busy) return
         busy = true
         focusId = c.id
         focusButton = 5
         Toast.makeText(this, "Sending \"${c.name}\" to ${tv.label}…", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            val port = if (tv.lastPort > 0) tv.lastPort else com.iptvapp.remote.RemoteControlServer.PORT
             // The saved copy, not the row's: an edit elsewhere may have changed it.
             val latest = try { movieChannels.customDefinitions().firstOrNull { it.id == c.id } } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: c
-            val res = com.iptvapp.sync.LocalSyncManager.get(this@CustomChannelsActivity).pushCustomChannel(host, port, tv.secret, latest)
+            val res = MyChannelTvSend.send(this@CustomChannelsActivity, tv, host, port, latest)
             busy = false
+            if (MyChannelTvSend.offerRepair(this@CustomChannelsActivity, tv, res)) return@launch
             Toast.makeText(this@CustomChannelsActivity, if (res.success) "Sent to ${tv.label}. It shows a message when it's in." else res.message, Toast.LENGTH_LONG).show()
         }
     }

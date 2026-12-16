@@ -20,11 +20,12 @@ data class CustomChannel(
     val id: String,
     val name: String,
     /**
-     * Movies and series picked one by one, in the user's order ("v<streamId>", "s<seriesId>"; see
+     * Movies and series picked one by one, in the user's order ("v<streamId>", "s<seriesId>" on the
+     * main provider; "v<n>:<streamId>", "s<n>:<seriesId>" on extra provider n; see
      * [Companion.Entry]). A series plays its episodes in order.
      */
     val picks: List<String> = emptyList(),
-    /** Whole movie categories. */
+    /** Whole movie categories: "<categoryId>" on the main provider, "m<n>:<categoryId>" on extra provider n ([CategoryKey]). */
     val categoryIds: List<String> = emptyList(),
     /** The profile's favorite movies, as they are when the day's schedule is made. */
     val favorites: Boolean = false,
@@ -42,6 +43,12 @@ data class CustomChannel(
      * categories, favorites and title words bring in. Movies picked by hand always play.
      */
     val usePrefs: Boolean = false,
+    /**
+     * Which extra provider each index in the picks and categories meant when they were chosen
+     * (index → a hash of that provider's login, never the login itself). Moving or removing an
+     * extra provider changes the indexes; this keeps a pick on its own provider, or leaves it out.
+     */
+    val servers: Map<Int, String> = emptyMap(),
 ) {
     enum class Order {
         /** A new mix every day (series still play their episodes in order). */
@@ -55,8 +62,16 @@ data class CustomChannel(
     /** What the channel plays and how: its progress is kept for this, so a rename keeps it. */
     val contentKey: String
         get() = CustomChannelStore.hash(listOf(picks.joinToString(","), categoryIds.joinToString(","), favorites, titleMatch.trim().lowercase(), order).joinToString("|") + if (usePrefs) "|smart" else "")
-    val movieIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Movie>().map { it.streamId }
-    val seriesIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Show>().map { it.seriesId }
+    /** Picked movies and series on the main provider. */
+    val movieIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Movie>().filter { it.serverIndex < 0 }.map { it.streamId }
+    val seriesIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Show>().filter { it.serverIndex < 0 }.map { it.seriesId }
+    /** How many movies and series are picked, on every provider. */
+    val movieCount: Int get() = pickedEntries.count { it is Entry.Movie }
+    val seriesCount: Int get() = pickedEntries.count { it is Entry.Show }
+
+    /** Every extra-provider index the picks and categories use. */
+    val extraServerIndexes: Set<Int>
+        get() = (pickedEntries.map { it.serverIndex } + categoryIds.map { CategoryKey.parse(it).serverIndex }).filter { it >= 0 }.toSet()
 
     /** Has nothing chosen to play: such a channel can't be made. */
     val hasNoSources: Boolean
@@ -69,6 +84,7 @@ data class CustomChannel(
         .put("order", order.name)
         .put("color", color).put("icon", icon).put("enabled", enabled)
         .put("revision", revision).put("createdDay", createdDay).put("usePrefs", usePrefs)
+        .apply { if (servers.isNotEmpty()) put("servers", JSONObject().apply { servers.forEach { (k, v) -> put(k.toString(), v) } }) }
 
     companion object {
         const val KEY_PREFIX = "c:"
@@ -123,6 +139,10 @@ data class CustomChannel(
                 revision = o.optInt("revision", 1).coerceAtLeast(1),
                 createdDay = o.optLong("createdDay", 0L),
                 usePrefs = o.optBoolean("usePrefs", false),
+                servers = o.optJSONObject("servers")?.let { m ->
+                    m.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.takeIf { it >= 0 }?.let { it to m.optString(k) } }
+                        .filter { it.second.isNotBlank() }.toMap()
+                }.orEmpty(),
             )
         }
 
@@ -177,20 +197,43 @@ data class CustomChannel(
             return items.filter { seenIds.add(id(it)) && seenNames.add(MovieGenres.sameFilmKey(name(it)).ifEmpty { "#${id(it)}" }) }
         }
 
-        /** What one entry of a channel is: a movie, or a series (played as a run of its episodes). */
+        /**
+         * What one entry of a channel is: a movie, or a series (played as a run of its episodes), on
+         * the main provider ([serverIndex] -1: "v12", "s4") or extra provider n ("v0:12", "s1:4").
+         */
         sealed class Entry {
             abstract val sortKey: String
-            data class Movie(val streamId: Int) : Entry() { override val sortKey get() = "v$streamId" }
-            data class Show(val seriesId: Int) : Entry() { override val sortKey get() = "s$seriesId" }
+            abstract val serverIndex: Int
+            data class Movie(val streamId: Int, override val serverIndex: Int = -1) : Entry() {
+                override val sortKey get() = if (serverIndex < 0) "v$streamId" else "v$serverIndex:$streamId"
+            }
+            data class Show(val seriesId: Int, override val serverIndex: Int = -1) : Entry() {
+                override val sortKey get() = if (serverIndex < 0) "s$seriesId" else "s$serverIndex:$seriesId"
+
+                /**
+                 * Where its next episode is kept in [CustomProgress.cursors]: the series id on the main
+                 * provider; a negative number made from the key on an extra one, so the same id on two
+                 * providers never shares a place.
+                 */
+                val progressId: Int get() = if (serverIndex < 0) seriesId else -1 - (sortKey.hashCode() and 0x3fffffff)
+            }
 
             companion object {
                 fun parse(key: String?): Entry? {
                     val k = key?.trim() ?: return null
-                    val id = k.drop(1).toIntOrNull() ?: return null
-                    return when (k.firstOrNull()) { 'v' -> Movie(id); 's' -> Show(id); else -> null }
+                    val body = k.drop(1)
+                    val colon = body.indexOf(':')
+                    val server = if (colon < 0) -1 else body.substring(0, colon).toIntOrNull()?.takeIf { it in 0..MAX_SERVER_INDEX } ?: return null
+                    val id = (if (colon < 0) body else body.substring(colon + 1)).toIntOrNull() ?: return null
+                    // Digits only: "v+12" or "v 12" isn't a key.
+                    if (!body.all { it.isDigit() || it == ':' } || body.count { it == ':' } > 1) return null
+                    return when (k.firstOrNull()) { 'v' -> Movie(id, server); 's' -> Show(id, server); else -> null }
                 }
             }
         }
+
+        /** The highest extra-provider index a key may name. */
+        const val MAX_SERVER_INDEX = 99
 
         /**
          * [entries] in the order [channel] plays them on [day]: shuffled for the day (the same on
@@ -219,7 +262,7 @@ data class CustomChannel(
             val passSec = entries.sumOf { e ->
                 when (e) {
                     is Entry.Movie -> MovieChannelSchedule.DEFAULT_MOVIE_SEC.toLong()
-                    is Entry.Show -> episodeSecs[e.seriesId].orEmpty().take(marathon)
+                    is Entry.Show -> episodeSecs[e.progressId].orEmpty().take(marathon)
                         .sumOf { MovieChannelSchedule.usableSec(it, MovieChannelSchedule.DEFAULT_EPISODE_SEC).toLong() }
                 }
             }
@@ -252,6 +295,24 @@ data class CustomChannel(
 
         /** About how many titles an "in order" channel gets through in a day (two-hour films). */
         const val IN_ORDER_PER_DAY = 12
+    }
+}
+
+/**
+ * A My Channels category: "<categoryId>" on the main provider, "m<n>:<categoryId>" on extra
+ * provider n. A main-provider id that happens to look like "m1:x" can't be told apart, but Xtream
+ * category ids are numbers (and M3U ones start "m3u_").
+ */
+data class CategoryKey(val serverIndex: Int, val categoryId: String) {
+    val key: String get() = if (serverIndex < 0) categoryId else "m$serverIndex:$categoryId"
+
+    companion object {
+        private val EXTRA = Regex("^m(\\d{1,2}):(.+)$")
+
+        fun parse(key: String): CategoryKey {
+            val m = EXTRA.matchEntire(key) ?: return CategoryKey(-1, key)
+            return CategoryKey(m.groupValues[1].toInt(), m.groupValues[2])
+        }
     }
 }
 
