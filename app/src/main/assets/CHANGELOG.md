@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.35 - 2026-12-16
+- **New**: Send to TV and SAVE & SEND TO TV work when your phone isn't on the TV's Wi-Fi. The
+  channel waits online, locked with your phone and TV's pairing, and appears on the TV the next
+  time MKTV is open there. The TV checks every few minutes while MKTV is open. On the same Wi-Fi
+  it still goes straight to the TV.
+
 ## v8.34 - 2026-12-16
 - **Fixed**: an extra provider's movies and series (Settings > Providers) now download on their
   own, so My Channels can use them. Before, they only downloaded after a manual refresh on the

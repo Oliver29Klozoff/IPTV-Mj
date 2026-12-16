@@ -1,7 +1,7 @@
 {
-  "versionCode": 672,
-  "versionName": "8.34",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.34/MKTV.apk",
-  "apkSha256": "70b54ed85cdcf00fcd89072368ac8baf97e754e8bb3db703346e7c2e3ef2072a",
-  "changelog": "Extra providers' movies and series download on their own, so My Channels can use them."
+  "versionCode": 673,
+  "versionName": "8.35",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.35/MKTV.apk",
+  "apkSha256": "d3f41e98f7e91bcf8f8858d72ce8176e31f1b02242942f6efb6ee37652678b78",
+  "changelog": "Send My Channels to your TV even when your phone isn't on the same Wi-Fi."
 }
