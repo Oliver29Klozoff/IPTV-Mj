@@ -267,6 +267,19 @@ class SmartChannelEngineTest {
     }
 
     @Test
+    fun usOnlyAppliesAtOnceToASavedList() = runBlocking {
+        db.categoryDao().upsertCategories(listOf(CategoryEntity("13", "EN | Comedy", 0, "vod")))
+        db.vodDao().upsertVod(listOf(vod(10, "Airplane!", "13", "7.7")))
+        val m = mc()
+        val rules = SmartRules(genres = listOf("comedy"))
+        val c = m.saveSmart(smart(rules), m.scanSmart(rules))!!
+        while (m.refreshSmartRunning()) kotlinx.coroutines.delay(20)
+        assertEquals(setOf("Big", "Airplane!"), names(m.lineup(m.custom(c.id), july)))
+        m.usOnly = true
+        assertEquals(setOf("Airplane!"), names(m.lineup(m.custom(c.id), july)))
+    }
+
+    @Test
     fun aChannelFromAnotherDeviceMatchesThisCatalog() = runBlocking {
         val m = mc()
         // Sent from a phone: rules only, no match list. It works one out from this catalog when it first plays.

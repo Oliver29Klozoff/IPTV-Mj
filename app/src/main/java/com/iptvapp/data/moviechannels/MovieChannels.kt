@@ -1869,11 +1869,17 @@ class MovieChannels @Inject constructor(
         val out = rules.excluded.toHashSet()
         val keys = list.keys.filter { it !in out }
         val found = HashMap<String, PoolFilm>()
+        // US ONLY applies at once, even to a list saved before it was switched on (as in the scan).
+        val us = usOnly
+        val english = if (us) repository.getVodCategories().first().filter { CategoryLanguage.isEnglish(it.categoryName) }
+            .map { it.categoryId }.toHashSet().ifEmpty { null } else null
         repository.movieChannelMoviesByIds(keys.filter { it.startsWith("v") }.mapNotNull { it.drop(1).toIntOrNull() })
+            .filter { english == null || it.categoryId in english }
             .forEach { found["v${it.streamId}"] = film(it) }
         for ((serverKey, group) in keys.filter { it.startsWith("x") && ':' in it }.groupBy { it.substring(1, it.indexOf(':')) }) {
             val server = servers.firstOrNull { it.key == serverKey } ?: continue
             repository.movieChannelMergedMoviesByIds(server.index, group.mapNotNull { it.substringAfter(':').toIntOrNull() })
+                .filter { !us || CategoryLanguage.isEnglish(it.categoryName.orEmpty()) }
                 .forEach { found[SmartRules.movieKey(serverKey, it.streamId)] = film(it, serverKey) }
         }
         return keys.mapNotNull { found[it] }
