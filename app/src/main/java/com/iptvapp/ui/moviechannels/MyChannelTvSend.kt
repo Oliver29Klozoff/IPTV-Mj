@@ -51,6 +51,9 @@ object MyChannelTvSend {
         }
     }
 
+    /** No answer, or one that may be from another device now at the saved address. */
+    private val MAYBE_NOT_THIS_TV = setOf(0, 401, 404)
+
     /** The TV refused because it no longer knows this phone's pairing. */
     fun isNotPaired(res: LocalSyncResult): Boolean =
         !res.success && res.httpCode == 401 && res.refusal.equals("Not paired", ignoreCase = true)
@@ -74,14 +77,15 @@ object MyChannelTvSend {
     /**
      * Sends [channel] to [tv]: straight over Wi-Fi at [host] when the TV answers there, otherwise
      * (another network, TV off, address unknown) left in the online mailbox for the TV to add the
-     * next time MKTV is open on it. A "Not paired" answer may come from another TV now at the saved
-     * address, so it still goes to the mailbox, with a hint to pair again if it never shows up.
+     * next time MKTV is open on it. Only answers that may not be from this TV go round: none, 401
+     * (another TV now at the saved address says "Not paired", or this one's clock is off) and 404
+     * (not MKTV at all). Any other refusal is this TV's and is shown as it is.
      */
     suspend fun send(activity: Activity, tv: Peer, host: String, port: Int, channel: CustomChannel): LocalSyncResult {
         val sync = com.iptvapp.sync.LocalSyncManager.get(activity)
         if (host.isNotBlank()) {
             val direct = sync.pushCustomChannel(host, port, tv.secret, channel)
-            if (direct.success) return direct
+            if (direct.success || direct.httpCode !in MAYBE_NOT_THIS_TV) return direct
             val mailed = sync.mailCustomChannel(tv.label, tv.secret, channel)
             return when {
                 !isNotPaired(direct) -> mailed
