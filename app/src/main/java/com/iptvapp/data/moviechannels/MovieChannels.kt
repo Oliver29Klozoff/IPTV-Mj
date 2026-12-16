@@ -202,6 +202,7 @@ class MovieChannels @Inject constructor(
                 _generation.value++
                 _refreshing.value = false
             }
+            refreshSmartSoon(force = true)
             _refreshed.tryEmit(said)
         }
     }
@@ -232,6 +233,7 @@ class MovieChannels @Inject constructor(
                 if (result.stored) {
                     forgetCatalog()
                     _generation.value++
+                    refreshSmartSoon(force = true)
                 }
                 _refreshed.tryEmit(extrasMessage(result))
             }
@@ -475,7 +477,9 @@ class MovieChannels @Inject constructor(
                 ?: if (day < smartStore.smartFromDay(today(), profile)) null else smartStore.global(profile).on(day)
         }
         val ex = if (excluded.isEmpty()) "" else "x" + excluded.map { it.streamId }.sorted().hashCode()
-        return SmartPlan(prefs, excluded, (prefs?.signature?.hashCode()?.toString() ?: "-") + ex)
+        // A Smart Channel's day follows the match list counting that day: a new list builds it again.
+        val matches = channel.custom?.takeIf { it.isSmart }?.let { def -> "|" + (SmartMatches.on(heldMatches(def, provider, profile), day)?.token ?: "m-") }.orEmpty()
+        return SmartPlan(prefs, excluded, (prefs?.signature?.hashCode()?.toString() ?: "-") + ex + matches)
     }
 
     /** Release year of movie [id]: the provider's own date if learned before [day], else the title's. */
@@ -741,6 +745,7 @@ class MovieChannels @Inject constructor(
 
     suspend fun deleteCustom(id: String) {
         updateCustom { list -> list.filterNot { it.id == id } }
+        matchCache.keys.removeAll { it.contains("|$id|") }
         withContext(Dispatchers.IO) { customStore.forgetProgress(id) }
     }
 
@@ -826,7 +831,7 @@ class MovieChannels @Inject constructor(
     private suspend fun customPool(def: CustomChannel, day: Long): CustomPool {
 
         val picks = def.pickedEntries
-        val servers = if (def.extraServerIndexes.isEmpty() && !def.favorites && def.titleMatch.isBlank()) emptyList()
+        val servers = if (def.extraServerIndexes.isEmpty() && !def.favorites && def.titleMatch.isBlank() && def.rules == null) emptyList()
             else repository.movieChannelExtraServers()
         // Picks: the main provider's by id; each extra provider's by its id there.
         val pickedFilms = HashMap<String, PoolFilm>()
@@ -844,6 +849,11 @@ class MovieChannels @Inject constructor(
         }
         val keyOf = servers.associate { it.index to it.key }
         val extra = ArrayList<PoolFilm>()
+        // A Smart Channel: the movies its rules matched on this device, as listed for [day].
+        def.rules?.let { rules ->
+            val provider = repository.movieChannelProvider() ?: return@let
+            extra += smartFilms(def, rules, provider, repository.movieChannelProfile(), day, servers)
+        }
         // US ONLY: favorites and title words bring in only US / EN films (picks and ticked categories
         // were chosen by hand, so they stay).
         val usOnly = usOnly
@@ -1487,6 +1497,7 @@ class MovieChannels @Inject constructor(
 
     private suspend fun saveRuntimes(provider: String) = runtimesLock.withLock {
         if (runtimesProvider != provider) return@withLock
+        details.save()
         try {
             val f = runtimesFile(provider)
             f.parentFile?.mkdirs()
@@ -1551,8 +1562,375 @@ class MovieChannels @Inject constructor(
                 if (year != null) years[factsKey(t)] = longArrayOf(year.toLong(), learnedDay)
             }
         }
+        // The same answer carries the cast, director and genres Smart Channels match on: kept too, at no extra cost.
+        if (t.episodeId == null) {
+            val today = today()
+            val d = (info as? Resource.Success)?.data?.info?.let { i ->
+                MovieDetailsStore.fromInfo(i.actors, i.director, i.genre, i.releaseDate, i.rating, today, java.time.LocalDate.ofEpochDay(today).year)
+            } ?: MovieDetailsStore.failed(today)
+            details.use(provider)
+            details.put(provider, factsKey(t), d)
+        }
         return sec
     }
+
+    // ---- Smart Channels (v8.36): rules matched against this device's own catalog ----
+
+    /** Cast, director and genres per movie, kept per login (see [MovieDetailsStore]). */
+    private val details by lazy { MovieDetailsStore(File(context.filesDir, "movie_channels")) }
+    /** Match lists as read from storage, by login, profile, channel and content: the guide asks on every row. */
+    private val matchCache = java.util.concurrent.ConcurrentHashMap<String, List<SmartMatches>>()
+    /** One scan-and-save at a time: two can't save different lists for the same day. */
+    private val smartLock = Mutex()
+    private val learnPermits = Semaphore(LEARN_PARALLEL)
+    @Volatile private var smartJob: kotlinx.coroutines.Job? = null
+    @Volatile private var smartRanKey: String? = null
+    @Volatile private var smartRanAt = 0L
+    /** Channels already said to have no matches here (once per content, per run of the app). */
+    private val toldEmpty = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** A movie a Smart Channel scan looked at. [key] is [SmartRules.movieKey]. */
+    data class SmartMovie(
+        val key: String,
+        val serverIndex: Int,
+        val serverKey: String,
+        val providerName: String,
+        val streamId: Int,
+        val name: String,
+        val icon: String?,
+        val ext: String,
+        val year: Int?,
+        val rating: Double?,
+        /** When the provider added it (seconds), 0 when it doesn't say. */
+        val added: Long,
+        val is4k: Boolean,
+        val verdict: SmartRules.Verdict,
+    )
+
+    /**
+     * What a scan found: [matches] one copy per film (main provider and HD first), best first;
+     * [excluded] left out of this channel by hand; [pending] might match once looked up; [missing]
+     * can't be told (the provider says too little).
+     */
+    data class SmartScan(
+        val matches: List<SmartMovie>,
+        val excluded: List<SmartMovie>,
+        val pending: Int,
+        val missing: Int,
+        val toLookUp: List<SmartMovie>,
+        val needsPeople: Boolean,
+    ) {
+        companion object {
+            val EMPTY = SmartScan(emptyList(), emptyList(), 0, 0, emptyList(), false)
+        }
+    }
+
+    /**
+     * Every movie of the providers [rules] allow (Kids-safe and US ONLY applied, as on every
+     * automatic channel), judged by what's known now. Reads the catalog a page at a time; asks the
+     * provider nothing. Cancelling the caller stops it between pages.
+     */
+    suspend fun scanSmart(rules: SmartRules): SmartScan = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext SmartScan.EMPTY
+        details.use(provider)
+        loadRuntimes(provider)
+        val learned = runtimesLock.withLock { HashMap(years) }
+        val currentYear = java.time.LocalDate.ofEpochDay(today()).year
+        val us = usOnly
+        val genreCache = HashMap<String, Set<String>>()
+        fun genresOf(cat: String) = genreCache.getOrPut(cat) {
+            MovieGenres.genresOf(cat).map { it.id }.filter { it != MovieGenres.CHRISTMAS && it != "classics" }.toSet()
+        }
+        val best = HashMap<String, SmartMovie>()
+        val unknown = HashMap<String, SmartMovie>()
+        val excluded = ArrayList<SmartMovie>()
+        var missing = 0
+        fun better(a: SmartMovie, b: SmartMovie): Boolean =
+            // The main provider's copy first, then an HD one before 4K.
+            (a.serverIndex < 0 && b.serverIndex >= 0) || (a.serverIndex < 0 == b.serverIndex < 0 && !a.is4k && b.is4k)
+        fun judge(key: String, serverIndex: Int, serverKey: String, providerName: String, streamId: Int, name: String,
+                  icon: String?, ext: String, ratingRaw: String?, addedRaw: String?, category: String) {
+            val d = details.get(key)?.takeUnless { it.failed }
+            val catGenres = genresOf(category)
+            val year = d?.year ?: learned[key]?.get(0)?.toInt() ?: MovieFacts.yearFromTitle(name, currentYear)
+            val rating = MovieFacts.rating10(ratingRaw) ?: d?.rating
+            val facts = SmartRules.Facts(
+                key = key, title = MovieGenres.withoutLanguageTag(name), providerKey = if (serverIndex < 0) SmartRules.MAIN else serverKey,
+                year = year, rating = rating, categoryGenres = catGenres,
+                // A category that names a genre is the provider's genre for it: details only matter when it names none.
+                detailGenres = d?.genres?.takeIf { it.isNotEmpty() } ?: if (catGenres.isNotEmpty() && d == null) emptySet() else null,
+                actors = d?.actorKeys?.takeIf { it.isNotEmpty() }, directors = d?.directorKeys?.takeIf { it.isNotEmpty() },
+                detailsChecked = d != null,
+            )
+            val v = rules.verdict(facts)
+            if (v == SmartRules.Verdict.NO) return
+            val m = SmartMovie(key, serverIndex, serverKey, providerName, streamId, name.trim(), icon, ext, year, rating,
+                addedRaw?.trim()?.toLongOrNull() ?: 0L, MovieGenres.is4k(category), v)
+            val film = MovieGenres.sameFilmKey(name).ifEmpty { "#$key" }
+            when (v) {
+                SmartRules.Verdict.MATCH -> { val held = best[film]; if (held == null || better(m, held)) best[film] = m }
+                SmartRules.Verdict.EXCLUDED -> if (excluded.size < SmartRules.MAX_EXCLUDED) excluded += m
+                SmartRules.Verdict.PENDING -> { val held = unknown[film]; if (held == null || better(m, held)) unknown[film] = m }
+                SmartRules.Verdict.MISSING -> missing++
+                SmartRules.Verdict.NO -> Unit
+            }
+        }
+        if (rules.providers.isEmpty() || SmartRules.MAIN in rules.providers) {
+            val cats = repository.getVodCategories().first().associate { it.categoryId to it.categoryName }
+            // US ONLY counts only when the provider tags any category US or EN at all (as elsewhere).
+            val english = if (us) cats.filterValues { CategoryLanguage.isEnglish(it) }.keys.ifEmpty { null } else null
+            var after = 0
+            while (true) {
+                kotlinx.coroutines.yield()
+                val (rows, next) = repository.movieChannelMoviePage(after, SMART_PAGE)
+                for (r in rows) {
+                    val cat = cats[r.categoryId] ?: continue
+                    if (english != null && r.categoryId !in english) continue
+                    judge("v${r.streamId}", -1, "", "", r.streamId, r.name, r.streamIcon, r.containerExtension, r.rating, r.added, cat)
+                }
+                after = next ?: break
+            }
+        }
+        for (s in repository.movieChannelExtraServers()) {
+            if (rules.providers.isNotEmpty() && s.key !in rules.providers) continue
+            var after = 0
+            while (true) {
+                kotlinx.coroutines.yield()
+                val (rows, next) = repository.movieChannelMergedMoviePage(s.index, after, SMART_PAGE)
+                for (r in rows) {
+                    val cat = r.categoryName.orEmpty()
+                    if (us && !CategoryLanguage.isEnglish(cat)) continue
+                    judge(SmartRules.movieKey(s.key, r.streamId), s.index, s.key, s.nickname, r.streamId, r.name, r.streamIcon,
+                        r.containerExtension, r.rating, r.added, cat)
+                }
+                after = next ?: break
+            }
+        }
+        // A film that matched in one copy isn't also waiting to be looked up in another.
+        best.keys.forEach { unknown.remove(it) }
+        val order = compareByDescending<SmartMovie> { it.rating ?: -1.0 }.thenByDescending { it.year ?: 0 }.thenBy { it.name.lowercase() }
+        val toLookUp = unknown.values.sortedWith(compareByDescending<SmartMovie> { it.rating ?: 5.0 }.thenByDescending { it.added }).take(MAX_TO_LOOK_UP)
+        SmartScan(best.values.sortedWith(order), excluded.sortedBy { it.name.lowercase() }, unknown.size, missing, toLookUp, rules.needsPeople)
+    }
+
+    /** How many detail lookups today's allowance has left for this login. */
+    private fun lookupsLeft(provider: String, today: Long): Int {
+        val held = settings.getString("smartLookups/${CustomChannelStore.hash(provider)}", null)?.split(':')
+        val used = if (held?.getOrNull(0)?.toLongOrNull() == today) held.getOrNull(1)?.toIntOrNull() ?: 0 else 0
+        return (DAILY_LOOKUPS - used).coerceAtLeast(0)
+    }
+
+    private fun spendLookups(provider: String, today: Long, n: Int) {
+        if (n <= 0) return
+        val key = "smartLookups/${CustomChannelStore.hash(provider)}"
+        val used = DAILY_LOOKUPS - lookupsLeft(provider, today)
+        settings.edit().putString(key, "$today:${used + n}").apply()
+    }
+
+    /** Lookups left today (the editor says when they've run out). */
+    suspend fun smartLookupsLeft(): Int {
+        val provider = repository.movieChannelProvider() ?: return 0
+        return lookupsLeft(provider, today())
+    }
+
+    /**
+     * Looks up the details of up to [max] of [scan]'s unknown movies, most promising first: never
+     * more than today's allowance, a few at a time beside the schedules' own requests, stopping
+     * when the provider keeps failing. A failed one is tried again tomorrow, not now. Returns how
+     * many were looked up.
+     */
+    suspend fun learnSmart(scan: SmartScan, max: Int): Int = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext 0
+        details.use(provider)
+        loadRuntimes(provider)
+        val today = today()
+        val allowed = minOf(max, lookupsLeft(provider, today))
+        if (allowed <= 0) return@withContext 0
+        val todo = scan.toLookUp.asSequence().filter { details.needsLookup(it.key, today) }.take(allowed).toList()
+        var done = 0
+        var failedInARow = 0
+        try {
+            for (chunk in todo.chunked(LEARN_PARALLEL * 2)) {
+                if (failedInARow >= MAX_FAILURES_IN_A_ROW) break
+                kotlinx.coroutines.yield()
+                val ok = coroutineScope {
+                    chunk.map { m ->
+                        async {
+                            learnPermits.withPermit {
+                                val t = Title(CustomChannel.Companion.Entry.Movie(m.streamId, m.serverIndex).sortKey, m.name, m.icon, m.ext, null,
+                                    vodStreamId = m.streamId, serverIndex = m.serverIndex, serverKey = m.serverKey)
+                                fetchRuntime(provider, t) != FAILED
+                            }
+                        }
+                    }.awaitAll()
+                }
+                done += ok.size
+                failedInARow = if (ok.any { it }) 0 else failedInARow + ok.size
+                if (repository.movieChannelProvider() != provider) break
+            }
+        } finally {
+            spendLookups(provider, today, done)
+            saveRuntimes(provider)
+        }
+        done
+    }
+
+    /** People whose names have every word of [query], from movies looked up so far (actors or directors). */
+    suspend fun searchPeople(query: String, actors: Boolean, limit: Int = 60): List<MovieDetailsStore.NameCount> = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext emptyList()
+        details.use(provider)
+        details.searchNames(query, actors, limit)
+    }
+
+    /** Whether [nameKey] is known as an actor or a director (null: not seen yet). */
+    suspend fun personRole(nameKey: String): MovieDetailsStore.Role? = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext null
+        details.use(provider)
+        details.roleOf(nameKey)
+    }
+
+    /** How many movies' details are known on this login (the editor's "checked so far"). */
+    suspend fun detailsKnown(): Int = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext 0
+        details.use(provider)
+        details.size()
+    }
+
+    private fun matchKey(provider: String, profile: String, def: CustomChannel) = "${CustomChannelStore.hash(provider)}|$profile|${def.id}|${def.contentKey}"
+
+    /** [def]'s match lists as saved (read once, then from memory). */
+    private fun heldMatches(def: CustomChannel, provider: String, profile: String): List<SmartMatches> =
+        matchCache.getOrPut(matchKey(provider, profile, def)) { customStore.smartMatches(provider, profile, def) }
+
+    /** [def]'s matches as last saved here: counts for the channel list. Null before any were worked out. */
+    suspend fun smartStatus(def: CustomChannel): SmartMatches? = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext null
+        heldMatches(def, provider, repository.movieChannelProfile()).lastOrNull()
+    }
+
+    /**
+     * Saves [scan] as [def]'s matches. A channel with none counting today (new, edited, or nothing
+     * matched yet) gets them from today; otherwise from tomorrow, so today's schedule (what may be
+     * playing now) stays as it is. The same movies again only update the counts.
+     */
+    private suspend fun keepMatches(def: CustomChannel, scan: SmartScan, provider: String, profile: String): SmartMatches {
+        val today = today()
+        val versions = customStore.smartMatches(provider, profile, def)
+        val keys = scan.matches.asSequence().take(SmartMatches.MAX_KEYS).map { it.key }.toList()
+        val latest = versions.lastOrNull()
+        val counting = SmartMatches.on(versions, today)
+        val now = System.currentTimeMillis()
+        val next = when {
+            latest != null && latest.keys == keys -> latest.copy(total = scan.matches.size, pending = scan.pending, missing = scan.missing, checkedAt = now)
+            else -> SmartMatches(if (counting == null || counting.keys.isEmpty()) today else today + 1, def.contentKey, keys,
+                scan.matches.size, scan.pending, scan.missing, now)
+        }
+        customStore.saveSmartMatches(provider, profile, def, next, today)
+        matchCache.remove(matchKey(provider, profile, def))
+        return next
+    }
+
+    /**
+     * The films [def] plays on [day]: its match list counting that day, without the movies left
+     * out of it by hand, found in the catalog now (gone or Kids-safe-hidden ones are simply not
+     * there; an extra provider's only while that provider is set up). A channel with no list yet
+     * (just received from another device) has one worked out now, from what's known.
+     */
+    private suspend fun smartFilms(def: CustomChannel, rules: SmartRules, provider: String, profile: String, day: Long,
+                                   servers: List<XtreamRepository.MovieChannelServer>): List<PoolFilm> {
+        var versions = heldMatches(def, provider, profile)
+        if (versions.isEmpty() && !rules.unsupported) {
+            smartLock.withLock {
+                versions = customStore.smartMatches(provider, profile, def)
+                if (versions.isEmpty()) {
+                    keepMatches(def, scanSmart(rules), provider, profile)
+                    versions = heldMatches(def, provider, profile)
+                    refreshSmartSoon(force = true)
+                }
+            }
+        }
+        val list = SmartMatches.on(versions, day) ?: return emptyList()
+        val out = rules.excluded.toHashSet()
+        val keys = list.keys.filter { it !in out }
+        val found = HashMap<String, PoolFilm>()
+        repository.movieChannelMoviesByIds(keys.filter { it.startsWith("v") }.mapNotNull { it.drop(1).toIntOrNull() })
+            .forEach { found["v${it.streamId}"] = film(it) }
+        for ((serverKey, group) in keys.filter { it.startsWith("x") && ':' in it }.groupBy { it.substring(1, it.indexOf(':')) }) {
+            val server = servers.firstOrNull { it.key == serverKey } ?: continue
+            repository.movieChannelMergedMoviesByIds(server.index, group.mapNotNull { it.substringAfter(':').toIntOrNull() })
+                .forEach { found[SmartRules.movieKey(serverKey, it.streamId)] = film(it, serverKey) }
+        }
+        return keys.mapNotNull { found[it] }
+    }
+
+    /**
+     * Saves a Smart Channel the editor made (or changed): the channel, then its matches from the
+     * scan the editor showed, so it plays at once. Null when there's no login to keep it under.
+     */
+    suspend fun saveSmart(def: CustomChannel, scan: SmartScan?): CustomChannel? {
+        val saved = saveCustom(def) ?: return null
+        val provider = repository.movieChannelProvider() ?: return saved
+        if (scan != null && saved.rules != null) withContext(Dispatchers.IO) {
+            smartLock.withLock { keepMatches(saved, scan, provider, repository.movieChannelProfile()) }
+        }
+        forgetCustomLineups(today())
+        _generation.value++
+        refreshSmartSoon(force = true)
+        return saved
+    }
+
+    /**
+     * Brings every Smart Channel's matches up to date in the background: looks up a bounded number
+     * of unknown movies (for actor and director channels, or when only a few are unknown), then
+     * saves the new list. Runs after a catalog refresh and when Movie Channels or My Channels open,
+     * at most every half hour unless the catalog, login, profile or filters changed.
+     */
+    fun refreshSmartSoon(force: Boolean = false) {
+        if (smartJob?.isActive == true) return
+        smartJob = refreshScope.launch {
+            try {
+                refreshAllSmart(force)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Whether a background pass is running (tests wait for it). */
+    internal fun refreshSmartRunning(): Boolean = smartJob?.isActive == true
+
+    /** Tests: drop the line-ups worked out from the catalog, as a refresh does. */
+    internal suspend fun forgetCatalogForTest() = forgetCatalog()
+
+    private suspend fun refreshAllSmart(force: Boolean) {
+        val provider = repository.movieChannelProvider() ?: return
+        val profile = repository.movieChannelProfile()
+        val runKey = "$provider|$profile|$catalogGen|$usOnly|${repository.movieChannelKidsSafe()}"
+        if (!force && smartRanKey == runKey && System.currentTimeMillis() - smartRanAt < SMART_EVERY_MS) return
+        val smart = customDefinitions().filter { it.enabled && it.rules?.unsupported == false }
+        if (smart.isEmpty()) return
+        var changed = false
+        for (def in smart) {
+            val rules = def.rules ?: continue
+            if (repository.movieChannelProvider() != provider) return
+            var scan = scanSmart(rules)
+            if (scan.pending > 0 && (rules.needsPeople || scan.pending <= SMALL_PENDING)) {
+                if (learnSmart(scan, BACKGROUND_LOOKUPS) > 0) scan = scanSmart(rules)
+            }
+            val before = customStore.smartMatches(provider, profile, def).lastOrNull()
+            val kept = smartLock.withLock { keepMatches(def, scan, provider, profile) }
+            if (before?.keys != kept.keys) changed = true
+            if (kept.keys.isEmpty() && toldEmpty.add(matchKey(provider, profile, def))) {
+                _refreshed.tryEmit(if (scan.pending > 0) "“${def.name}”: no movies match yet. MKTV is still checking ${"%,d".format(scan.pending)} movies."
+                    else "“${def.name}”: no movies on this device match its rules. Edit it to widen them.")
+            }
+        }
+        smartRanKey = runKey
+        smartRanAt = System.currentTimeMillis()
+        if (changed) _generation.value++
+    }
+
 
     companion object {
         const val EXTRA_CHANNEL = "movie_channel"
@@ -1708,6 +2086,21 @@ class MovieChannels @Inject constructor(
         private const val MAX_SERIES_CACHED = 200
         private const val LAST_MINUTE_MS = 60_000L
         private const val FAILED = -1
+        /** Smart Channels: rows read per catalog page, and how many detail lookups run at once (of [MAX_REQUESTS]). */
+        private const val SMART_PAGE = 2000
+        private const val LEARN_PARALLEL = 3
+        /** Detail lookups per provider and day, at most, across every Smart Channel and preview. */
+        const val DAILY_LOOKUPS = 1500
+        /** Lookups one background pass makes for one channel. */
+        private const val BACKGROUND_LOOKUPS = 150
+        /** Unknowns few enough to look up even when no actor or director is asked for. */
+        private const val SMALL_PENDING = 300
+        /** A pass stops after this many lookups fail in a row (the provider is down or refusing). */
+        private const val MAX_FAILURES_IN_A_ROW = 8
+        /** Background passes at most this often unless the catalog changed. */
+        private const val SMART_EVERY_MS = 30 * 60_000L
+        /** Unknowns kept to look up, most promising first. */
+        private const val MAX_TO_LOOK_UP = 3000
         /** A pick that took longer than this (loading a schedule) is worked out again. */
         private const val FRESH_MS = 1_000L
     }

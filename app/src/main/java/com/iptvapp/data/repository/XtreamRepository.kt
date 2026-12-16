@@ -1161,6 +1161,24 @@ class XtreamRepository @Inject constructor(
     private suspend fun englishOk(englishOnly: Boolean): (String?) -> Boolean =
         if (!englishOnly) { _ -> true } else { name -> com.iptvapp.util.CategoryLanguage.isEnglish(name.orEmpty()) }
 
+    /**
+     * Smart Channels: the main provider's movies after id [after], at most [limit] read (Kids-safe
+     * applied after reading), and the id to read on from (null at the end).
+     */
+    suspend fun movieChannelMoviePage(after: Int, limit: Int): Pair<List<VodEntity>, Int?> {
+        val rows = db.vodDao().getVodPageAfter(after, limit)
+        val next = if (rows.size < limit) null else rows.last().streamId
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first() to next
+    }
+
+    /** [movieChannelMoviePage] for one enabled extra provider. */
+    suspend fun movieChannelMergedMoviePage(serverIndex: Int, after: Int, limit: Int): Pair<List<MergedVodEntity>, Int?> {
+        if (serverIndex !in enabledExtraIndexes()) return emptyList<MergedVodEntity>() to null
+        val rows = db.mergedVodDao().getPageAfter(serverIndex, after, limit)
+        val next = if (rows.size < limit) null else rows.last().streamId
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafe({ it.name }, { it.categoryName }).first() to next
+    }
+
     /** One extra provider's movies by id (Kids-safe applied). */
     suspend fun movieChannelMergedMoviesByIds(serverIndex: Int, ids: List<Int>): List<MergedVodEntity> {
         if (ids.isEmpty() || serverIndex !in enabledExtraIndexes()) return emptyList()

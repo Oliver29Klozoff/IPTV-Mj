@@ -49,7 +49,15 @@ data class CustomChannel(
      * extra provider changes the indexes; this keeps a pick on its own provider, or leaves it out.
      */
     val servers: Map<Int, String> = emptyMap(),
+    /**
+     * A Smart Channel (v8.36): rules each device matches against its own catalog. Null for a
+     * channel made by picking. Kept apart from picks and categories, so an older MKTV that can't
+     * read rules sees a channel with nothing in it (plays nothing), never one that plays everything.
+     */
+    val rules: SmartRules? = null,
 ) {
+    val isSmart: Boolean get() = rules != null
+
     enum class Order {
         /** A new mix every day (series still play their episodes in order). */
         SHUFFLE,
@@ -61,7 +69,7 @@ data class CustomChannel(
 
     /** What the channel plays and how: its progress is kept for this, so a rename keeps it. */
     val contentKey: String
-        get() = CustomChannelStore.hash(listOf(picks.joinToString(","), categoryIds.joinToString(","), favorites, titleMatch.trim().lowercase(), order).joinToString("|") + if (usePrefs) "|smart" else "")
+        get() = CustomChannelStore.hash(listOf(picks.joinToString(","), categoryIds.joinToString(","), favorites, titleMatch.trim().lowercase(), order).joinToString("|") + (if (usePrefs) "|smart" else "") + (rules?.let { "|rules:" + CustomChannelStore.hash(it.matchSignature) } ?: ""))
     /** Picked movies and series on the main provider. */
     val movieIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Movie>().filter { it.serverIndex < 0 }.map { it.streamId }
     val seriesIds: List<Int> get() = pickedEntries.filterIsInstance<Entry.Show>().filter { it.serverIndex < 0 }.map { it.seriesId }
@@ -75,7 +83,7 @@ data class CustomChannel(
 
     /** Has nothing chosen to play: such a channel can't be made. */
     val hasNoSources: Boolean
-        get() = picks.isEmpty() && categoryIds.isEmpty() && !favorites && titleMatch.isBlank()
+        get() = picks.isEmpty() && categoryIds.isEmpty() && !favorites && titleMatch.isBlank() && (rules == null || rules.isEmpty)
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name)
@@ -84,6 +92,7 @@ data class CustomChannel(
         .put("order", order.name)
         .put("color", color).put("icon", icon).put("enabled", enabled)
         .put("revision", revision).put("createdDay", createdDay).put("usePrefs", usePrefs)
+        .apply { rules?.let { put("rules", it.toJson()) } }
         .apply { if (servers.isNotEmpty()) put("servers", JSONObject().apply { servers.forEach { (k, v) -> put(k.toString(), v) } }) }
 
     companion object {
@@ -143,6 +152,7 @@ data class CustomChannel(
                     m.keys().asSequence().mapNotNull { k -> k.toIntOrNull()?.takeIf { it >= 0 }?.let { it to m.optString(k) } }
                         .filter { it.second.isNotBlank() }.toMap()
                 }.orEmpty(),
+                rules = SmartRules.fromJson(o.optJSONObject("rules")),
             )
         }
 
@@ -424,16 +434,44 @@ class CustomChannelStore(private val prefs: SharedPreferences) {
         e.commit()
     }
 
+    private fun matchesKey(provider: String, profileId: String, id: String) = "smart/${hash(provider)}/$profileId/$id"
+
+    /**
+     * A Smart Channel's match lists on this device, oldest first: each counts from its [SmartMatches.fromDay]
+     * for the content it was worked out for. Only lists for [def]'s current content are returned.
+     */
+    @Synchronized
+    fun smartMatches(provider: String, profileId: String, def: CustomChannel): List<SmartMatches> = try {
+        val a = JSONObject(prefs.getString(matchesKey(provider, profileId, def.id), null) ?: "{}").optJSONArray("versions") ?: JSONArray()
+        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(SmartMatches::fromJson) }
+            .filter { it.content == def.contentKey }.sortedBy { it.fromDay }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /**
+     * Keeps [m] for [def]: it replaces a list from the same day, and lists older than the one
+     * counting on [today] are let go (days before it are never built again).
+     */
+    @Synchronized
+    fun saveSmartMatches(provider: String, profileId: String, def: CustomChannel, m: SmartMatches, today: Long) {
+        val held = smartMatches(provider, profileId, def).filterNot { it.fromDay == m.fromDay }
+        val counting = held.filter { it.fromDay <= today - KEEP_DAYS }.maxByOrNull { it.fromDay }
+        val keep = (held.filter { it.fromDay > today - KEEP_DAYS } + listOfNotNull(counting) + m).sortedBy { it.fromDay }.takeLast(MAX_MATCH_VERSIONS)
+        prefs.edit().putString(matchesKey(provider, profileId, def.id), JSONObject().put("versions", JSONArray(keep.map { it.toJson() })).toString()).commit()
+    }
+
     /** A deleted channel's progress, under every login and profile. */
     @Synchronized
     fun forgetProgress(id: String) {
-        val gone = prefs.all.keys.filter { it.startsWith("progress/") && it.endsWith("/$id") }
+        val gone = prefs.all.keys.filter { (it.startsWith("progress/") || it.startsWith("smart/")) && it.endsWith("/$id") }
         if (gone.isNotEmpty()) prefs.edit().apply { gone.forEach { remove(it) } }.apply()
     }
 
     companion object {
         const val PREFS = "custom_movie_channels"
         private const val KEEP_DAYS = 10
+        private const val MAX_MATCH_VERSIONS = 6
 
         fun hash(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
             .take(12).joinToString("") { "%02x".format(it) }
@@ -456,6 +494,9 @@ class CustomChannelStore(private val prefs: SharedPreferences) {
             }
             val held = existing[i]
             if (preferNewer && held.revision > incoming.revision) return existing
+            // An older MKTV edited a Smart Channel and sent it back without the rules it can't read:
+            // keep the rules rather than turn the channel into an empty one.
+            val incoming = if (held.rules != null && incoming.rules == null && incoming.hasNoSources) incoming.copy(rules = held.rules) else incoming
             val since = if (held.contentKey == incoming.contentKey) held.createdDay else incoming.createdDay
             val next = incoming.copy(createdDay = since)
             if (sameChannel(held, next)) return existing
@@ -487,5 +528,43 @@ class CustomChannelStore(private val prefs: SharedPreferences) {
             if (i < 0 || j < 0 || j >= list.size) return list
             return list.toMutableList().also { val t = it[i]; it[i] = it[j]; it[j] = t }
         }
+    }
+}
+
+/**
+ * What a Smart Channel matched on this device: [keys] ([SmartRules.movieKey], best first, at most
+ * [MAX_KEYS]) play from [fromDay], for the channel content [content]. [total] is how many matched
+ * before the cap; [pending] how many might match once their details are looked up; [missing] how
+ * many the provider gives too little about to tell.
+ */
+data class SmartMatches(
+    val fromDay: Long,
+    val content: String,
+    val keys: List<String>,
+    val total: Int,
+    val pending: Int,
+    val missing: Int,
+    val checkedAt: Long,
+) {
+    /** A short token for the schedule's cache key: a new list never serves an older list's day. */
+    val token: String get() = "m$fromDay:" + keys.hashCode()
+
+    fun toJson(): JSONObject = JSONObject().put("from", fromDay).put("content", content).put("keys", keys.joinToString(","))
+        .put("total", total).put("pending", pending).put("missing", missing).put("at", checkedAt)
+
+    companion object {
+        const val MAX_KEYS = 3000
+
+        fun fromJson(o: JSONObject): SmartMatches? {
+            if (!o.has("from") || !o.has("content")) return null
+            return SmartMatches(
+                o.optLong("from"), o.optString("content"),
+                o.optString("keys").split(',').filter { it.isNotBlank() }.take(MAX_KEYS),
+                o.optInt("total"), o.optInt("pending"), o.optInt("missing"), o.optLong("at"),
+            )
+        }
+
+        /** The list counting on [day]: the newest from that day or before. */
+        fun on(versions: List<SmartMatches>, day: Long): SmartMatches? = versions.filter { it.fromDay <= day }.maxByOrNull { it.fromDay }
     }
 }

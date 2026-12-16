@@ -287,6 +287,10 @@ interface VodDao {
     suspend fun getVodByCategoryLimited(categoryId: String, limit: Int): List<VodEntity>
     @Query("SELECT * FROM vod_streams WHERE streamId IN (:ids)")
     suspend fun getVodByIds(ids: List<Int>): List<VodEntity>
+
+    /** Smart Channels: the catalog a page at a time, by id (the primary key's index), never all at once. */
+    @Query("SELECT * FROM vod_streams WHERE streamId > :after ORDER BY streamId ASC LIMIT :limit")
+    suspend fun getVodPageAfter(after: Int, limit: Int): List<VodEntity>
     // Single-row lookup for VodDetailActivity's favorite button — needs just this one movie's
     // current isFavorite state to render/toggle correctly, not a live-updating Flow.
     @Query("SELECT * FROM vod_streams WHERE streamId = :streamId LIMIT 1")
@@ -1119,6 +1123,10 @@ interface MergedVodDao {
     // My Channels: one extra provider's picked movies.
     @Query("SELECT * FROM merged_vod WHERE serverIndex = :serverIndex AND streamId IN (:streamIds) AND isHidden = 0")
     suspend fun getByIndexAndIds(serverIndex: Int, streamIds: List<Int>): List<MergedVodEntity>
+
+    /** Smart Channels: one extra provider's movies a page at a time, by id (the primary key's index). */
+    @Query("SELECT * FROM merged_vod WHERE serverIndex = :serverIndex AND isHidden = 0 AND streamId > :after ORDER BY streamId ASC LIMIT :limit")
+    suspend fun getPageAfter(serverIndex: Int, after: Int, limit: Int): List<MergedVodEntity>
 
     // My Channels movie picker with nothing typed: the newest from the extra providers.
     @Query("SELECT * FROM merged_vod WHERE isHidden = 0 ORDER BY added DESC, name ASC LIMIT :limit")
