@@ -93,6 +93,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
             Toast.makeText(this, "Refreshing movies and series…", Toast.LENGTH_SHORT).show()
             movieChannels.refresh()
         }
+        // Other providers' movies and series, if they never downloaded or are a day old.
+        movieChannels.refreshExtrasIfNeeded()
         // The refresh carries on without this screen (turning the phone mid-way keeps it going).
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {

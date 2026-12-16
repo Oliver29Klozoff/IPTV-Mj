@@ -335,6 +335,8 @@ class PreferencesManager @Inject constructor(
         val LAST_CHANNELS_FETCH_TIME = longPreferencesKey("last_channels_fetch_time")
         val PRE_WARM_ON_FOCUS = booleanPreferencesKey("pre_warm_on_focus")
         val LAST_MERGED_CHANNELS_REFRESH = longPreferencesKey("last_merged_channels_refresh")
+        val LAST_EXTRA_CATALOG_REFRESH = longPreferencesKey("last_extra_catalog_refresh")
+        val LAST_EXTRA_CATALOG_ATTEMPT = longPreferencesKey("last_extra_catalog_attempt")
         val ACCENT_COLOR = stringPreferencesKey("accent_color")
         // Empty = no gradient, accentColor is used as a plain solid color everywhere (unchanged
         // legacy behavior). Set only by the named gradient presets (Sunset/Ocean/etc.) — the
@@ -1333,6 +1335,17 @@ class PreferencesManager @Inject constructor(
     val lastMergedChannelsRefresh: Flow<Long> = context.dataStore.data.map { it[Keys.LAST_MERGED_CHANNELS_REFRESH] ?: 0L }
     suspend fun setLastMergedChannelsRefresh(timestamp: Long) {
         context.dataStore.edit { it[Keys.LAST_MERGED_CHANNELS_REFRESH] = timestamp }
+    }
+
+    /** When every extra provider's movies and series last downloaded without a failure. */
+    val lastExtraCatalogRefresh: Flow<Long> = context.dataStore.data.map { it[Keys.LAST_EXTRA_CATALOG_REFRESH] ?: 0L }
+    suspend fun setLastExtraCatalogRefresh(timestamp: Long) {
+        context.dataStore.edit { it[Keys.LAST_EXTRA_CATALOG_REFRESH] = timestamp }
+    }
+    /** When the extra providers' movies and series last started downloading, worked or not. */
+    val lastExtraCatalogAttempt: Flow<Long> = context.dataStore.data.map { it[Keys.LAST_EXTRA_CATALOG_ATTEMPT] ?: 0L }
+    suspend fun setLastExtraCatalogAttempt(timestamp: Long) {
+        context.dataStore.edit { it[Keys.LAST_EXTRA_CATALOG_ATTEMPT] = timestamp }
     }
 
     val preWarmOnFocus: Flow<Boolean> = context.dataStore.data.map { it[Keys.PRE_WARM_ON_FOCUS] ?: true }

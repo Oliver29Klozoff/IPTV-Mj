@@ -104,6 +104,21 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         binding.rvCceOrder.layoutManager = LinearLayoutManager(this)
         binding.rvCceOrder.adapter = orderAdapter
         binding.rvCceOrder.itemAnimator = null
+        // Other providers' titles can't be picked until their movies and series download.
+        movieChannels.refreshExtrasIfNeeded()
+        lifecycleScope.launch {
+            var was = false
+            movieChannels.extrasDownloading.collect { busy ->
+                if (busy && !was) {
+                    Toast.makeText(this@CustomChannelEditorActivity,
+                        "Downloading movies and series from your other providers. This can take a minute.", Toast.LENGTH_LONG).show()
+                } else if (!busy && was) {
+                    Toast.makeText(this@CustomChannelEditorActivity,
+                        "Other providers' movies and series are ready to pick", Toast.LENGTH_SHORT).show()
+                }
+                was = busy
+            }
+        }
 
         binding.btnCceClose.setOnClickListener { finish() }
         binding.btnCceBack.setOnClickListener { goBack() }

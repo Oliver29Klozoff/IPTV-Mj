@@ -1308,6 +1308,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
     @Inject lateinit var okHttpClient: okhttp3.OkHttpClient
     @Inject lateinit var playbackHandoffManager: com.iptvapp.sync.PlaybackHandoffManager
     @Inject lateinit var repository: XtreamRepository
+    @Inject lateinit var movieChannels: com.iptvapp.data.moviechannels.MovieChannels
     @Inject lateinit var profileSwitcher: com.iptvapp.data.profile.ProfileSwitcher
     @Inject lateinit var smartChannels: com.iptvapp.data.smart.SmartChannelStore
     @Inject lateinit var castRelay: CastRelayManager
@@ -1526,6 +1527,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
             if (hasEnabledExtraServer && (sinceLastRefresh >= staleMs || viewModel.mergedListsUsaOnlyChanged() || viewModel.mergedChannelsMissing())) {
                 viewModel.refreshMergedChannels()
             }
+            // Their movies and series too, which Movie Channels and My Channels play from: only
+            // when missing or a day old, and after start-up has settled.
+            if (hasEnabledExtraServer) movieChannels.refreshExtrasIfNeeded(delayMs = 20_000)
         }
         // Cross-device live-TV handoff (see PlaybackHandoffManager kdoc) — only on a genuine cold
         // launch (savedInstanceState == null), never on an orientation-triggered recreate, or
