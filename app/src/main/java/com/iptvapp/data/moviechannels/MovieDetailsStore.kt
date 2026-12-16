@@ -44,6 +44,8 @@ class MovieDetailsStore(private val dir: File) {
     @Synchronized
     fun use(provider: String) {
         if (this.provider == provider) return
+        // What the last login learned is kept before its entries go.
+        save()
         entries.clear()
         names = null
         dirty = false

@@ -288,4 +288,16 @@ class SmartChannelBuilderTest {
         store.forgetProgress(def.id)
         assertTrue(store.smartMatches("p", "1", def).isEmpty())
     }
+
+    @Test
+    fun aLeftOutGenreWaitsForDetailsWhenTheCategoryDoesNotSay() {
+        val r = SmartRules(keywords = listOf("night"), excludeGenres = listOf("horror"))
+        fun f(cat: Set<String>, detail: Set<String>?, checked: Boolean) = SmartRules.Facts("v1", "Night Moves", "main", 1975, 7.0, cat, detail, null, null, checked)
+        assertEquals(SmartRules.Verdict.PENDING, r.verdict(f(emptySet(), null, false)))
+        assertEquals(SmartRules.Verdict.MATCH, r.verdict(f(setOf("thriller"), null, false)))
+        assertEquals(SmartRules.Verdict.NO, r.verdict(f(emptySet(), setOf("horror"), true)))
+        assertEquals(SmartRules.Verdict.MATCH, r.verdict(f(emptySet(), setOf("drama"), true)))
+        // Looked up, and the provider names no genre: nothing to leave it out for.
+        assertEquals(SmartRules.Verdict.MATCH, r.verdict(f(emptySet(), null, true)))
+    }
 }

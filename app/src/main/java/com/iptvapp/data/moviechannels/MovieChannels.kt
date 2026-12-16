@@ -1726,7 +1726,9 @@ class MovieChannels @Inject constructor(
         best.keys.forEach { unknown.remove(it) }
         val order = compareByDescending<SmartMovie> { it.rating ?: -1.0 }.thenByDescending { it.year ?: 0 }.thenBy { it.name.lowercase() }
         val toLookUp = unknown.values.sortedWith(compareByDescending<SmartMovie> { it.rating ?: 5.0 }.thenByDescending { it.added }).take(MAX_TO_LOOK_UP)
-        SmartScan(best.values.sortedWith(order), excluded.sortedBy { it.name.lowercase() }, unknown.size, missing, toLookUp, rules.needsPeople)
+        // Channels that can't play their unknown movies without details (people, left-out genres) learn them like actor channels.
+        SmartScan(best.values.sortedWith(order), excluded.sortedBy { it.name.lowercase() }, unknown.size, missing, toLookUp,
+            rules.needsPeople || rules.excludeGenres.isNotEmpty())
     }
 
     /** How many detail lookups today's allowance has left for this login. */
@@ -1938,7 +1940,7 @@ class MovieChannels @Inject constructor(
             val rules = def.rules ?: continue
             if (repository.movieChannelProvider() != provider) return
             var scan = scanSmart(rules)
-            if (scan.pending > 0 && (rules.needsPeople || scan.pending <= SMALL_PENDING)) {
+            if (scan.pending > 0 && (scan.needsPeople || scan.pending <= SMALL_PENDING)) {
                 if (learnSmart(scan, BACKGROUND_LOOKUPS) > 0) scan = scanSmart(rules)
             }
             val before = customStore.smartMatches(provider, profile, def).lastOrNull()
