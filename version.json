@@ -1,7 +1,7 @@
 {
-  "versionCode": 669,
-  "versionName": "8.31",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.31/MKTV.apk",
-  "apkSha256": "46aea643d569267a9e04b7dfdc3d0b76e2e243a37602bc7d2559fa7479a868c9",
-  "changelog": "Send to TV for My Channels, and Push/Pull to TV now carry My Channels."
+  "versionCode": 670,
+  "versionName": "8.32",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.32/MKTV.apk",
+  "apkSha256": "38a78c646c22d8ef5ed47b9055f9166221018ccce3ef3b1607d6b6f19a091032",
+  "changelog": "Play now and Start from beginning on Movie Channels: the channel's schedule moves to follow."
 }

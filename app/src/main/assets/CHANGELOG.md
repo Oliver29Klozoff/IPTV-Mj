@@ -1,5 +1,18 @@
 # IPTV App - Changelog
 
+## v8.32 - 2026-12-15
+- **New**: Play now on Movie Channels. Pick a movie coming up in the guide and press PLAY NOW: it
+  starts from the beginning right away and the rest of the channel's schedule moves to follow. The
+  movies it skipped aren't lost: they come round again later in the channel's rotation.
+- **New**: Start from beginning. The movie on now plays again from its start, and the channel's
+  later movies move to follow (in the guide, Quick Peek and search). WATCH LIVE still joins where
+  the channel is.
+- **New**: In Quick Peek, hold OK (or press and hold) on a channel to start its movie from the
+  beginning or play the next one now.
+- A schedule change is kept for that channel only (and for your profile), carries on through the
+  night and after restarting MKTV, and is only made once the movie really starts. Back to
+  schedule in the player puts the channel back on its own times.
+
 ## v8.31 - 2026-12-15
 - **New**: Send to TV for My Channels. Make a channel on your phone, then press SEND TO TV on its row
   in My Channels: it appears in My Channels on your paired TV straight away, and the TV says so. With
