@@ -154,7 +154,11 @@ class SecondaryProviderChannelsTest {
         assertEquals(60 * 60_000L, alien.endMs - alien.startMs)
         assertTrue(asked.toString(), "provider.test 5" in asked && "backup.test 5" in asked)
         // Tuned in during Alien: its link is on the extra provider, with that provider's login.
-        val tune = m.tune(m.custom(c.id), alien.startMs + 60_000L)!!
+        // (Tuning never goes back before the real clock, so this is a day still to come.)
+        val later = java.time.LocalDate.of(2030, 7, 15).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val channel = m.custom(c.id)
+        val alienLater = m.lineup(channel, later).first { it.item.id == "v0:5" && it.startMs > System.currentTimeMillis() }
+        val tune = m.tune(channel, alienLater.startMs + 60_000L)!!
         assertEquals("v0:5", tune.title.id)
         assertTrue(tune.url, tune.url.startsWith("http://backup.test") && "/u2/p2/5.mkv" in tune.url)
     }
