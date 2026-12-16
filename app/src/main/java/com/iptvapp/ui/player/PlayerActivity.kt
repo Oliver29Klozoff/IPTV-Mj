@@ -673,6 +673,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (seq <= 0L || scope.isNullOrEmpty()) null
             else com.iptvapp.data.moviechannels.MovieChannels.Shift(key, intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SHIFT_DELAY, 0L), seq, scope)
         }
+        movieChannelShiftFailShown = false // each new title gets its own failure message
         // Arrived by changing channel: keep the controls down, as a live zap does.
         if (movieChannelKey != null && intent.getBooleanExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_ZAP, false)) {
             suppressOverlayOnReady = true
