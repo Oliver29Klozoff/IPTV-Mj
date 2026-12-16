@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A movie in the Smart Channel preview: poster, title, year · rating · provider, and a button to
+     leave it out of this channel (or put it back). The button is the focusable part. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="4dp"
+    android:background="@drawable/rack_row_bg"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="10dp"
+    android:paddingVertical="6dp">
+
+    <ImageView
+        android:id="@+id/ivSmPoster"
+        android:layout_width="40dp"
+        android:layout_height="58dp"
+        android:background="#22FFFFFF"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvSmTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow"
+            android:maxLines="2"
+            android:textColor="@color/rack_text"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/tvSmSub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/btnSmToggle"
+        style="@style/CcButton"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="0dp"
+        android:text="LEAVE OUT" />
+</LinearLayout>

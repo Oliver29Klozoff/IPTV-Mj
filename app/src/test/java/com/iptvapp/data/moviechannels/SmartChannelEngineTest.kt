@@ -11,6 +11,7 @@ import com.iptvapp.data.local.entities.CategoryEntity
 import com.iptvapp.data.local.entities.MergedVodEntity
 import com.iptvapp.data.local.entities.VodEntity
 import com.iptvapp.data.repository.XtreamRepository
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -226,6 +227,43 @@ class SmartChannelEngineTest {
         assertEquals(listOf(key), CustomChannel.fromJson(c.toJson())!!.rules!!.excluded)
         c = m.saveSmart(c.copy(rules = c.rules!!.withExcluded(key, false)), null)!!
         assertTrue("The Terminator" in names(m.lineup(m.custom(c.id), july)))
+    }
+
+    @Test
+    fun aCopyKeepsTheRulesAndSitsAfterTheOriginal() = runBlocking {
+        val m = mc()
+        val rules = SmartRules(genres = listOf("action"), minRating = 6.0)
+        val a = m.saveSmart(smart(rules).copy(name = "Action"), m.scanSmart(rules))!!
+        val b = m.saveSmart(smart(SmartRules(genres = listOf("comedy"))).copy(name = "Comedy"), null)!!
+        val copy = m.duplicateCustom(a.id)!!
+        assertEquals(listOf(a.id, copy.id, b.id), m.customDefinitions().map { it.id })
+        assertEquals("Action 2", copy.name)
+        assertEquals(rules.matchSignature, copy.rules!!.matchSignature)
+        // The copy works out its own list now, so it has at least what the original plays today.
+        assertTrue(names(m.lineup(m.custom(copy.id), july)).containsAll(names(m.lineup(m.custom(a.id), july))))
+        assertTrue(names(m.lineup(m.custom(copy.id), july)).isNotEmpty())
+        assertEquals(null, m.duplicateCustom("gone"))
+    }
+
+    @Test
+    fun aChannelSavedOffSaysWhenMoviesMatch() = runBlocking {
+        val m = mc()
+        val rules = SmartRules(keywords = listOf("Die Hard"))
+        val scan = m.scanSmart(rules)
+        assertTrue(scan.matches.isEmpty())
+        val c = m.saveSmart(smart(rules).copy(enabled = false), scan)!!
+        while (m.refreshSmartRunning()) kotlinx.coroutines.delay(20)
+        val heard = kotlinx.coroutines.CompletableDeferred<String>()
+        val listen = launch(kotlinx.coroutines.Dispatchers.Default) { m.refreshed.collect { if (c.name in it) heard.complete(it) } }
+        kotlinx.coroutines.delay(50)
+        db.vodDao().upsertVod(listOf(vod(9, "Die Hard", "11", "8.2")))
+        m.forgetCatalogForTest()
+        m.refreshSmartSoon(force = true)
+        val said = kotlinx.coroutines.withTimeout(10_000) { heard.await() }
+        listen.cancel()
+        assertTrue(said, "Switch it on" in said)
+        // Still off: nothing switches itself on.
+        assertFalse(m.customDefinitions().first { it.id == c.id }.enabled)
     }
 
     @Test

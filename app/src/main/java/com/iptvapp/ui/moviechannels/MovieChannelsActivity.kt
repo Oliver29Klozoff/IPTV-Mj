@@ -95,6 +95,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         }
         // Other providers' movies and series, if they never downloaded or are a day old.
         movieChannels.refreshExtrasIfNeeded()
+        // Smart Channels catch up (new movies, more details checked) in the background.
+        movieChannels.refreshSmartSoon()
         // The refresh carries on without this screen (turning the phone mid-way keeps it going).
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -206,7 +208,9 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         row.addView(actionChip("＋ CREATE CHANNEL", ACTION_CREATE, "Create your own channel", primary = true) {
             if (customCount >= com.iptvapp.data.moviechannels.CustomChannel.MAX_CHANNELS) {
                 Toast.makeText(this, "You can have up to ${com.iptvapp.data.moviechannels.CustomChannel.MAX_CHANNELS} channels. Delete one in My Channels to make another.", Toast.LENGTH_LONG).show()
-            } else myChannels.launch(CustomChannelEditorActivity.createIntent(this))
+            } else MovieChannelTips.chooseKind(this,
+                smart = { myChannels.launch(SmartChannelEditorActivity.createIntent(this)) },
+                picked = { myChannels.launch(CustomChannelEditorActivity.createIntent(this)) })
         })
         if (customCount > 0) row.addView(actionChip("✎ MY CHANNELS", ACTION_MANAGE, "Manage my channels: edit, reorder, turn off or delete", primary = false) {
             myChannels.launch(CustomChannelsActivity.intent(this))
@@ -359,7 +363,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 else b.tvMcNumber.setTextColor(numberColor)
                 // Hold (long-press, or hold OK on a remote) to edit one of My Channels.
                 if (custom != null) b.root.setOnLongClickListener {
-                    myChannels.launch(CustomChannelEditorActivity.editIntent(this@MovieChannelsActivity, custom.id))
+                    myChannels.launch(if (custom.isSmart) SmartChannelEditorActivity.editIntent(this@MovieChannelsActivity, custom.id)
+                        else CustomChannelEditorActivity.editIntent(this@MovieChannelsActivity, custom.id))
                     true
                 } else if (MovieChannels.usesPreferences(channel)) b.root.setOnLongClickListener {
                     // Hold a regular movie channel: its own Movie Channel Preferences.

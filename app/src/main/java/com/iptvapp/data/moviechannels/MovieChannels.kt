@@ -749,6 +749,21 @@ class MovieChannels @Inject constructor(
         withContext(Dispatchers.IO) { customStore.forgetProgress(id) }
     }
 
+    /**
+     * A copy of channel [id] with its own identity, placed right after it: the same content and
+     * look, named "<name> 2", starting from today. Null when it's gone or the list is full.
+     */
+    suspend fun duplicateCustom(id: String): CustomChannel? {
+        val src = customDefinitions().firstOrNull { it.id == id } ?: return null
+        val copy = src.copy(id = CustomChannel.newId(), name = CustomChannel.cleanName(src.name.take(CustomChannel.MAX_NAME - 2) + " 2"),
+            revision = 1, createdDay = today())
+        val saved = updateCustom { list ->
+            if (list.size >= CustomChannel.MAX_CHANNELS) list
+            else list.toMutableList().apply { add((indexOfFirst { it.id == id } + 1).coerceIn(0, size), copy) }
+        } ?: return null
+        return saved.firstOrNull { it.id == copy.id }
+    }
+
     suspend fun moveCustom(id: String, delta: Int) { updateCustom { CustomChannelStore.move(it, id, delta) } }
 
     suspend fun setCustomEnabled(id: String, enabled: Boolean) {
@@ -1908,7 +1923,8 @@ class MovieChannels @Inject constructor(
         val profile = repository.movieChannelProfile()
         val runKey = "$provider|$profile|$catalogGen|$usOnly|${repository.movieChannelKidsSafe()}"
         if (!force && smartRanKey == runKey && System.currentTimeMillis() - smartRanAt < SMART_EVERY_MS) return
-        val smart = customDefinitions().filter { it.enabled && it.rules?.unsupported == false }
+        // Switched-off ones too: one saved off because nothing matched says when something does.
+        val smart = customDefinitions().filter { it.rules?.unsupported == false }
         if (smart.isEmpty()) return
         var changed = false
         for (def in smart) {
@@ -1921,6 +1937,11 @@ class MovieChannels @Inject constructor(
             val before = customStore.smartMatches(provider, profile, def).lastOrNull()
             val kept = smartLock.withLock { keepMatches(def, scan, provider, profile) }
             if (before?.keys != kept.keys) changed = true
+            if (!def.enabled) {
+                if (before?.keys.isNullOrEmpty() && kept.keys.isNotEmpty())
+                    _refreshed.tryEmit("\u201c${def.name}\u201d now has %,d movies. Switch it on in My Channels.".format(kept.total))
+                continue
+            }
             if (kept.keys.isEmpty() && toldEmpty.add(matchKey(provider, profile, def))) {
                 _refreshed.tryEmit(if (scan.pending > 0) "“${def.name}”: no movies match yet. MKTV is still checking ${"%,d".format(scan.pending)} movies."
                     else "“${def.name}”: no movies on this device match its rules. Edit it to widen them.")
