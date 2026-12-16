@@ -431,4 +431,59 @@ class LocalSyncManagerTest {
             assertEquals("Crime", json.getJSONObject("customChannelCategoryNames").getString("5"))
         }
     }
+
+    // ---- My Channels and the extra providers ----
+
+    private fun mergedVod(id: Int, name: String) = com.iptvapp.data.local.entities.MergedVodEntity(
+        serverIndex = 0, streamId = id, name = name, streamIcon = null, serverNickname = "Backup",
+        categoryId = "70", categoryName = "Backup Movies", rating = null, containerExtension = "mkv", added = null)
+
+    @Test
+    fun sendersMainProviderThatIsAnExtraHereKeepsItsIdsThere() = runBlocking {
+        mc.updateCustom { emptyList() }
+        // The phone's main provider is this TV's extra provider 0 (Trex): its picks land there by id.
+        val sent = com.iptvapp.data.moviechannels.CustomChannel(com.iptvapp.data.moviechannels.CustomChannel.newId(), "Trex Picks",
+            picks = listOf("v123", "s45"), categoryIds = listOf("70"))
+        val p = JSONObject().put("device", "Pixel").put("providers", JSONObject().put("-1", tag("http://backup.test", "user2")))
+            .put("customChannelSingle", sent.toJson())
+        val result = sync.applySyncPayload(p, token)
+        assertTrue(result.message, result.success)
+        assertFalse(result.message, result.message.contains("matched by title"))
+        val landed = mc.customDefinitions().single()
+        assertEquals(listOf("v0:123", "s0:45"), landed.picks)
+        assertEquals(listOf("m0:70"), landed.categoryIds)
+        assertEquals(setOf(0), landed.servers.keys)
+    }
+
+    @Test
+    fun anotherProvidersPicksAreFoundByTitleOnTheExtraProviderToo() = runBlocking {
+        mc.updateCustom { emptyList() }
+        db.vodDao().upsertVod(listOf(com.iptvapp.data.local.entities.VodEntity(701, "Heat", null, "40", null, "mkv", null)))
+        db.mergedVodDao().upsertAll(listOf(mergedVod(801, "Alien"), mergedVod(802, "Heat")))
+        val sent = com.iptvapp.data.moviechannels.CustomChannel(com.iptvapp.data.moviechannels.CustomChannel.newId(), "Mixed",
+            picks = listOf("v1", "v2", "v1:9"), order = com.iptvapp.data.moviechannels.CustomChannel.Order.IN_ORDER)
+        val p = JSONObject().put("device", "Pixel").put("providers", JSONObject().put("-1", "someone-elses-tag").put("1", "another-unknown-tag"))
+            .put("customChannelSingle", sent.toJson())
+            .put("customChannelPickNames", JSONObject().put("v1", "Heat").put("v2", "alien").put("v1:9", "Nowhere"))
+        val result = sync.applySyncPayload(p, token)
+        assertTrue(result.message, result.success)
+        assertTrue(result.message, result.message.contains("(matched by title)"))
+        // Heat from the main provider (it wins over the extra copy), Alien from the extra one.
+        assertEquals(listOf("v701", "v0:801"), mc.customDefinitions().single().picks)
+    }
+
+    @Test
+    fun sentChannelsNameTheirExtraProviderTitlesAndCarryNoProviderTies() = runBlocking {
+        mc.updateCustom { emptyList() }
+        db.mergedVodDao().upsertAll(listOf(mergedVod(801, "Alien")))
+        val saved = mc.saveCustom(com.iptvapp.data.moviechannels.CustomChannel(com.iptvapp.data.moviechannels.CustomChannel.newId(), "Extra",
+            picks = listOf("v0:801"), categoryIds = listOf("m0:70")))!!
+        assertTrue(saved.servers.isNotEmpty())
+        val json = sync.buildCustomChannelPayload(token, saved)
+        assertEquals("Alien", json.getJSONObject("customChannelPickNames").getString("v0:801"))
+        assertEquals("Backup Movies", json.getJSONObject("customChannelCategoryNames").getString("m0:70"))
+        assertFalse(json.getJSONObject("customChannelSingle").has("servers"))
+        // The extra provider is named only by its pairing tag.
+        assertEquals(tag("http://backup.test", "user2"), json.getJSONObject("providers").getString("0"))
+    }
 }

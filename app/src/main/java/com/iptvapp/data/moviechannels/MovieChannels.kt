@@ -97,6 +97,9 @@ class MovieChannels @Inject constructor(
         val vodStreamId: Int = -1,
         val episodeId: String? = null,
         val seriesName: String? = null,
+        /** -1: the main provider. 0..n: the extra provider it plays from (My Channels), and [serverKey] a hash of its login. */
+        val serverIndex: Int = -1,
+        val serverKey: String = "",
     )
 
     data class Airing(
@@ -335,10 +338,7 @@ class MovieChannels @Inject constructor(
         // Over: nothing to start. (Start from beginning and Play now are for now and later.)
         if (slot.endMs <= asked) return null
         val t = slot.item
-        val url = withContext(Dispatchers.IO) {
-            if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext)
-            else repository.getVodStreamUrl(t.vodStreamId, t.ext)
-        }
+        val url = urlOf(t) ?: return null
         if (repository.movieChannelProvider() != provider || delayPrefix() != prefix) return null
         // Everything is loaded: the title starts now.
         val at = clock()
@@ -409,11 +409,17 @@ class MovieChannels @Inject constructor(
      * the Not Interested movies counting that day. [signature] goes in the line-up's cache key.
      */
     private class SmartPlan(val prefs: SmartPrefs?, val excluded: List<Excluded>, val signature: String) {
-        fun withoutExcluded(movies: List<VodEntity>): List<VodEntity> {
+        fun withoutExcluded(movies: List<VodEntity>): List<VodEntity> = withoutExcluded(movies, { it.streamId }, { it.name })
+
+        /**
+         * [movies] without the ones marked Not Interested. [id] is the main-provider movie id, or
+         * null for an extra provider's movie: those are matched by film only (an id there is another movie).
+         */
+        fun <T> withoutExcluded(movies: List<T>, id: (T) -> Int?, name: (T) -> String): List<T> {
             if (excluded.isEmpty()) return movies
             val ids = excluded.mapTo(HashSet()) { it.streamId }
             val films = excluded.mapNotNullTo(HashSet()) { it.filmKey.takeIf { k -> k.isNotEmpty() } }
-            return movies.filter { it.streamId !in ids && (films.isEmpty() || MovieGenres.sameFilmKey(it.name) !in films) }
+            return movies.filter { m -> id(m)?.let { it !in ids } != false && (films.isEmpty() || MovieGenres.sameFilmKey(name(m)) !in films) }
         }
     }
 
@@ -639,9 +645,57 @@ class MovieChannels @Inject constructor(
      */
     suspend fun updateCustom(change: (List<CustomChannel>) -> List<CustomChannel>): List<CustomChannel>? = withContext(Dispatchers.IO) {
         val provider = repository.movieChannelProvider() ?: return@withContext null
-        val saved = customStore.update(provider, repository.movieChannelProfile(), change)
+        // Each extra-provider index a channel uses is tied to the provider it means now (by login
+        // hash), the first time it's saved with it; one it no longer uses is let go.
+        val servers = repository.movieChannelExtraServers().associate { it.index to it.key }
+        val saved = customStore.update(provider, repository.movieChannelProfile()) { list -> change(list).map { bindServers(it, servers) } }
         _generation.value++
         saved
+    }
+
+    /**
+     * [def] with its extra-provider picks and categories renumbered to today's provider list, as
+     * the editor lists them (so a new pick and an old one on the same provider agree). Picks on a
+     * provider that's gone stay, under a spare index still tied to that provider, so nothing new
+     * lands on them; they play again if it comes back.
+     */
+    suspend fun withCurrentServers(def: CustomChannel): CustomChannel = withContext(Dispatchers.IO) {
+        val used = def.extraServerIndexes
+        if (used.isEmpty()) return@withContext def
+        val servers = repository.movieChannelExtraServers()
+        val taken = servers.mapTo(HashSet()) { it.index }
+        val map = HashMap<Int, Int>()
+        val bound = HashMap<Int, String>()
+        var spare = CustomChannel.MAX_SERVER_INDEX
+        for (i in used.sorted()) {
+            val s = resolveServer(def, i, servers)
+            if (s != null) { map[i] = s.index; bound[s.index] = s.key; continue }
+            val key = def.servers[i]
+            if (key == null) { map[i] = i; continue }
+            while (spare in taken || spare in bound) spare--
+            if (spare < 0) { map[i] = i; continue }
+            map[i] = spare
+            bound[spare] = key
+            taken += spare
+        }
+        val picks = def.pickedEntries.map { e ->
+            when (e) {
+                is CustomChannel.Companion.Entry.Movie -> if (e.serverIndex < 0) e.sortKey else e.copy(serverIndex = map.getValue(e.serverIndex)).sortKey
+                is CustomChannel.Companion.Entry.Show -> if (e.serverIndex < 0) e.sortKey else e.copy(serverIndex = map.getValue(e.serverIndex)).sortKey
+            }
+        }.distinct()
+        val cats = def.categoryIds.map { k ->
+            val c = CategoryKey.parse(k)
+            if (c.serverIndex < 0) k else c.copy(serverIndex = map.getValue(c.serverIndex)).key
+        }.distinct()
+        def.copy(picks = picks, categoryIds = cats, servers = bound)
+    }
+
+    /** [c] with every extra-provider index it uses tied to a provider ([CustomChannel.servers]); ties kept as they are. */
+    private fun bindServers(c: CustomChannel, servers: Map<Int, String>): CustomChannel {
+        val used = c.extraServerIndexes
+        val bound = c.servers.filterKeys { it in used } + used.filter { it !in c.servers }.mapNotNull { i -> servers[i]?.let { i to it } }
+        return if (bound == c.servers) c else c.copy(servers = bound)
     }
 
     /** Saves [def] (a new channel, or a new revision of one); the saved copy, or null. */
@@ -674,47 +728,112 @@ class MovieChannels @Inject constructor(
         val ordered = CustomChannel.arrange(pool.entries, def, MovieChannelSchedule.dayNumber(dayStart, zone))
         val sample = ordered.asSequence().take(sampleSize).mapNotNull { e ->
             when (e) {
-                is CustomChannel.Companion.Entry.Movie -> pool.movies[e.streamId]?.name?.trim()
-                is CustomChannel.Companion.Entry.Show -> pool.shows[e.seriesId]?.name?.trim()?.let { "$it (series)" }
+                is CustomChannel.Companion.Entry.Movie -> pool.films[e.sortKey]?.name?.trim()
+                is CustomChannel.Companion.Entry.Show -> pool.shows[e.progressId]?.name?.trim()?.let { "$it (series)" }
             }
         }.toList()
-        Preview(pool.movies.size, pool.shows.size, sample)
+        Preview(pool.films.size, pool.shows.size, sample)
     }
 
-    /** A custom channel's movies and series as they are in the catalog now. */
+    /** A movie a custom channel plays, from the main provider ([serverIndex] -1) or an extra one. */
+    private class PoolFilm(
+        val serverIndex: Int,
+        val serverKey: String,
+        val streamId: Int,
+        val name: String,
+        val icon: String?,
+        val ext: String,
+        val rating: String?,
+    ) {
+        /** The entry it is: "v12" or "v0:12". */
+        val sortKey: String get() = CustomChannel.Companion.Entry.Movie(streamId, serverIndex).sortKey
+        /** Where its running time and year are kept: an extra provider's by its login hash, so ids never mix. */
+        val factsKey: String get() = if (serverIndex < 0) "v$streamId" else "x$serverKey:$streamId"
+
+        fun title() = Title(sortKey, name.trim(), icon, ext, null, vodStreamId = streamId, serverIndex = serverIndex, serverKey = serverKey)
+    }
+
+    /** A picked series, from the main provider or an extra one. */
+    private class PoolShow(val serverIndex: Int, val serverKey: String, val seriesId: Int, val name: String, val cover: String?)
+
+    /**
+     * A custom channel's movies and series as they are in the catalog now: [films] by entry key
+     * ("v12", "v0:12"), [shows] by [CustomChannel.Companion.Entry.Show.progressId].
+     */
     private class CustomPool(
-        val movies: Map<Int, VodEntity>,
-        val shows: Map<Int, com.iptvapp.data.local.entities.SeriesEntity>,
+        val films: Map<String, PoolFilm>,
+        val shows: Map<Int, PoolShow>,
         val entries: List<CustomChannel.Companion.Entry>,
     )
 
+    private fun film(m: VodEntity) = PoolFilm(-1, "", m.streamId, m.name, m.streamIcon, m.containerExtension, m.rating)
+    private fun film(m: com.iptvapp.data.local.entities.MergedVodEntity, key: String) =
+        PoolFilm(m.serverIndex, key, m.streamId, m.name, m.streamIcon, m.containerExtension, m.rating)
+
+    /**
+     * Which enabled extra provider [def]'s index [stored] means now: the one whose login it was
+     * chosen on (its hash is kept in [CustomChannel.servers]), wherever that is in the list today.
+     * Null when that provider was removed or switched off. Index → login hash, both ways.
+     */
+    private fun resolveServer(def: CustomChannel, stored: Int, servers: List<XtreamRepository.MovieChannelServer>): XtreamRepository.MovieChannelServer? {
+        val key = def.servers[stored] ?: return servers.firstOrNull { it.index == stored }
+        return servers.firstOrNull { it.key == key }
+    }
+
     /**
      * Everything [def] plays that's still in the catalog (and allowed for Kids-safe): the picks in
-     * the user's order, then favorites, title matches and whole categories (HD copies before 4K).
-     * Each film once. Removed titles and categories are simply not there.
+     * the user's order, then favorites, title matches and whole categories (HD copies before 4K),
+     * from the main provider and then the enabled extra providers. Each film once (the main
+     * provider's copy first). Removed titles and categories are simply not there.
      */
     private suspend fun customPool(def: CustomChannel, day: Long): CustomPool {
+
         val picks = def.pickedEntries
-        val pickedMovies = repository.movieChannelMoviesByIds(def.movieIds).associateBy { it.streamId }
-        val pickedShows = repository.movieChannelSeriesByIds(def.seriesIds).associateBy { it.seriesId }
-        val extra = ArrayList<VodEntity>()
+        val servers = if (def.extraServerIndexes.isEmpty() && !def.favorites && def.titleMatch.isBlank()) emptyList()
+            else repository.movieChannelExtraServers()
+        // Picks: the main provider's by id; each extra provider's by its id there.
+        val pickedFilms = HashMap<String, PoolFilm>()
+        val pickedShows = HashMap<Int, PoolShow>()
+        repository.movieChannelMoviesByIds(def.movieIds).forEach { pickedFilms["v${it.streamId}"] = film(it) }
+        repository.movieChannelSeriesByIds(def.seriesIds).forEach { pickedShows[CustomChannel.Companion.Entry.Show(it.seriesId).progressId] = PoolShow(-1, "", it.seriesId, it.name, it.cover) }
+        for ((stored, entries) in picks.filter { it.serverIndex >= 0 }.groupBy { it.serverIndex }) {
+            val server = resolveServer(def, stored, servers) ?: continue
+            val movies = entries.filterIsInstance<CustomChannel.Companion.Entry.Movie>().map { it.streamId }
+            val shows = entries.filterIsInstance<CustomChannel.Companion.Entry.Show>().map { it.seriesId }
+            repository.movieChannelMergedMoviesByIds(server.index, movies).forEach { pickedFilms[CustomChannel.Companion.Entry.Movie(it.streamId, stored).sortKey] = film(it, server.key) }
+            repository.movieChannelMergedSeriesByIds(server.index, shows).forEach {
+                pickedShows[CustomChannel.Companion.Entry.Show(it.seriesId, stored).progressId] = PoolShow(server.index, server.key, it.seriesId, it.name, it.cover)
+            }
+        }
+        val keyOf = servers.associate { it.index to it.key }
+        val extra = ArrayList<PoolFilm>()
         // US ONLY: favorites and title words bring in only US / EN films (picks and ticked categories
         // were chosen by hand, so they stay).
         val usOnly = usOnly
-        if (def.favorites) extra += repository.movieChannelFavoriteMovies(usOnly).sortedBy { it.name.lowercase() }
+        if (def.favorites) {
+            extra += repository.movieChannelFavoriteMovies(usOnly).sortedBy { it.name.lowercase() }.map(::film)
+            extra += repository.movieChannelMergedFavoriteMovies(usOnly).sortedBy { it.name.lowercase() }.mapNotNull { m -> keyOf[m.serverIndex]?.let { film(m, it) } }
+        }
         if (def.titleMatch.isNotBlank()) {
             val words = def.titleMatch.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-            extra += repository.movieChannelMoviesMatching(def.titleMatch, MATCH_LIMIT, usOnly)
-                .filter { m -> val n = m.name.lowercase(); words.all { it in n } }
-                .sortedBy { it.name.lowercase() }
+            fun has(name: String) = name.lowercase().let { n -> words.all { it in n } }
+            extra += repository.movieChannelMoviesMatching(def.titleMatch, MATCH_LIMIT, usOnly).filter { has(it.name) }.sortedBy { it.name.lowercase() }.map(::film)
+            extra += repository.movieChannelMergedMoviesMatching(def.titleMatch, MATCH_LIMIT, usOnly).filter { has(it.name) }
+                .sortedBy { it.name.lowercase() }.mapNotNull { m -> keyOf[m.serverIndex]?.let { film(m, it) } }
         }
         if (def.categoryIds.isNotEmpty()) {
             // Kids-safe hides some categories: a channel made before keeps playing only the rest.
             val names = repository.getVodCategories().first().associate { it.categoryId to it.categoryName }
-            val cats = def.categoryIds.filter { it in names }.sortedBy { MovieGenres.is4k(names[it].orEmpty()) }
-            for (id in cats) {
+            val keys = def.categoryIds.map { CategoryKey.parse(it) }
+            val mainCats = keys.filter { it.serverIndex < 0 && it.categoryId in names }.sortedBy { MovieGenres.is4k(names[it.categoryId].orEmpty()) }
+            for (c in mainCats) {
                 if (extra.size >= MAX_POOL) break
-                extra += repository.movieChannelMovies(id).sortedBy { it.name.lowercase() }
+                extra += repository.movieChannelMovies(c.categoryId).sortedBy { it.name.lowercase() }.map(::film)
+            }
+            for (c in keys.filter { it.serverIndex >= 0 }) {
+                if (extra.size >= MAX_POOL) break
+                val server = resolveServer(def, c.serverIndex, servers) ?: continue
+                extra += repository.movieChannelMergedMovies(server.index, c.categoryId).sortedBy { it.name.lowercase() }.map { film(it, server.key) }
             }
         }
         // Not Interested, and (when the channel asks) the preferences, choose among what categories,
@@ -722,36 +841,45 @@ class MovieChannels @Inject constructor(
         val provider = repository.movieChannelProvider()
         if (provider != null) {
             val plan = smartPlan(Channel(def.id, 0, def.name, Kind.CUSTOM, "", emptyList(), custom = def), provider, day)
-            val kept = plan.withoutExcluded(extra.toList())
+            val kept = plan.withoutExcluded(extra.toList(), { it.streamId.takeIf { _ -> it.serverIndex < 0 } }, { it.name })
             val prefs = plan.prefs
             val filtered = if (prefs == null) kept else {
                 loadRuntimes(provider)
                 val learned = runtimesLock.withLock { HashMap(years) }
                 val year = java.time.LocalDate.ofEpochDay(day).year
-                kept.filter { prefs.allows(knownYear(learned, "v${it.streamId}", it.name, day, year), MovieFacts.rating10(it.rating)) }
+                kept.filter { prefs.allows(knownYear(learned, it.factsKey, it.name, day, year), MovieFacts.rating10(it.rating)) }
             }
             extra.clear()
             extra += filtered
         }
-        val pickedInOrder = picks.mapNotNull { (it as? CustomChannel.Companion.Entry.Movie)?.let { e -> pickedMovies[e.streamId] } }
-        val films = CustomChannel.distinctFilms(pickedInOrder + extra, { it.name }, { it.streamId }).take(MAX_POOL)
-        val filmIds = films.map { it.streamId }.toHashSet()
+        // One copy of each film: the picks first, then the rest; the main provider's copy wins.
+        val pickedInOrder = picks.mapNotNull { e -> (e as? CustomChannel.Companion.Entry.Movie)?.let { pickedFilms[it.sortKey]?.let { f -> e.sortKey to f } } }
+        val films = LinkedHashMap<String, PoolFilm>()
+        val seenFilms = HashSet<String>()
+        for ((key, f) in pickedInOrder.asSequence() + extra.asSequence().map { it.sortKey to it }) {
+            if (films.size >= MAX_POOL) break
+            if (key in films) continue
+            if (!seenFilms.add(MovieGenres.sameFilmKey(f.name).ifEmpty { "#$key" })) continue
+            films[key] = f
+        }
         val entries = ArrayList<CustomChannel.Companion.Entry>()
         val listed = HashSet<String>()
         // The picks first, in their order (a picked film dropped as another's copy is left out)...
         for (e in picks) {
             val ok = when (e) {
-                is CustomChannel.Companion.Entry.Movie -> e.streamId in filmIds
-                is CustomChannel.Companion.Entry.Show -> e.seriesId in pickedShows
+                is CustomChannel.Companion.Entry.Movie -> e.sortKey in films
+                is CustomChannel.Companion.Entry.Show -> e.progressId in pickedShows
             }
             if (ok && listed.add(e.sortKey)) entries += e
         }
         // ...then the rest of the films.
-        for (m in films) {
-            val e = CustomChannel.Companion.Entry.Movie(m.streamId)
-            if (listed.add(e.sortKey)) entries += e
+        for ((key, f) in films) {
+            if (key in listed) continue
+            listed.add(key)
+            entries += CustomChannel.Companion.Entry.Movie(f.streamId, f.serverIndex)
         }
-        return CustomPool(films.associateBy { it.streamId }, pickedShows.filterKeys { k -> entries.any { it is CustomChannel.Companion.Entry.Show && it.seriesId == k } }, entries)
+        val showIds = entries.filterIsInstance<CustomChannel.Companion.Entry.Show>().mapTo(HashSet()) { it.progressId }
+        return CustomPool(films, pickedShows.filterKeys { it in showIds }, entries)
     }
 
     /**
@@ -779,7 +907,7 @@ class MovieChannels @Inject constructor(
         val episodesOf = HashMap<Int, List<Title>>()
         var complete = true
         for ((id, show) in pool.shows) {
-            val eps = episodesOrNull(provider, id, show.name.trim(), show.cover)
+            val eps = episodesOrNull(provider, show.seriesId, show.name.trim(), show.cover, show.serverIndex, show.serverKey)
             if (eps == null) complete = false
             episodesOf[id] = eps.orEmpty()
         }
@@ -905,27 +1033,27 @@ class MovieChannels @Inject constructor(
         while (sec < needSec && titles.size < MAX_DAY_TITLES && missed < size) {
             when (val e = ordered[entry]) {
                 is CustomChannel.Companion.Entry.Movie -> {
-                    val m = pool.movies[e.streamId]
+                    val m = pool.films[e.sortKey]
                     if (m == null) missed++ else {
                         missed = 0
                         startsHere += CustomProgress(entry, HashMap(cursors))
-                        titles += Title("v${m.streamId}", m.name.trim(), m.streamIcon, m.containerExtension, null, vodStreamId = m.streamId)
+                        titles += m.title()
                         sec += MovieChannelSchedule.MIN_SEC
                     }
                 }
                 is CustomChannel.Companion.Entry.Show -> {
-                    val eps = episodesOf[e.seriesId].orEmpty()
+                    val eps = episodesOf[e.progressId].orEmpty()
                     if (eps.isEmpty()) missed++ else {
                         missed = 0
-                        val first = (cursors[e.seriesId] ?: 0).mod(eps.size)
+                        val first = (cursors[e.progressId] ?: 0).mod(eps.size)
                         val run = if (runLeft > 0) minOf(runLeft, eps.size) else minOf(MARATHON_EPISODES, eps.size)
                         for (k in 0 until run) {
-                            startsHere += CustomProgress(entry, HashMap(cursors).also { it[e.seriesId] = (first + k) % eps.size }, runLeft = run - k)
+                            startsHere += CustomProgress(entry, HashMap(cursors).also { it[e.progressId] = (first + k) % eps.size }, runLeft = run - k)
                             val ep = eps[(first + k) % eps.size]
                             titles += ep
                             sec += MovieChannelSchedule.usableSec(ep.runtimeSec, MovieChannelSchedule.DEFAULT_EPISODE_SEC)
                         }
-                        cursors[e.seriesId] = (first + run) % eps.size
+                        cursors[e.progressId] = (first + run) % eps.size
                     }
                 }
             }
@@ -1014,14 +1142,31 @@ class MovieChannels @Inject constructor(
         }
         val (slot, offset) = pick ?: return null
         val t = slot.item
-        val url = withContext(Dispatchers.IO) {
-            if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext)
-            else repository.getVodStreamUrl(t.vodStreamId, t.ext)
-        }
+        val url = urlOf(t) ?: return null
         // The title's id belongs to the login the schedule was made with; the link uses the current
         // one. If they differ, the link would be to something else.
         if (repository.movieChannelProvider() != provider) return null
         return Tune(channel, t, url, offset, slot.startMs, slot.endMs)
+    }
+
+    /**
+     * [t]'s link: on the main provider, or on its extra provider (with that provider's login). Null
+     * when that provider is gone or isn't the one the title was found on any more.
+     */
+    private suspend fun urlOf(t: Title): String? = withContext(Dispatchers.IO) {
+        try {
+            if (t.serverIndex < 0) {
+                if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext) else repository.getVodStreamUrl(t.vodStreamId, t.ext)
+            } else {
+                if (repository.movieChannelExtraServers().none { it.index == t.serverIndex && it.key == t.serverKey }) return@withContext null
+                if (t.episodeId != null) repository.getMergedSeriesEpisodeUrl(t.serverIndex, t.episodeId, t.ext)
+                else repository.getMergedVodStreamUrl(t.serverIndex, t.vodStreamId, t.ext)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** The title to play at [at] and how far into it (the next one, from its start, in the last minute). */
@@ -1232,12 +1377,25 @@ class MovieChannels @Inject constructor(
     private suspend fun episodes(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title> =
         episodesOrNull(provider, seriesId, seriesName, cover) ?: emptyList()
 
+    // An extra provider's series are kept by that provider's login hash ([serverKey]), never mixed with the main one's.
+
     /** [episodes], or null when the provider couldn't be asked (not the same as a series with none). */
-    private suspend fun episodesOrNull(provider: String, seriesId: Int, seriesName: String, cover: String?): List<Title>? {
-        val key = "$provider|$seriesId"
+    private suspend fun episodesOrNull(
+        provider: String,
+        seriesId: Int,
+        seriesName: String,
+        cover: String?,
+        serverIndex: Int = -1,
+        serverKey: String = "",
+    ): List<Title>? {
+        val key = if (serverIndex < 0) "$provider|$seriesId" else "$provider|x$serverKey|$seriesId"
         synchronized(episodesBySeries) { episodesBySeries[key] }?.let { return it }
         val gen = catalogGen
-        val info = network.withPermit { repository.fetchSeriesInfo(seriesId) }
+        val info = network.withPermit {
+            if (serverIndex < 0) repository.fetchSeriesInfo(seriesId) else repository.fetchMergedSeriesInfo(serverIndex, seriesId)
+        }
+        // The extra provider moved or changed while asking: the answer may be another provider's.
+        if (serverIndex >= 0 && repository.movieChannelExtraServers().none { it.index == serverIndex && it.key == serverKey }) return null
         // Asked with whatever login is current: if that's no longer [provider], it isn't this one's.
         if (repository.movieChannelProvider() != provider) return null
         val data = (info as? Resource.Success)?.data ?: return null
@@ -1246,8 +1404,8 @@ class MovieChannels @Inject constructor(
             .map { e ->
                 val runtime = MovieChannelSchedule.parseSeconds(e.info?.durationSecs) ?: MovieChannelSchedule.parseDuration(e.info?.duration)
                 Title(
-                    "e${e.id}", "S${e.season} E${e.episodeNum} · ${e.title.trim()}", cover, e.containerExtension, runtime,
-                    episodeId = e.id, seriesName = seriesName,
+                    if (serverIndex < 0) "e${e.id}" else "e$serverIndex:${e.id}", "S${e.season} E${e.episodeNum} · ${e.title.trim()}", cover, e.containerExtension, runtime,
+                    episodeId = e.id, seriesName = seriesName, serverIndex = serverIndex, serverKey = serverKey,
                 )
             }
         synchronized(episodesBySeries) {
@@ -1311,8 +1469,11 @@ class MovieChannels @Inject constructor(
         }
     }
 
+    /** Where [t]'s running time and year are kept: an extra provider's by its login hash, so ids never mix. */
+    private fun factsKey(t: Title): String = if (t.serverIndex < 0) t.id else "x${t.serverKey}:${t.vodStreamId}"
+
     private suspend fun prefetchRuntimes(provider: String, titles: List<Title>) = coroutineScope {
-        val missing = runtimesLock.withLock { titles.filter { it.id !in runtimes } }
+        val missing = runtimesLock.withLock { titles.filter { factsKey(it) !in runtimes } }
         if (missing.isEmpty()) return@coroutineScope
         missing.map { t -> async { fetchRuntime(provider, t) } }.awaitAll()
         saveRuntimes(provider)
@@ -1320,7 +1481,7 @@ class MovieChannels @Inject constructor(
 
     /** A movie's running time in seconds, or null when the provider doesn't say. */
     private suspend fun runtime(provider: String, t: Title): Int? {
-        val known = runtimesLock.withLock { runtimes[t.id] }
+        val known = runtimesLock.withLock { runtimes[factsKey(t)] }
         val sec = known ?: fetchRuntime(provider, t).also { saveRuntimes(provider) }
         return sec.takeIf { it > 0 }
     }
@@ -1331,9 +1492,12 @@ class MovieChannels @Inject constructor(
      * call is kept as [FAILED] for this run only, so it's asked again after a restart.
      */
     private suspend fun fetchRuntime(provider: String, t: Title): Int {
-        val info = network.withPermit { repository.fetchVodInfo(t.vodStreamId) }
+        val info = network.withPermit {
+            if (t.serverIndex < 0) repository.fetchVodInfo(t.vodStreamId) else repository.fetchMergedVodInfo(t.serverIndex, t.vodStreamId)
+        }
         // The login changed while asking: the answer may be another provider's. Keep nothing.
         if (repository.movieChannelProvider() != provider) return FAILED
+        if (t.serverIndex >= 0 && repository.movieChannelExtraServers().none { it.index == t.serverIndex && it.key == t.serverKey }) return FAILED
         val sec = if (info is Resource.Success) {
             val detail = info.data.info
             MovieChannelSchedule.parseSeconds(detail?.durationSecs) ?: MovieChannelSchedule.parseDuration(detail?.duration) ?: 0
@@ -1346,8 +1510,8 @@ class MovieChannels @Inject constructor(
             ?.let { MovieFacts.yearFromReleaseDate(it, java.time.LocalDate.ofEpochDay(learnedDay).year) }
         runtimesLock.withLock {
             if (runtimesProvider == provider) {
-                runtimes[t.id] = sec
-                if (year != null) years[t.id] = longArrayOf(year.toLong(), learnedDay)
+                runtimes[factsKey(t)] = sec
+                if (year != null) years[factsKey(t)] = longArrayOf(year.toLong(), learnedDay)
             }
         }
         return sec
@@ -1364,12 +1528,14 @@ class MovieChannels @Inject constructor(
             putString("id", t.id); putString("name", t.name); putString("ext", t.ext)
             putInt("runtime", t.runtimeSec ?: -1); putInt("vod", t.vodStreamId)
             putString("episode", t.episodeId); putString("series", t.seriesName)
+            putInt("server", t.serverIndex); putString("serverKey", t.serverKey)
         }
 
         fun titleOf(b: android.os.Bundle?): Title? {
             val id = b?.getString("id") ?: return null
             return Title(id, b.getString("name") ?: return null, null, b.getString("ext") ?: "",
-                b.getInt("runtime", -1).takeIf { it > 0 }, b.getInt("vod", -1), b.getString("episode"), b.getString("series"))
+                b.getInt("runtime", -1).takeIf { it > 0 }, b.getInt("vod", -1), b.getString("episode"), b.getString("series"),
+                b.getInt("server", -1), b.getString("serverKey").orEmpty())
         }
         /** Set when the player changes channel itself: no controls pop up, so Up/Down keeps surfing. */
         const val EXTRA_ZAP = "movie_channel_zap"

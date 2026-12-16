@@ -1094,6 +1094,107 @@ class XtreamRepository @Inject constructor(
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
     }
 
+    // ── My Channels on extra providers (Settings → Providers), enabled Xtream ones only ──
+
+    /** An extra provider My Channels can play from: its index, a hash of its login (never the login) and its name. */
+    data class MovieChannelServer(val index: Int, val key: String, val nickname: String)
+
+    /** The enabled extra Xtream providers, in order. */
+    suspend fun movieChannelExtraServers(): List<MovieChannelServer> =
+        allConfiguredServers().filter { it.serverIndex >= 0 && it.type == "xtream" }.map {
+            MovieChannelServer(it.serverIndex, com.iptvapp.data.moviechannels.CustomChannelStore.hash("${it.serverUrl}\u0000${it.username}"), it.nickname)
+        }
+
+    private suspend fun enabledExtraIndexes(): Set<Int> = movieChannelExtraServers().mapTo(HashSet()) { it.index }
+
+    private suspend fun englishOk(englishOnly: Boolean): (String?) -> Boolean =
+        if (!englishOnly) { _ -> true } else { name -> com.iptvapp.util.CategoryLanguage.isEnglish(name.orEmpty()) }
+
+    /** One extra provider's movies by id (Kids-safe applied). */
+    suspend fun movieChannelMergedMoviesByIds(serverIndex: Int, ids: List<Int>): List<MergedVodEntity> {
+        if (ids.isEmpty() || serverIndex !in enabledExtraIndexes()) return emptyList()
+        val rows = ids.distinct().chunked(500).flatMap { db.mergedVodDao().getByIndexAndIds(serverIndex, it) }
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafe({ it.name }, { it.categoryName }).first()
+    }
+
+    /** One extra provider's series by id (Kids-safe applied). */
+    suspend fun movieChannelMergedSeriesByIds(serverIndex: Int, ids: List<Int>): List<MergedSeriesEntity> {
+        if (ids.isEmpty() || serverIndex !in enabledExtraIndexes()) return emptyList()
+        val rows = ids.distinct().chunked(500).flatMap { db.mergedSeriesDao().getByIndexAndIds(serverIndex, it) }
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafe({ it.name }, { it.categoryName }).first()
+    }
+
+    /** Favorite movies on the enabled extra providers ([englishOnly]: US / EN categories only). */
+    suspend fun movieChannelMergedFavoriteMovies(englishOnly: Boolean = false): List<MergedVodEntity> {
+        val on = enabledExtraIndexes()
+        val ok = englishOk(englishOnly)
+        return db.mergedVodDao().getAllFavorites().kidsSafe({ it.name }, { it.categoryName }).first()
+            .filter { it.serverIndex in on && ok(it.categoryName) }
+    }
+
+    /** Extra-provider movies whose title has every word of [text], at most [limit]. */
+    suspend fun movieChannelMergedMoviesMatching(text: String, limit: Int, englishOnly: Boolean = false): List<MergedVodEntity> {
+        if (text.isBlank()) return emptyList()
+        val on = enabledExtraIndexes()
+        if (on.isEmpty()) return emptyList()
+        val ok = englishOk(englishOnly)
+        val rows = db.mergedVodDao().searchFiltered(ftsQuery(text), favoritesOnly = false, categoryNames = null, limit = limit)
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafe({ it.name }, { it.categoryName }).first()
+            .filter { it.serverIndex in on && ok(it.categoryName) }
+    }
+
+    /** One extra provider's movies in one category. */
+    suspend fun movieChannelMergedMovies(serverIndex: Int, categoryId: String): List<MergedVodEntity> {
+        if (serverIndex !in enabledExtraIndexes()) return emptyList()
+        return db.mergedVodDao().getByServerAndCategory(serverIndex, categoryId).kidsSafe({ it.name }, { it.categoryName }).first()
+    }
+
+    /** The movie categories of the enabled extra providers: (index, category id, name). Kids-safe hides adult ones. */
+    suspend fun movieChannelMergedCategories(): List<Triple<Int, String, String>> {
+        val kids = prefs.kidsSafeMode.first()
+        return movieChannelExtraServers().flatMap { s ->
+            db.mergedVodDao().getCategorySummaries(s.index).first().mapNotNull { c ->
+                val id = c.categoryId ?: return@mapNotNull null
+                val name = c.categoryName?.trim().orEmpty().ifEmpty { "Category $id" }
+                if (kids && com.iptvapp.util.KidsFilter.isAdult(name)) null else Triple(s.index, id, name)
+            }
+        }
+    }
+
+    /** Extra-provider movies to pick from: [query]'s matches, or the newest when it's blank. */
+    suspend fun movieChannelMergedPickMovies(query: String, limit: Int, englishOnly: Boolean = false): List<MergedVodEntity> {
+        val on = enabledExtraIndexes()
+        if (on.isEmpty()) return emptyList()
+        val ok = englishOk(englishOnly)
+        val rows = if (query.isBlank()) db.mergedVodDao().getRecentlyAddedLimited(limit * 2)
+            else db.mergedVodDao().searchFiltered(ftsQuery(query), favoritesOnly = false, categoryNames = null, limit = limit * 2)
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafe({ it.name }, { it.categoryName }).first()
+            .filter { it.serverIndex in on && ok(it.categoryName) }.take(limit)
+    }
+
+    /** Extra-provider series to pick from: [query]'s matches, or favorites then A–Z when it's blank. */
+    suspend fun movieChannelMergedPickSeries(query: String, limit: Int, englishOnly: Boolean = false): List<MergedSeriesEntity> {
+        val on = enabledExtraIndexes()
+        if (on.isEmpty()) return emptyList()
+        val ok = englishOk(englishOnly)
+        val rows = if (query.isBlank()) db.mergedSeriesDao().getFirstLimited(limit * 2)
+            else db.mergedSeriesDao().search(ftsQuery(query)).first()
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafe({ it.name }, { it.categoryName }).first()
+            .filter { it.serverIndex in on && ok(it.categoryName) }.take(limit)
+    }
+
+    /** An extra provider's movie details (running time, release date), asked with that provider's login. */
+    suspend fun fetchMergedVodInfo(serverIndex: Int, vodId: Int): Resource<VodInfo> {
+        val server = allConfiguredServers().firstOrNull { it.serverIndex == serverIndex && it.type == "xtream" }
+            ?: return Resource.Error("Server no longer configured")
+        val b = XtreamUrlBuilder(server.serverUrl, server.username, server.password)
+        return safeApiCall {
+            val response = api.getVodInfo(b.apiUrl(), server.username, server.password, vodId = vodId)
+            if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
+            response.body() ?: throw Exception("Empty response")
+        }
+    }
+
     /** Series by id. */
     suspend fun movieChannelSeriesByIds(ids: List<Int>): List<SeriesEntity> {
         if (ids.isEmpty()) return emptyList()

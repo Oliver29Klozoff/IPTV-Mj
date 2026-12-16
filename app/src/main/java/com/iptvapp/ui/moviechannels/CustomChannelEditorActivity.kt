@@ -25,6 +25,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.iptvapp.R
 import com.iptvapp.data.moviechannels.CustomChannel
+import com.iptvapp.data.moviechannels.CategoryKey
 import com.iptvapp.data.moviechannels.CustomChannelEdits
 import com.iptvapp.data.moviechannels.MovieChannelSchedule
 import com.iptvapp.data.moviechannels.MovieChannels
@@ -79,7 +80,8 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
     private var previewJob: Job? = null
     private var preview: MovieChannels.Preview? = null
     private var saving = false
-    private var categories: List<Pair<String, String>>? = null
+    /** Movie categories to tick: (key, name, provider name for an extra provider's). */
+    private var categories: List<Triple<String, String, String?>>? = null
     private val pickAdapter = PickAdapter(ordering = false)
     private val orderAdapter = PickAdapter(ordering = true)
     private var suppressSearch = false
@@ -159,8 +161,10 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                         finish()
                         return@launch
                     }
-                    draft = def
-                    originalContent = def.contentKey
+                    // In today's provider numbering, as the lists below show them.
+                    val current = try { movieChannels.withCurrentServers(def) } catch (e: CancellationException) { throw e } catch (_: Exception) { def }
+                    draft = current
+                    originalContent = current.contentKey
                     loadPickLabels()
                     loaded = true
                     showAll(focus = true)
@@ -409,8 +413,8 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
             val chip = binding.rowCceSources.getChildAt(i) as TextView
             val s = chip.tag as Source
             val count = when (s) {
-                Source.MOVIES -> draft.movieIds.size
-                Source.SERIES -> draft.seriesIds.size
+                Source.MOVIES -> draft.movieCount
+                Source.SERIES -> draft.seriesCount
                 Source.CATEGORIES -> draft.categoryIds.size
                 Source.FAVORITES -> if (draft.favorites) 1 else 0
                 Source.MATCH -> if (draft.titleMatch.isNotBlank()) 1 else 0
@@ -497,36 +501,59 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
-    private suspend fun rowsFor(s: Source, query: String): List<PickRow> = when (s) {
-        Source.MOVIES -> repository.movieChannelPickMovies(query, LIST_LIMIT, movieChannels.usOnly).map { m ->
-            val key = "v${m.streamId}"
-            PickRow(key, m.name.trim(), null, checkable = true)
-        }
-        Source.SERIES -> repository.movieChannelPickSeries(query, LIST_LIMIT, movieChannels.usOnly).map { m ->
-            val key = "s${m.seriesId}"
-            PickRow(key, m.name.trim(), m.genre?.takeIf { it.isNotBlank() }, checkable = true)
-        }
-        Source.CATEGORIES -> {
-            val all = categories ?: run {
-                val filled = repository.movieChannelFilledCategories().first
-                // US ONLY (Movie Channels' switch, on unless turned off): just US / EN categories.
-                val allowed = repository.movieChannelEnglishCategories("vod", movieChannels.usOnly)
-                repository.getVodCategories().first().filter { it.categoryId in filled && (allowed == null || it.categoryId in allowed) }.map { it.categoryId to it.categoryName.trim() }
-                    .also { categories = it }
+    /** The extra providers' names by index (none: only the main provider is listed). */
+    private var serverNames: Map<Int, String>? = null
+
+    private suspend fun extraNames(): Map<Int, String> =
+        serverNames ?: repository.movieChannelExtraServers().associate { it.index to it.nickname }.also { serverNames = it }
+
+    /**
+     * [s]'s rows: the main provider's first, then each extra provider's, labelled with its name. An
+     * extra provider's movie is "v0:12" (series "s0:7", category "m0:30").
+     */
+    private suspend fun rowsFor(s: Source, query: String): List<PickRow> {
+        val names = extraNames()
+        val us = movieChannels.usOnly
+        val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return when (s) {
+            Source.MOVIES -> repository.movieChannelPickMovies(query, LIST_LIMIT, us).map { m -> PickRow("v${m.streamId}", m.name.trim(), null, checkable = true) } +
+                (if (names.isEmpty()) emptyList() else repository.movieChannelMergedPickMovies(query, LIST_LIMIT, us).map { m ->
+                    PickRow(CustomChannel.Companion.Entry.Movie(m.streamId, m.serverIndex).sortKey, m.name.trim(), names[m.serverIndex], checkable = true)
+                })
+            Source.SERIES -> repository.movieChannelPickSeries(query, LIST_LIMIT, us).map { m ->
+                PickRow("s${m.seriesId}", m.name.trim(), m.genre?.takeIf { it.isNotBlank() }, checkable = true)
+            } + (if (names.isEmpty()) emptyList() else repository.movieChannelMergedPickSeries(query, LIST_LIMIT, us).map { m ->
+                PickRow(CustomChannel.Companion.Entry.Show(m.seriesId, m.serverIndex).sortKey, m.name.trim(),
+                    listOfNotNull(names[m.serverIndex], m.genre?.takeIf { it.isNotBlank() }).joinToString(" · "), checkable = true)
+            })
+            Source.CATEGORIES -> {
+                val all = categories ?: run {
+                    val filled = repository.movieChannelFilledCategories().first
+                    // US ONLY (Movie Channels' switch, on unless turned off): just US / EN categories.
+                    val allowed = repository.movieChannelEnglishCategories("vod", us)
+                    val main = repository.getVodCategories().first().filter { it.categoryId in filled && (allowed == null || it.categoryId in allowed) }
+                        .map { Triple(it.categoryId, it.categoryName.trim(), null as String?) }
+                    val extra = if (names.isEmpty()) emptyList() else repository.movieChannelMergedCategories()
+                        .filter { (_, _, name) -> !us || com.iptvapp.util.CategoryLanguage.isEnglish(name) }
+                        .map { (i, id, name) -> Triple(CategoryKey(i, id).key, name, names[i]) }
+                    (main + extra).also { categories = it }
+                }
+                all.filter { (_, name, _) -> words.all { it in name.lowercase() } }.map { (id, name, from) ->
+                    PickRow("c:$id", name, listOfNotNull(from, if (MovieGenres.is4k(name)) "4K" else null).joinToString(" · ").ifEmpty { null }, checkable = true)
+                }
             }
-            val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            all.filter { (_, name) -> words.all { it in name.lowercase() } }.map { (id, name) ->
-                PickRow("c:$id", name, if (MovieGenres.is4k(name)) "4K" else null, checkable = true)
+            Source.FAVORITES -> repository.movieChannelFavoriteMovies(us).take(LIST_LIMIT).map { m ->
+                PickRow("f${m.streamId}", m.name.trim(), null, checkable = false)
+            } + (if (names.isEmpty()) emptyList() else repository.movieChannelMergedFavoriteMovies(us).take(LIST_LIMIT).map { m ->
+                PickRow("f${m.serverIndex}:${m.streamId}", m.name.trim(), names[m.serverIndex], checkable = false)
+            })
+            Source.MATCH -> if (query.isBlank()) emptyList() else {
+                fun has(n: String) = n.lowercase().let { l -> words.all { it in l } }
+                repository.movieChannelMoviesMatching(query, LIST_LIMIT, us).filter { has(it.name) }
+                    .map { m -> PickRow("m${m.streamId}", m.name.trim(), null, checkable = false) } +
+                    (if (names.isEmpty()) emptyList() else repository.movieChannelMergedMoviesMatching(query, LIST_LIMIT, us).filter { has(it.name) }
+                        .map { m -> PickRow("m${m.serverIndex}:${m.streamId}", m.name.trim(), names[m.serverIndex], checkable = false) })
             }
-        }
-        Source.FAVORITES -> repository.movieChannelFavoriteMovies(movieChannels.usOnly).take(LIST_LIMIT).map { m ->
-            PickRow("f${m.streamId}", m.name.trim(), null, checkable = false)
-        }
-        Source.MATCH -> if (query.isBlank()) emptyList() else {
-            val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-            repository.movieChannelMoviesMatching(query, LIST_LIMIT, movieChannels.usOnly)
-                .filter { m -> val n = m.name.lowercase(); words.all { it in n } }
-                .map { m -> PickRow("m${m.streamId}", m.name.trim(), null, checkable = false) }
         }
     }
 
@@ -629,11 +656,18 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
     private suspend fun loadPickLabels() {
         val movies = draft.movieIds
         val series = draft.seriesIds
+        val extra = draft.pickedEntries.filter { it.serverIndex >= 0 }.groupBy { it.serverIndex }
         // Looked up off the main thread, kept on it (the map is the screen's).
         val found = try {
             withContext(Dispatchers.IO) {
                 repository.movieChannelMoviesByIds(movies).map { "v${it.streamId}" to it.name.trim() } +
-                    repository.movieChannelSeriesByIds(series).map { "s${it.seriesId}" to it.name.trim() }
+                    repository.movieChannelSeriesByIds(series).map { "s${it.seriesId}" to it.name.trim() } +
+                    extra.flatMap { (i, list) ->
+                        repository.movieChannelMergedMoviesByIds(i, list.filterIsInstance<CustomChannel.Companion.Entry.Movie>().map { it.streamId })
+                            .map { CustomChannel.Companion.Entry.Movie(it.streamId, i).sortKey to it.name.trim() } +
+                            repository.movieChannelMergedSeriesByIds(i, list.filterIsInstance<CustomChannel.Companion.Entry.Show>().map { it.seriesId })
+                                .map { CustomChannel.Companion.Entry.Show(it.seriesId, i).sortKey to it.name.trim() }
+                    }
             }
         } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
         found.forEach { (k, v) -> labels[k] = v }

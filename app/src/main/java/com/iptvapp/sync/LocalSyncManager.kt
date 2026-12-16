@@ -187,25 +187,49 @@ class LocalSyncManager @Inject constructor(
             // My Channels of the profile watching here (none without a main provider).
             val mine = try { movieChannels.customDefinitions() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
             if (mine.isNotEmpty()) {
-                put("customChannels", JSONArray(mine.map { it.toJson() }))
-                putCustomChannelNames(this, mine)
+                val out = mine.map { outgoing(it) }
+                put("customChannels", JSONArray(out.map { it.toJson() }))
+                putCustomChannelNames(this, out)
             }
         }
     }
 
     /**
-     * The titles of the movies and series [channels] picked and the names of their categories, so a
-     * device on another main provider can find the same ones there by name. Names only, never links.
+     * [c] as it's sent: its extra-provider picks numbered as this device's providers are now (the
+     * "providers" tags say which is which), and without its provider ties (login hashes stay here).
+     */
+    private suspend fun outgoing(c: com.iptvapp.data.moviechannels.CustomChannel): com.iptvapp.data.moviechannels.CustomChannel =
+        try { movieChannels.withCurrentServers(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { c }
+            .copy(servers = emptyMap())
+
+    /**
+     * The titles of the movies and series [channels] picked and the names of their categories (on
+     * every provider), so a device without the same provider can find them there by name. Names
+     * only, never links.
      */
     private suspend fun putCustomChannelNames(json: JSONObject, channels: List<com.iptvapp.data.moviechannels.CustomChannel>) {
         try {
-            val movies = channels.flatMap { it.movieIds }.distinct()
-            val shows = channels.flatMap { it.seriesIds }.distinct()
+            val entries = channels.flatMap { it.pickedEntries }.distinct()
             val picks = JSONObject()
-            movies.chunked(500).forEach { ids -> db.vodDao().getVodByIds(ids).forEach { picks.put("v${it.streamId}", it.name) } }
-            shows.chunked(500).forEach { ids -> db.seriesDao().getSeriesByIds(ids).forEach { picks.put("s${it.seriesId}", it.name) } }
+            entries.filter { it.serverIndex < 0 }.let { main ->
+                main.filterIsInstance<com.iptvapp.data.moviechannels.CustomChannel.Companion.Entry.Movie>().map { it.streamId }.chunked(500).forEach { ids -> db.vodDao().getVodByIds(ids).forEach { picks.put("v${it.streamId}", it.name) } }
+                main.filterIsInstance<com.iptvapp.data.moviechannels.CustomChannel.Companion.Entry.Show>().map { it.seriesId }.chunked(500).forEach { ids -> db.seriesDao().getSeriesByIds(ids).forEach { picks.put("s${it.seriesId}", it.name) } }
+            }
+            for ((i, list) in entries.filter { it.serverIndex >= 0 }.groupBy { it.serverIndex }) {
+                list.filterIsInstance<com.iptvapp.data.moviechannels.CustomChannel.Companion.Entry.Movie>().map { it.streamId }.chunked(500).forEach { ids ->
+                    db.mergedVodDao().getByIndexAndIds(i, ids).forEach { picks.put(com.iptvapp.data.moviechannels.CustomChannel.Companion.Entry.Movie(it.streamId, i).sortKey, it.name) }
+                }
+                list.filterIsInstance<com.iptvapp.data.moviechannels.CustomChannel.Companion.Entry.Show>().map { it.seriesId }.chunked(500).forEach { ids ->
+                    db.mergedSeriesDao().getByIndexAndIds(i, ids).forEach { picks.put(com.iptvapp.data.moviechannels.CustomChannel.Companion.Entry.Show(it.seriesId, i).sortKey, it.name) }
+                }
+            }
             val cats = JSONObject()
-            channels.flatMap { it.categoryIds }.distinct().forEach { id -> db.categoryDao().getCategoryById(id)?.let { cats.put(id, it.categoryName) } }
+            val keys = channels.flatMap { it.categoryIds }.distinct().map { com.iptvapp.data.moviechannels.CategoryKey.parse(it) }
+            keys.filter { it.serverIndex < 0 }.forEach { k -> db.categoryDao().getCategoryById(k.categoryId)?.let { cats.put(k.key, it.categoryName) } }
+            for ((i, list) in keys.filter { it.serverIndex >= 0 }.groupBy { it.serverIndex }) {
+                val names = db.mergedVodDao().getCategorySummaries(i).first().associate { it.categoryId to it.categoryName }
+                list.forEach { k -> names[k.categoryId]?.takeIf { it.isNotBlank() }?.let { cats.put(k.key, it) } }
+            }
             if (picks.length() > 0) json.put("customChannelPickNames", picks)
             if (cats.length() > 0) json.put("customChannelCategoryNames", cats)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -223,8 +247,7 @@ class LocalSyncManager @Inject constructor(
                 .put("syncedAt", System.currentTimeMillis())
                 .put("device", Build.MODEL)
                 .put("providers", JSONObject(providerTags(token)))
-                .put("customChannelSingle", channel.toJson())
-                .also { putCustomChannelNames(it, listOf(channel)) }
+                .also { o -> outgoing(channel).let { c -> o.put("customChannelSingle", c.toJson()); putCustomChannelNames(o, listOf(c)) } }
         }
 
     /** What applying My Channels from a payload did. */
@@ -248,7 +271,7 @@ class LocalSyncManager @Inject constructor(
      * and picks and categories are found here by title and category name
      * ([com.iptvapp.data.moviechannels.CustomChannelCrossProvider]).
      */
-    private suspend fun applyCustomChannels(json: JSONObject, samePrimary: Boolean): MyChannelsApplied? {
+    private suspend fun applyCustomChannels(json: JSONObject, localTags: Map<String, String>, remoteTags: Map<String, String>): MyChannelsApplied? {
         val CC = com.iptvapp.data.moviechannels.CustomChannel
         val single = json.optJSONObject("customChannelSingle")?.let { CC.fromJson(it) }
         val list = json.optJSONArray("customChannels")?.let { a ->
@@ -259,30 +282,40 @@ class LocalSyncManager @Inject constructor(
         val skipped = ArrayList<String>()
         var missedTitles = 0
         var byTitle = false
-        val incoming = if (samePrimary) received else {
-            val X = com.iptvapp.data.moviechannels.CustomChannelCrossProvider
-            val pickNames = json.optJSONObject("customChannelPickNames").toStringMap()
-            val catNames = json.optJSONObject("customChannelCategoryNames").toStringMap()
-            val movieCache = HashMap<String, Int?>()
-            val seriesCache = HashMap<String, Int?>()
-            var localCats: Map<String, String>? = null
-            suspend fun localCategory(name: String): String? {
-                val cats = localCats ?: db.categoryDao().getCategoriesByType("vod").first()
-                    .groupBy { X.normalize(it.categoryName) }.mapValues { it.value.first().categoryId }
-                    .also { localCats = it }
-                return cats[X.normalize(name)]
-            }
-            received.mapNotNull { c ->
-                if (!X.isProviderFree(c)) byTitle = true
-                val r = X.translate(c, pickNames, catNames,
-                    findMovie = { t -> movieCache.getOrPut(X.normalize(t)) { findLocalMovie(t) } },
-                    findSeries = { t -> seriesCache.getOrPut(X.normalize(t)) { findLocalSeries(t) } },
-                    findCategory = { n -> localCategory(n) },
-                )
-                // A channel left out is named on its own; its missing titles aren't counted again.
-                if (r.channel == null) skipped += c.name else missedTitles += r.missed
-                r.channel
-            }
+        val X = com.iptvapp.data.moviechannels.CustomChannelCrossProvider
+        // The sender's provider n is this device's provider m when their tags (keyed by the
+        // pairing) match: its picks keep their ids there. -1 is the main provider on either side.
+        val extraHere = repository.movieChannelExtraServers().mapTo(HashSet()) { it.index }
+        val serverMap = HashMap<Int, Int?>()
+        fun mapServer(theirs: Int): Int? = serverMap.getOrPut(theirs) {
+            val rt = remoteTags[theirs.toString()]?.takeIf { it.isNotEmpty() } ?: return@getOrPut null
+            val mine = localTags.entries.firstOrNull { HandoffCrypto.constantTimeEquals(it.value, rt) }?.key?.toIntOrNull() ?: return@getOrPut null
+            mine.takeIf { it == -1 || it in extraHere }
+        }
+        val pickNames = json.optJSONObject("customChannelPickNames").toStringMap()
+        val catNames = json.optJSONObject("customChannelCategoryNames").toStringMap()
+        val movieCache = HashMap<String, String?>()
+        val seriesCache = HashMap<String, String?>()
+        var localCats: Map<String, String>? = null
+        suspend fun localCategory(name: String): String? {
+            val cats = localCats ?: run {
+                // The main provider's categories first, then each extra provider's.
+                val main = db.categoryDao().getCategoriesByType("vod").first().map { X.normalize(it.categoryName) to it.categoryId }
+                val extra = repository.movieChannelMergedCategories().map { (i, id, n) -> X.normalize(n) to com.iptvapp.data.moviechannels.CategoryKey(i, id).key }
+                (main + extra).groupBy({ it.first }, { it.second }).mapValues { it.value.first() }
+            }.also { localCats = it }
+            return cats[X.normalize(name)]
+        }
+        val incoming = received.mapNotNull { c ->
+            val r = X.translate(c, pickNames, catNames, ::mapServer,
+                findMovie = { t -> movieCache.getOrPut(X.normalize(t)) { findLocalMovie(t, extraHere) } },
+                findSeries = { t -> seriesCache.getOrPut(X.normalize(t)) { findLocalSeries(t, extraHere) } },
+                findCategory = { n -> localCategory(n) },
+            )
+            if (r.byName > 0) byTitle = true
+            // A channel left out is named on its own; its missing titles aren't counted again.
+            if (r.channel == null) skipped += c.name else missedTitles += r.missed
+            r.channel
         }
         if (incoming.isEmpty()) {
             return MyChannelsApplied(0, 0, emptyList(), when (skipped.size) {
@@ -313,22 +346,36 @@ class LocalSyncManager @Inject constructor(
     private fun JSONObject?.toStringMap(): Map<String, String> =
         this?.let { o -> o.keys().asSequence().associateWith { o.optString(it) }.filterValues { it.isNotBlank() } }.orEmpty()
 
-    /** This device's main-provider movie with exactly [title] (case and spacing aside), if any. */
-    private suspend fun findLocalMovie(title: String): Int? {
+    /**
+     * The movie on this device with exactly [title] (case and spacing aside): its key on the main
+     * provider ("v12") if it's there, otherwise on the first extra provider in [extra] that has it
+     * ("v0:12"). The title as it is first (LIKE ignores case), then any spacing of the same words.
+     */
+    private suspend fun findLocalMovie(title: String, extra: Set<Int>): String? {
         val want = com.iptvapp.data.moviechannels.CustomChannelCrossProvider.normalize(title)
         fun same(name: String) = com.iptvapp.data.moviechannels.CustomChannelCrossProvider.normalize(name) == want
-        // The title as it is (LIKE ignores case), then any spacing of the same words.
-        return (db.vodDao().findByNameLike(want).firstOrNull { same(it.name) }
-            ?: db.vodDao().findByNameLike("%" + want.split(" ").joinToString("%") + "%").firstOrNull { same(it.name) })?.streamId
+        val spaced = "%" + want.split(" ").joinToString("%") + "%"
+        (db.vodDao().findByNameLike(want).firstOrNull { same(it.name) } ?: db.vodDao().findByNameLike(spaced).firstOrNull { same(it.name) })
+            ?.let { return "v${it.streamId}" }
+        for (i in extra.sorted()) {
+            (db.mergedVodDao().findByNameLike(i, want).firstOrNull { same(it.name) } ?: db.mergedVodDao().findByNameLike(i, spaced).firstOrNull { same(it.name) })
+                ?.let { return com.iptvapp.data.moviechannels.CustomChannel.Companion.Entry.Movie(it.streamId, i).sortKey }
+        }
+        return null
     }
 
     /** The same for a series (hidden ones aren't used). */
-    private suspend fun findLocalSeries(title: String): Int? {
+    private suspend fun findLocalSeries(title: String, extra: Set<Int>): String? {
         val want = com.iptvapp.data.moviechannels.CustomChannelCrossProvider.normalize(title)
         fun same(name: String) = com.iptvapp.data.moviechannels.CustomChannelCrossProvider.normalize(name) == want
-        // The title as it is (LIKE ignores case), then any spacing of the same words.
-        return (db.seriesDao().findByNameLike(want).firstOrNull { same(it.name) }
-            ?: db.seriesDao().findByNameLike("%" + want.split(" ").joinToString("%") + "%").firstOrNull { same(it.name) })?.seriesId
+        val spaced = "%" + want.split(" ").joinToString("%") + "%"
+        (db.seriesDao().findByNameLike(want).firstOrNull { same(it.name) } ?: db.seriesDao().findByNameLike(spaced).firstOrNull { same(it.name) })
+            ?.let { return "s${it.seriesId}" }
+        for (i in extra.sorted()) {
+            (db.mergedSeriesDao().findByNameLike(i, want).firstOrNull { same(it.name) } ?: db.mergedSeriesDao().findByNameLike(i, spaced).firstOrNull { same(it.name) })
+                ?.let { return com.iptvapp.data.moviechannels.CustomChannel.Companion.Entry.Show(it.seriesId, i).sortKey }
+        }
+        return null
     }
 
     suspend fun applySyncPayload(json: JSONObject, token: String): LocalSyncResult = withContext(Dispatchers.IO) {
@@ -553,7 +600,7 @@ class LocalSyncManager @Inject constructor(
             }
 
             // 8. My Channels.
-            val mine = applyCustomChannels(json, samePrimary)
+            val mine = applyCustomChannels(json, localTags, remoteTags)
 
             prefs.setLastSyncTime(System.currentTimeMillis())
             // Just one of My Channels, sent on purpose: say what happened to it.

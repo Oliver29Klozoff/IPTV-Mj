@@ -18,7 +18,7 @@ object CustomChannelEdits {
         if (c.picks.size >= CustomChannel.MAX_PICKS) {
             return Result.Refused("A channel can have up to ${CustomChannel.MAX_PICKS} picks. Add a whole category instead.")
         }
-        if (entry is CustomChannel.Companion.Entry.Show && c.seriesIds.size >= CustomChannel.MAX_SERIES) {
+        if (entry is CustomChannel.Companion.Entry.Show && c.seriesCount >= CustomChannel.MAX_SERIES) {
             return Result.Refused("A channel can have up to ${CustomChannel.MAX_SERIES} series.")
         }
         return Result.Ok(c.copy(picks = c.picks + entry.sortKey))
@@ -50,8 +50,8 @@ object CustomChannelEdits {
     /** What's chosen, in a line: "3 movies · 1 series · 2 categories · favorites · titles with "star wars"". */
     fun chosenSummary(c: CustomChannel): String {
         val parts = ArrayList<String>()
-        val movies = c.movieIds.size
-        val series = c.seriesIds.size
+        val movies = c.movieCount
+        val series = c.seriesCount
         if (movies > 0) parts += if (movies == 1) "1 movie" else "$movies movies"
         if (series > 0) parts += "$series series"
         if (c.categoryIds.isNotEmpty()) parts += if (c.categoryIds.size == 1) "1 category" else "${c.categoryIds.size} categories"

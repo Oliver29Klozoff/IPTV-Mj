@@ -1112,6 +1112,14 @@ interface MergedVodDao {
 
     @Query("SELECT * FROM merged_vod WHERE serverIndex = :serverIndex AND streamId = :streamId LIMIT 1")
     suspend fun getByIndexAndId(serverIndex: Int, streamId: Int): MergedVodEntity?
+
+    // My Channels: one extra provider's picked movies.
+    @Query("SELECT * FROM merged_vod WHERE serverIndex = :serverIndex AND streamId IN (:streamIds) AND isHidden = 0")
+    suspend fun getByIndexAndIds(serverIndex: Int, streamIds: List<Int>): List<MergedVodEntity>
+
+    // My Channels movie picker with nothing typed: the newest from the extra providers.
+    @Query("SELECT * FROM merged_vod WHERE isHidden = 0 ORDER BY added DESC, name ASC LIMIT :limit")
+    suspend fun getRecentlyAddedLimited(limit: Int): List<MergedVodEntity>
     // Handoff's accent-tolerant fallback (AppHandoffCatalog.likePattern): a bounded LIKE, used only when FTS finds nothing.
     @Query("SELECT * FROM merged_vod WHERE serverIndex = :serverIndex AND name LIKE :pattern AND isHidden = 0 LIMIT 200")
     suspend fun findByNameLike(serverIndex: Int, pattern: String): List<MergedVodEntity>
@@ -1204,6 +1212,14 @@ interface MergedSeriesDao {
 
     @Query("SELECT * FROM merged_series WHERE serverIndex = :serverIndex AND seriesId = :seriesId LIMIT 1")
     suspend fun getByIndexAndId(serverIndex: Int, seriesId: Int): MergedSeriesEntity?
+
+    // My Channels: one extra provider's picked series.
+    @Query("SELECT * FROM merged_series WHERE serverIndex = :serverIndex AND seriesId IN (:seriesIds) AND isHidden = 0")
+    suspend fun getByIndexAndIds(serverIndex: Int, seriesIds: List<Int>): List<MergedSeriesEntity>
+
+    // My Channels series picker with nothing typed: favorites first, then A–Z.
+    @Query("SELECT * FROM merged_series WHERE isHidden = 0 ORDER BY isFavorite DESC, name ASC LIMIT :limit")
+    suspend fun getFirstLimited(limit: Int): List<MergedSeriesEntity>
     // Handoff's accent-tolerant fallback (AppHandoffCatalog.likePattern): a bounded LIKE, used only when FTS finds nothing.
     @Query("SELECT * FROM merged_series WHERE serverIndex = :serverIndex AND name LIKE :pattern AND isHidden = 0 LIMIT 200")
     suspend fun findByNameLike(serverIndex: Int, pattern: String): List<MergedSeriesEntity>
