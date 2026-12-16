@@ -2,7 +2,7 @@ rules_version = '2';
 
 // Phase 1 Firestore rules for mktv-apk.
 //
-// Deploying this file changes only users/{uid} and codes/{code}.
+// Phase 1 changed only users/{uid} and codes/{code}. v8.35 adds mailboxes (below).
 // cast_sessions, watch_parties, playback_sessions, community_health events,
 // and rewatch_notes notes stay on the behavior of the deployed ruleset
 // 49be0297-4176-46e6-8cfb-5e536c688ffc (updated 2026-09-20): any signed-in
@@ -71,6 +71,35 @@ service cloud.firestore {
         && ((resource.data.keys().hasAll(['uid']) && resource.data.uid == request.auth.uid)
             || !storedCodeMatches(shortCode));
       allow delete: if false;
+    }
+
+    // ─── My Channels mailbox (v8.35) ──────────────────────────────────────────
+    // Send to TV when the phone can't reach the TV on Wi-Fi. The box name comes from a pairing
+    // secret Firestore never sees, and the item is AES-GCM locked with a key from the same secret
+    // (handoff/MailboxEnvelope.kt), so the database holds no channel, title or device detail.
+    // A signed-in client can leave an item in a box it can name, read that box and delete from it.
+    // Items can't be changed, and there is no listing across boxes (no collection-group rule).
+    function mailboxItem(box, item) {
+      let d = request.resource.data;
+      return request.auth != null
+        && box.matches('^[0-9a-f]{64}$')
+        && item.matches('^[0-9a-f]{32}$')
+        && d.keys().hasOnly(['v', 'n', 'c', 'at', 'exp'])
+        && d.keys().hasAll(['v', 'n', 'c', 'at', 'exp'])
+        && d.v is int && d.v == 1
+        && d.n is string && d.n.matches('^[0-9a-f]{24}$')
+        && d.c is string && d.c.size() >= 34 && d.c.size() <= 900000
+        && d.at is int && d.at > 0 && d.at < 4102444800000
+        && d.exp is timestamp && d.exp > request.time
+        && d.exp <= request.time + duration.value(8, 'd');
+    }
+
+    match /mailboxes/{box}/items/{item} {
+      allow create: if mailboxItem(box, item);
+      allow list: if request.auth != null && box.matches('^[0-9a-f]{64}$');
+      allow get: if request.auth != null;
+      allow update: if false;
+      allow delete: if request.auth != null && box.matches('^[0-9a-f]{64}$');
     }
 
     // ─── sync library ────────────────────────────────────────────────────────

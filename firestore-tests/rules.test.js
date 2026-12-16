@@ -260,6 +260,37 @@ function check(name, got, want) {
 
     check('the owner cannot delete their library', await call('DELETE', '/users/' + owner, owner), 403);
 
+    console.log('My Channels mailbox:');
+    const box = 'ab'.repeat(32);
+    const item = (id) => '/mailboxes/' + box + '/items/' + id;
+    const id1 = '0123456789abcdef'.repeat(2);
+    const id2 = 'fedcba9876543210'.repeat(2);
+    const soon = () => new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    const mail = (extra = {}) => doc({ v: 1, n: 'a1'.repeat(12), c: 'b2'.repeat(400), at: Date.now(), exp: soon(), ...extra });
+    check('a phone leaves a locked channel', await call('PATCH', item(id1), 'phone', mail()), 200);
+    check('signed out cannot leave one', await call('PATCH', item(id2), null, mail()), 403);
+    check('an extra field is refused', await call('PATCH', item(id2), 'phone', mail({ name: 'x' })), 403);
+    check('a missing field is refused', await call('PATCH', item(id2), 'phone',
+        doc({ v: 1, n: 'a1'.repeat(12), c: 'b2'.repeat(400), at: Date.now() })), 403);
+    check('a box name that is not a 64-hex digest is refused',
+        await call('PATCH', '/mailboxes/tv-living-room/items/' + id2, 'phone', mail()), 403);
+    check('an item id that is not 32 hex is refused', await call('PATCH', item('hello'), 'phone', mail()), 403);
+    check('an expiry past 8 days is refused', await call('PATCH', item(id2), 'phone',
+        mail({ exp: new Date(Date.now() + 9 * 24 * 3600 * 1000) })), 403);
+    check('an expiry in the past is refused', await call('PATCH', item(id2), 'phone',
+        mail({ exp: new Date(Date.now() - 1000) })), 403);
+    check('a blob over 900,000 characters is refused', await call('PATCH', item(id2), 'phone',
+        mail({ c: 'c'.repeat(900002) })), 403);
+    check('a ~400 KB channel fits', await call('PATCH', item(id2), 'phone', mail({ c: 'd'.repeat(800032) })), 200);
+    check('an item cannot be changed', await call('PATCH', item(id1), 'phone', mail()), 403);
+    check('the TV lists its box', await call('GET', '/mailboxes/' + box + '/items?pageSize=20', 'tv'), 200);
+    check('a box name that is not a digest cannot be listed', await call('GET', '/mailboxes/tv-living-room/items?pageSize=20', 'tv'), 403);
+    check('signed out cannot list', await call('GET', '/mailboxes/' + box + '/items?pageSize=20', null), 403);
+    check('no listing across every box', await call('POST', ':runQuery', 'attacker',
+        { structuredQuery: { from: [{ collectionId: 'items', allDescendants: true }], limit: 20 } }), 403);
+    check('the TV deletes what it added', await call('DELETE', item(id1), 'tv'), 200);
+    check('signed out cannot delete', await call('DELETE', item(id2), null), 403);
+
     console.log('\n' + pass + ' passed, ' + fail + ' failed');
     process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

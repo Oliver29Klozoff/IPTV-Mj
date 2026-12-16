@@ -27,18 +27,8 @@ object MyChannelTvSend {
     fun chooseTv(activity: Activity, name: String, onCancel: () -> Unit = {}, onPicked: (tv: Peer, host: String, port: Int) -> Unit) {
         val tvs = pairedTvs(activity)
         fun go(tv: Peer) {
-            val host = tv.lastHost
-            if (host.isNullOrBlank()) {
-                AlertDialog.Builder(activity)
-                    .setTitle("TV address unknown")
-                    .setMessage("Open Remote once so this phone knows where ${tv.label} is on your Wi-Fi.")
-                    .setPositiveButton("Open Remote") { _, _ -> openRemote(activity) }
-                    .setNegativeButton("Cancel", null)
-                    .setOnDismissListener { onCancel() }
-                    .show()
-                return
-            }
-            onPicked(tv, host, if (tv.lastPort > 0) tv.lastPort else com.iptvapp.remote.RemoteControlServer.PORT)
+            // No known address: it goes by the online mailbox (see send).
+            onPicked(tv, tv.lastHost.orEmpty(), if (tv.lastPort > 0) tv.lastPort else com.iptvapp.remote.RemoteControlServer.PORT)
         }
         when (tvs.size) {
             0 -> AlertDialog.Builder(activity)
@@ -61,6 +51,9 @@ object MyChannelTvSend {
         }
     }
 
+    /** No answer, or one that may be from another device now at the saved address. */
+    private val MAYBE_NOT_THIS_TV = setOf(0, 401, 404)
+
     /** The TV refused because it no longer knows this phone's pairing. */
     fun isNotPaired(res: LocalSyncResult): Boolean =
         !res.success && res.httpCode == 401 && res.refusal.equals("Not paired", ignoreCase = true)
@@ -81,7 +74,25 @@ object MyChannelTvSend {
         return true
     }
 
-    /** Sends [channel] to [tv]. */
-    suspend fun send(activity: Activity, tv: Peer, host: String, port: Int, channel: CustomChannel): LocalSyncResult =
-        com.iptvapp.sync.LocalSyncManager.get(activity).pushCustomChannel(host, port, tv.secret, channel)
+    /**
+     * Sends [channel] to [tv]: straight over Wi-Fi at [host] when the TV answers there, otherwise
+     * (another network, TV off, address unknown) left in the online mailbox for the TV to add the
+     * next time MKTV is open on it. Only answers that may not be from this TV go round: none, 401
+     * (another TV now at the saved address says "Not paired", or this one's clock is off) and 404
+     * (not MKTV at all). Any other refusal is this TV's and is shown as it is.
+     */
+    suspend fun send(activity: Activity, tv: Peer, host: String, port: Int, channel: CustomChannel): LocalSyncResult {
+        val sync = com.iptvapp.sync.LocalSyncManager.get(activity)
+        if (host.isNotBlank()) {
+            val direct = sync.pushCustomChannel(host, port, tv.secret, channel)
+            if (direct.success || direct.httpCode !in MAYBE_NOT_THIS_TV) return direct
+            val mailed = sync.mailCustomChannel(tv.label, tv.secret, channel)
+            return when {
+                !isNotPaired(direct) -> mailed
+                mailed.success -> mailed.copy(message = mailed.message + " If it doesn't show up, pair the TV again in Remote.")
+                else -> direct
+            }
+        }
+        return sync.mailCustomChannel(tv.label, tv.secret, channel)
+    }
 }
