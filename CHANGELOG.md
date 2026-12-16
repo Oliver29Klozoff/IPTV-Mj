@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.34 - 2026-12-16
+- **Fixed**: an extra provider's movies and series (Settings > Providers) now download on their
+  own, so My Channels can use them. Before, they only downloaded after a manual refresh on the
+  Providers tab. They download shortly after the app starts, or when you open Movie Channels or
+  My Channels, if they're missing or a day old.
+- Movie Channels' Refresh button refreshes the extra providers' movies and series too, and says
+  for each provider what downloaded or why it didn't.
+
 ## v8.33 - 2026-12-16
 - **New**: My Channels can play from your extra providers too (Settings > Providers). When you
   pick movies, series or categories, the extra providers' titles are listed too, with the
