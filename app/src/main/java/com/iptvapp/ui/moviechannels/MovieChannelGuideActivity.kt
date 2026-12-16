@@ -640,19 +640,43 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
                 b.tvMcpStatus.setTextColor(accent.start)
                 val into = now - slot.startMs
                 b.tvMcpNote.text = if (into < 60_000L) getString(R.string.movie_guide_note_now_start)
-                    else getString(R.string.movie_guide_note_now, MovieChannelGuide.durationLabel(into))
+                    else getString(R.string.movie_guide_note_now_actions, MovieChannelGuide.durationLabel(into))
+                b.btnMcpWatch.text = getString(R.string.movie_guide_watch_live)
                 RackAccent.paintFillButton(b.btnMcpWatch, accent)
                 b.btnMcpWatch.setOnClickListener {
                     d.dismiss()
                     watch(channel, slot, next)
+                }
+                // Already at its start: nothing to start over.
+                if (into >= 60_000L) {
+                    b.btnMcpStartOver.visibility = View.VISIBLE
+                    b.btnMcpStartOver.contentDescription = "Start ${title} from the beginning: the rest of the channel moves to follow"
+                    b.btnMcpStartOver.setOnClickListener {
+                        d.dismiss()
+                        playFromStart(channel, slot)
+                    }
                 }
             }
             is MovieChannelGuide.Action.Later -> {
                 b.tvMcpStatus.text = getString(R.string.movie_guide_starts, fmt.format(Date(slot.startMs)).uppercase(),
                     MovieChannelGuide.durationLabel(action.startsInMs).uppercase())
                 b.tvMcpStatus.setTextColor(getColor(R.color.rack_text))
-                b.tvMcpNote.text = getString(R.string.movie_guide_note_later, fmt.format(Date(slot.startMs)))
-                b.btnMcpWatch.visibility = View.GONE
+                b.tvMcpNote.text = getString(R.string.movie_guide_note_play_now)
+                b.btnMcpWatch.text = getString(R.string.movie_guide_play_now)
+                b.btnMcpWatch.contentDescription = "Play ${title} now: the rest of the channel's schedule moves to follow"
+                RackAccent.paintFillButton(b.btnMcpWatch, accent)
+                b.btnMcpWatch.setOnClickListener {
+                    d.dismiss()
+                    playFromStart(channel, slot)
+                }
+                if (!MovieChannelTips.seen(this, MovieChannelTips.PLAY_NOW)) {
+                    b.groupMcpTip.visibility = View.VISIBLE
+                    b.btnMcpTipOk.setOnClickListener {
+                        MovieChannelTips.markSeen(this, MovieChannelTips.PLAY_NOW)
+                        b.groupMcpTip.visibility = View.GONE
+                        b.btnMcpWatch.requestFocus()
+                    }
+                }
             }
             MovieChannelGuide.Action.Ended -> {
                 b.tvMcpStatus.text = getString(R.string.movie_guide_ended, fmt.format(Date(slot.endMs)).uppercase())
@@ -706,6 +730,34 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
             w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         (if (b.btnMcpWatch.visibility == View.VISIBLE) b.btnMcpWatch else b.btnMcpClose).requestFocus()
+    }
+
+    /**
+     * Start from beginning (on now) or Play now (coming up): [slot] plays from its start, and the
+     * channel's schedule moves to follow once it's playing ([MovieChannels.planShift]). If the
+     * schedule changed meanwhile, the guide is read again instead.
+     */
+    private fun playFromStart(channel: MovieChannels.Channel, slot: Slot) {
+        if (selection.select(channel.key) !is MovieChannelPeek.Selection.Decision.Tune) return
+        tuneJob = lifecycleScope.launch {
+            try {
+                val tune = try { movieChannels.planShift(channel, slot.startMs, expectId = slot.item.id) }
+                    catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
+                if (tune == null) {
+                    Toast.makeText(this@MovieChannelGuideActivity, getString(R.string.movie_guide_shift_failed, channel.name), Toast.LENGTH_LONG).show()
+                    loader.forget()
+                    adapter.redrawAll()
+                    binding.rvMcg.post { loadVisible() }
+                    return@launch
+                }
+                MovieChannelTips.markSeen(this@MovieChannelGuideActivity, MovieChannelTips.PLAY_NOW)
+                MovieChannelsActivity.rememberChannel(this@MovieChannelGuideActivity, channel.key)
+                startActivity(MovieChannelsActivity.playerIntent(this@MovieChannelGuideActivity, tune, tab = tab))
+            } finally {
+                selection.clearPending()
+            }
+        }
     }
 
     /**

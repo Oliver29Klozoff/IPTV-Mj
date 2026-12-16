@@ -38,10 +38,11 @@ class MovieChannelSearchActions(
         when (hit.kind) {
             SearchHit.Kind.MC_ON_AIR -> {
                 labels += "Watch now"; actions += { run { watchTitle(hit, restart = false) } }
-                labels += "Start over"; actions += { run { watchTitle(hit, restart = true) } }
+                labels += "Start from beginning"; actions += { run { watchTitle(hit, restart = true) } }
             }
             SearchHit.Kind.MC_COMING_UP -> {
-                labels += "Watch ${hit.channel.name} now"; actions += { run { watchChannel(hit) } }
+                if (item != null) { labels += "Play now"; actions += { run { playNow(hit) } } }
+                labels += "Watch ${hit.channel.name} live"; actions += { run { watchChannel(hit) } }
             }
             else -> { labels += "Watch now"; actions += { run { watchChannel(hit) } } }
         }
@@ -95,8 +96,25 @@ class MovieChannelSearchActions(
             return notOn(hit, channel, stillOn = playingSlot(channel, item) != null)
         }
         val slot = playingSlot(channel, item) ?: return notOn(hit, channel, stillOn = false)
-        val tune = movieChannels.startOver(channel, slot.startMs, clock)
+        // Saved by the player once it plays (a title that won't start leaves the schedule).
+        val tune = movieChannels.planShift(channel, slot.startMs, clock, expectId = item.id)
         if (tune == null || tune.title.id != item.id) return say("Couldn't start “${hit.title}” over. Try again.")
+        play(tune)
+    }
+
+    /**
+     * Play now: the title coming up plays from its start now, and the channel's schedule moves to
+     * follow. Its next airing on the schedule as it is now (the channel may have moved since the search).
+     */
+    private suspend fun playNow(hit: SearchHit.MovieChannelHit) {
+        val item = hit.item ?: return watchChannel(hit)
+        val channel = fresh(hit) ?: return gone(hit)
+        val now = clock()
+        val slots = (movieChannels.lineup(channel, now) + movieChannels.lineup(channel, movieChannels.nextScheduleDayMs(channel, now)))
+        val slot = slots.firstOrNull { it.item.id == item.id && it.endMs > now }
+            ?: return notOn(hit, channel, stillOn = false)
+        val tune = movieChannels.planShift(channel, slot.startMs, clock, expectId = item.id)
+            ?: return say("Couldn't play “${hit.title}” now. Try again.")
         play(tune)
     }
 
@@ -109,11 +127,11 @@ class MovieChannelSearchActions(
         val b = AlertDialog.Builder(activity)
             .setTitle("“${hit.title}”")
             .setMessage(
-                if (stillOn) "“${hit.title}” is ending on ${channel.name}. Start it over from the beginning?"
+                if (stillOn) "“${hit.title}” is ending on ${channel.name}. Start it from the beginning?"
                 else "“${hit.title}” is no longer on ${channel.name}."
             )
             .setNegativeButton(android.R.string.cancel, null)
-        if (stillOn) b.setPositiveButton("Start over") { _, _ -> run { watchTitle(hit, restart = true) } }
+        if (stillOn) b.setPositiveButton("Start from beginning") { _, _ -> run { watchTitle(hit, restart = true) } }
         else b.setPositiveButton("Watch ${channel.name}") { _, _ -> run { watchChannel(hit) } }
         b.show()
     }

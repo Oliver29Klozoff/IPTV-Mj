@@ -72,6 +72,45 @@
             android:textColor="@color/rack_text_secondary"
             android:textSize="13sp" />
 
+        <!-- First Play now: what it does (GOT IT hides it for good). -->
+        <LinearLayout
+            android:id="@+id/groupMcpTip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/rack_row_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="10dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvMcpTip"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="@font/barlow"
+                android:text="@string/movie_guide_play_now_tip"
+                android:textColor="@color/rack_text"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnMcpTipOk"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="10dp"
+                android:background="@drawable/rack_row_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:gravity="center"
+                android:letterSpacing="0.1"
+                android:paddingHorizontal="14dp"
+                android:text="GOT IT"
+                android:textColor="@color/rack_text"
+                android:textSize="14sp" />
+        </LinearLayout>
+
         <!-- Scrolls sideways on a narrow phone rather than squeezing the buttons. -->
         <HorizontalScrollView
             android:layout_width="match_parent"
@@ -98,6 +137,24 @@
                 android:paddingHorizontal="18dp"
                 android:text="@string/movie_guide_watch_now"
                 android:textSize="16sp" />
+
+            <!-- On now: this movie again from its start; the rest of the channel moves to follow. -->
+            <TextView
+                android:id="@+id/btnMcpStartOver"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/rack_row_bg"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow_condensed_bold"
+                android:gravity="center"
+                android:letterSpacing="0.1"
+                android:paddingHorizontal="18dp"
+                android:text="@string/movie_guide_start_beginning"
+                android:textColor="@color/rack_text"
+                android:textSize="16sp"
+                android:visibility="gone" />
 
             <!-- Not Interested: off automatic Movie Channels from tomorrow's schedule (Undo in a message). -->
             <TextView

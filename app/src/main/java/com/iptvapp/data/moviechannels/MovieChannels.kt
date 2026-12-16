@@ -105,8 +105,26 @@ class MovieChannels @Inject constructor(
         val next: MovieChannelSchedule.Slot<Title>?,
     )
 
-    /** What tuning [channel] in plays: [url] from [offsetMs] into it. */
-    data class Tune(val channel: Channel, val title: Title, val url: String, val offsetMs: Long, val slotStartMs: Long, val slotEndMs: Long)
+    /**
+     * What tuning [channel] in plays: [url] from [offsetMs] into it. [shift]: a schedule change
+     * (Start from beginning, Play now) the player saves once the title really starts.
+     */
+    data class Tune(
+        val channel: Channel,
+        val title: Title,
+        val url: String,
+        val offsetMs: Long,
+        val slotStartMs: Long,
+        val slotEndMs: Long,
+        val shift: Shift? = null,
+    )
+
+    /**
+     * A channel's schedule moved so a title starts now: [delayMs] is how far the channel's clock
+     * runs behind (+) or ahead (-) of its own schedule. [seq] orders changes: an older one never
+     * replaces a newer one. [scope] is the login and profile it was made for.
+     */
+    data class Shift(val channelKey: String, val delayMs: Long, val seq: Long, val scope: String)
 
     private val zone: ZoneId get() = ZoneId.systemDefault()
     private val lineups = object : LinkedHashMap<String, List<MovieChannelSchedule.Slot<Title>>>(64, 0.75f, true) {
@@ -274,12 +292,79 @@ class MovieChannels @Inject constructor(
         return "delay/${CustomChannelStore.hash(provider)}/${repository.movieChannelProfile()}/"
     }
 
-    /** Channel key → how far behind the clock it runs, for this login and profile. */
+    /**
+     * Channel key → how far behind (+) or ahead (-) of its own schedule it runs, for this login and
+     * profile. An out-of-range value (a damaged setting) counts as on schedule.
+     */
     private suspend fun delays(): Map<String, Long> {
         val prefix = delayPrefix() ?: return emptyMap()
         return settings.all.mapNotNull { (k, v) ->
-            if (!k.startsWith(prefix) || v !is Long || v <= 0L) null else k.removePrefix(prefix) to v
+            if (!k.startsWith(prefix) || v !is Long || v == 0L || kotlin.math.abs(v) > MAX_SHIFT_MS) null else k.removePrefix(prefix) to v
         }.toMap()
+    }
+
+    private val shiftLock = Mutex()
+    private var lastSeq = 0L
+
+    /** A number larger than any given before (also across restarts: it follows the clock). */
+    private fun nextSeq(): Long = synchronized(this) { maxOf(lastSeq + 1, System.currentTimeMillis() * 1000).also { lastSeq = it } }
+
+    /**
+     * Start from beginning (the title on now, [slotStartMs]) or Play now (a title coming up): that
+     * title plays from 0 now, and everything after it moves by the same amount, so the rotation
+     * carries on from it; titles skipped come round again in their turn. Nothing is saved here: the
+     * [Tune]'s [Shift] is saved by [commitShift] once playback starts, so a title that won't play
+     * leaves the schedule as it was. Null when the title isn't on [channel]'s schedule any more (it
+     * changed), the login changed, or it's further off than a schedule change can reach.
+     */
+    suspend fun planShift(
+        channel: Channel,
+        slotStartMs: Long,
+        clock: () -> Long = System::currentTimeMillis,
+        expectId: String? = null,
+        /** False (Start over): a title that hasn't begun yet (tuned in the last minute) keeps its time; the schedule never moves ahead. */
+        ahead: Boolean = true,
+    ): Tune? {
+        val provider = repository.movieChannelProvider() ?: return null
+        val prefix = delayPrefix() ?: return null
+        val asked = clock()
+        val slots = lineup(channel, if (slotStartMs > 0L) slotStartMs else asked)
+        val slot = slots.firstOrNull { slotStartMs > 0L && it.startMs == slotStartMs }
+            ?: (if (slotStartMs > 0L && expectId != null) null else MovieChannelSchedule.playingAt(slots, asked)) ?: return null
+        if (expectId != null && slot.item.id != expectId) return null
+        // Over: nothing to start. (Start from beginning and Play now are for now and later.)
+        if (slot.endMs <= asked) return null
+        val t = slot.item
+        val url = withContext(Dispatchers.IO) {
+            if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext)
+            else repository.getVodStreamUrl(t.vodStreamId, t.ext)
+        }
+        if (repository.movieChannelProvider() != provider || delayPrefix() != prefix) return null
+        // Everything is loaded: the title starts now.
+        val at = clock()
+        val delay = channel.delayMs + (at - slot.startMs).let { if (ahead) it else it.coerceAtLeast(0L) }
+        if (kotlin.math.abs(delay) > MAX_SHIFT_MS) return null
+        val moved = channel.copy(delayMs = delay)
+        val start = slot.startMs + (delay - channel.delayMs)
+        val shift = if (delay == channel.delayMs) null else Shift(channel.key, delay, nextSeq(), prefix)
+        return Tune(moved, t, url, 0L, start, start + (slot.endMs - slot.startMs), shift)
+    }
+
+    /**
+     * Saves [shift] (playback of its title started). False, and nothing changed, when a newer
+     * change to that channel was saved meanwhile.
+     */
+    suspend fun commitShift(shift: Shift): Boolean = shiftLock.withLock {
+        withContext(Dispatchers.IO) {
+            val seqKey = SEQ_PREFIX + shift.scope + shift.channelKey
+            if (settings.getLong(seqKey, 0L) >= shift.seq) return@withContext false
+            settings.edit()
+                .apply { if (shift.delayMs == 0L) remove(shift.scope + shift.channelKey) else putLong(shift.scope + shift.channelKey, shift.delayMs) }
+                .putLong(seqKey, shift.seq)
+                .commit()
+            _generation.value++
+            true
+        }
     }
 
     /**
@@ -295,26 +380,10 @@ class MovieChannels @Inject constructor(
         slotStartMs: Long,
         clock: () -> Long = System::currentTimeMillis,
     ): Tune? {
-        val provider = repository.movieChannelProvider() ?: return null
-        val prefix = delayPrefix() ?: return null
-        val asked = clock()
-        val slots = lineup(channel, if (slotStartMs > 0L) slotStartMs else asked)
-        val slot = slots.firstOrNull { slotStartMs > 0L && it.startMs == slotStartMs }
-            ?: MovieChannelSchedule.playingAt(slots, asked) ?: return null
-        val t = slot.item
-        val url = withContext(Dispatchers.IO) {
-            if (t.episodeId != null) repository.getSeriesEpisodeUrl(t.episodeId, t.ext)
-            else repository.getVodStreamUrl(t.vodStreamId, t.ext)
-        }
-        if (repository.movieChannelProvider() != provider) return null
-        // Everything is loaded: the title starts now.
-        val at = clock()
-        val delay = channel.delayMs + (at - slot.startMs).coerceAtLeast(0L)
-        settings.edit().putLong(prefix + channel.key, delay).commit()
-        _generation.value++
-        val moved = channel.copy(delayMs = delay)
-        val start = slot.startMs + (delay - channel.delayMs)
-        return Tune(moved, t, url, 0L, start, start + (slot.endMs - slot.startMs))
+        val tune = planShift(channel, slotStartMs, clock, ahead = false) ?: return null
+        // Saved straight away (the v8.29 way); the screens use planShift and save once it plays.
+        tune.shift?.let { commitShift(it) }
+        return tune
     }
 
     /** When the schedule day after the one on at [nowMs] begins on [channel]'s clock (its delay included). */
@@ -326,7 +395,8 @@ class MovieChannels @Inject constructor(
 
     /** Back on the channel's own schedule (as every other device shows it). */
     suspend fun backToSchedule(channel: Channel): Channel {
-        delayPrefix()?.let { settings.edit().remove(it + channel.key).commit() }
+        // Saved as a change of its own, so a Play now still starting can't undo it afterwards.
+        delayPrefix()?.let { commitShift(Shift(channel.key, 0L, nextSeq(), it)) }
         _generation.value++
         return channel.copy(delayMs = 0L)
     }
@@ -976,13 +1046,13 @@ class MovieChannels @Inject constructor(
      * for was left out (search then says schedules are still loading, not "no match").
      */
     suspend fun lineupComplete(channel: Channel, nowMs: Long): Boolean {
-        val at = nowMs - channel.delayMs.coerceAtLeast(0L)
-        val days = if (channel.delayMs <= 0L) listOf(at) else listOf(at, MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(at, zone), zone))
+        val at = nowMs - channel.delayMs
+        val days = if (channel.delayMs == 0L) listOf(at) else listOf(at, MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(at, zone), zone))
         return days.all { d -> lineupKey(channel, d)?.let { it !in incompleteLineups } ?: false }
     }
 
     suspend fun lineupKept(channel: Channel, nowMs: Long): Boolean {
-        if (channel.delayMs <= 0L) return dayKept(channel, nowMs)
+        if (channel.delayMs == 0L) return dayKept(channel, nowMs)
         val at = nowMs - channel.delayMs
         return dayKept(channel, at) && dayKept(channel, MovieChannelSchedule.nextDayStartMs(MovieChannelSchedule.dayStartMs(at, zone), zone))
     }
@@ -1022,7 +1092,7 @@ class MovieChannels @Inject constructor(
      */
     suspend fun lineup(channel: Channel, nowMs: Long): List<MovieChannelSchedule.Slot<Title>> {
         val delay = channel.delayMs
-        if (delay <= 0L) return dayLineup(channel, nowMs)
+        if (delay == 0L) return dayLineup(channel, nowMs)
         val at = nowMs - delay
         val first = dayLineup(channel, at)
         if (first.isEmpty()) return emptyList()
@@ -1305,6 +1375,13 @@ class MovieChannels @Inject constructor(
         const val EXTRA_ZAP = "movie_channel_zap"
         /** A sleep timer's bedtime (wall clock), carried to the next title's player. */
         const val EXTRA_SLEEP_AT = "movie_channel_sleep_at"
+        /** A schedule change ([Shift]) the player saves once its title starts playing. */
+        const val EXTRA_SHIFT_DELAY = "movie_channel_shift_delay"
+        const val EXTRA_SHIFT_SEQ = "movie_channel_shift_seq"
+        const val EXTRA_SHIFT_SCOPE = "movie_channel_shift_scope"
+        /** How far a channel's schedule can be moved either way (a week): beyond that it's back on schedule. */
+        const val MAX_SHIFT_MS = 7 * 24 * 3600_000L
+        private const val SEQ_PREFIX = "shiftseq/"
         /** The genre tab the channel was picked from: Up/Down in the player stays inside it. */
         const val EXTRA_TAB = "movie_channel_tab"
         const val MARATHON_EPISODES = 6

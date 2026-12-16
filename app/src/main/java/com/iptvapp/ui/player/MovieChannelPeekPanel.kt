@@ -48,6 +48,12 @@ class MovieChannelPeekPanel(
          * is already under way (nothing was started).
          */
         fun tune(channel: MovieChannels.Channel, tab: String?): Boolean
+        /**
+         * Start from beginning / Play now: the title [titleId] starting at [slotStartMs] on
+         * [channel] plays from its start, the channel's schedule moving to follow. False when a
+         * channel change is already under way.
+         */
+        fun playFromStart(channel: MovieChannels.Channel, slotStartMs: Long, titleId: String, tab: String?): Boolean
         /** The full Movie Channels list. */
         fun openMovieChannels()
         /** The panel is about to show: the player's own controls step aside. */
@@ -376,16 +382,40 @@ class MovieChannelPeekPanel(
         rows.getOrNull(highlightIndex)?.let { showDetail(it) }
     }
 
-    /** Held row: Not Interested in the movie on now there (from tomorrow's schedule). */
+    /**
+     * Held row: what's on there from its beginning, the next title now (the channel's schedule
+     * moving to follow either way), or Not Interested in the movie on now.
+     */
     private fun hold(channel: MovieChannels.Channel) {
         keepAlive()
         activity.lifecycleScope.launch {
-            val title = try { movieChannels.airing(channel)?.now?.item } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-            if (title == null || !com.iptvapp.ui.moviechannels.NotInterestedUi.offered(channel, title)) {
-                android.widget.Toast.makeText(activity, "Not Interested is for movies on automatic channels.", android.widget.Toast.LENGTH_SHORT).show()
+            val airing = try { movieChannels.airing(channel) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            if (!isOpen) return@launch
+            if (airing == null) {
+                android.widget.Toast.makeText(activity, "Nothing is playing on ${channel.name} right now.", android.widget.Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            com.iptvapp.ui.moviechannels.NotInterestedUi.mark(activity, movieChannels, title) { keepAlive() }
+            val labels = ArrayList<String>()
+            val actions = ArrayList<() -> Unit>()
+            val tab = tabs.getOrNull(tabIndex)?.id
+            fun play(slot: com.iptvapp.data.moviechannels.MovieChannelSchedule.Slot<MovieChannels.Title>) {
+                if (selection.select(channel.key) !is MovieChannelPeek.Selection.Decision.Tune && channel.key != host.playingKey()) return
+                close()
+                if (!host.playFromStart(channel, slot.startMs, slot.item.id, tab)) selection.clearPending()
+            }
+            labels += "Start “${MovieChannelPeek.titleOf(airing.now.item)}” from the beginning"; actions += { play(airing.now) }
+            airing.next?.let { next -> labels += "Play now: “${MovieChannelPeek.titleOf(next.item)}”"; actions += { play(next) } }
+            val title = airing.now.item
+            if (com.iptvapp.ui.moviechannels.NotInterestedUi.offered(channel, title)) {
+                labels += "Not interested in “${MovieChannelPeek.titleOf(title)}”"
+                actions += { com.iptvapp.ui.moviechannels.NotInterestedUi.mark(activity, movieChannels, title) { keepAlive() } }
+            }
+            androidx.appcompat.app.AlertDialog.Builder(activity)
+                .setTitle("CH ${channel.number} · ${channel.name}")
+                .setItems(labels.toTypedArray()) { _, i -> actions[i]() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .setOnDismissListener { keepAlive() }
+                .show()
         }
     }
 
@@ -400,11 +430,9 @@ class MovieChannelPeekPanel(
         b.tvPeekDetailTitle.text = show.title
         b.tvPeekDetailTime.text = "${adapter.clock(show.startMs)} – ${adapter.clock(show.endMs)}  ·  " +
             QuickPeek.remainingLabel(QuickPeek.minutesLeft(show.endMs, now))
-        // How to mark it Not Interested (movies on automatic channels only).
-        if (channel.kind != MovieChannels.Kind.CUSTOM && channel.kind != MovieChannels.Kind.SERIES) {
-            b.tvPeekDetailDesc.text = "Hold OK (or press and hold) for Not interested."
-            b.tvPeekDetailDesc.visibility = View.VISIBLE
-        } else b.tvPeekDetailDesc.visibility = View.GONE
+        // What holding the row offers.
+        b.tvPeekDetailDesc.text = "Hold OK (or press and hold) to start from the beginning or play the next one now."
+        b.tvPeekDetailDesc.visibility = View.VISIBLE
         val next = entry.shows.next
         if (next != null) {
             b.tvPeekDetailNext.text = activity.getString(R.string.quick_peek_next, adapter.clock(next.startMs), next.title)

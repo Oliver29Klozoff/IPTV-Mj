@@ -203,6 +203,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var movieChannelKey: String? = null
     private var movieChannelSlotStart = 0L
     private var movieChannelSlotEnd = 0L
+    /**
+     * Start from beginning / Play now: the channel's schedule change, saved once this title really
+     * plays (STATE_READY). If it never starts, the schedule stays as it was.
+     */
+    private var movieChannelPendingShift: com.iptvapp.data.moviechannels.MovieChannels.Shift? = null
+    private var movieChannelShiftFailShown = false
     /** The title this player was tuned to, as it was then (a refreshed schedule may differ). */
     private var movieChannelTitle: com.iptvapp.data.moviechannels.MovieChannels.Title? = null
     private var movieChannelTuning = false
@@ -661,6 +667,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         movieChannelSlotEnd = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLOT_END, 0L)
         movieChannelTitle = com.iptvapp.data.moviechannels.MovieChannels.titleOf(
             intent.getBundleExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_TITLE))
+        movieChannelPendingShift = movieChannelKey?.let { key ->
+            val seq = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SHIFT_SEQ, 0L)
+            val scope = intent.getStringExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SHIFT_SCOPE)
+            if (seq <= 0L || scope.isNullOrEmpty()) null
+            else com.iptvapp.data.moviechannels.MovieChannels.Shift(key, intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SHIFT_DELAY, 0L), seq, scope)
+        }
         // Arrived by changing channel: keep the controls down, as a live zap does.
         if (movieChannelKey != null && intent.getBooleanExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_ZAP, false)) {
             suppressOverlayOnReady = true
@@ -957,6 +969,24 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         startActivity(next)
     }
 
+    /** The title started: its Start from beginning / Play now is saved (unless a newer change was). */
+    private fun commitPendingMovieChannelShift() {
+        val shift = movieChannelPendingShift ?: return
+        movieChannelPendingShift = null
+        lifecycleScope.launch {
+            try { movieChannels.commitShift(shift) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {}
+        }
+    }
+
+    /** The title didn't start: its schedule change isn't saved, and the viewer is told why. */
+    private fun pendingMovieChannelShiftFailed() {
+        if (movieChannelPendingShift == null || movieChannelShiftFailShown) return
+        movieChannelShiftFailShown = true
+        Toast.makeText(this, "This movie isn't starting, so the channel's schedule wasn't changed.", Toast.LENGTH_LONG).show()
+    }
+
     /** Movie Channels' Start over (and Back to schedule once a channel runs behind it). */
     private fun setupMovieChannelStartOver() {
         val key = movieChannelKey ?: return
@@ -968,7 +998,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             val delay = try { movieChannels.channels().firstOrNull { it.key == key }?.delayMs ?: 0L }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { 0L }
-            binding.btnMcOnSchedule.visibility = if (delay > 0L) View.VISIBLE else View.GONE
+            binding.btnMcOnSchedule.visibility = if (delay != 0L || movieChannelPendingShift?.delayMs?.let { it != 0L } == true) View.VISIBLE else View.GONE
             val title = currentMovieChannelTitle()
             val channel = try { movieChannels.channels().firstOrNull { it.key == key } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
             binding.btnMcNotInterested.visibility =
@@ -1021,7 +1051,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                         // Tuned on the normal schedule first; the delay is dropped only once that worked.
                         back -> movieChannels.tune(channel.copy(delayMs = 0L))?.also { movieChannels.backToSchedule(channel) }
                         // The title this player shows (in a title's last minute that's already the next one).
-                        else -> movieChannels.startOver(channel, movieChannelSlotStart)
+                        // Saved by the new player once the title plays (a title that won't start leaves the schedule).
+                        else -> movieChannels.planShift(channel, movieChannelSlotStart, ahead = false)
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { null }
@@ -1053,6 +1084,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             override fun tune(channel: com.iptvapp.data.moviechannels.MovieChannels.Channel, tab: String?): Boolean =
                 tuneMovieChannelFromPeek(channel, tab)
 
+            override fun playFromStart(channel: com.iptvapp.data.moviechannels.MovieChannels.Channel, slotStartMs: Long, titleId: String, tab: String?): Boolean =
+                playMovieChannelFromStart(channel.key, slotStartMs, titleId, tab)
+
             override fun openMovieChannels() {
                 // Back to the list or guide this channel was picked from (usually right under this screen).
                 startActivity(
@@ -1077,6 +1111,35 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
      * already under way, such as the title ending, wins and this returns false). Nothing on there
      * says so and leaves this channel playing.
      */
+    /**
+     * Start from beginning / Play now from Quick Peek: [titleId] at [slotStartMs] on channel [key]
+     * from its start; the new player saves the schedule change once it plays.
+     */
+    private fun playMovieChannelFromStart(key: String, slotStartMs: Long, titleId: String, tab: String?): Boolean {
+        if (movieChannelKey == null || movieChannelTuning) return false
+        movieChannelTuning = true
+        movieChannelTuneJob = lifecycleScope.launch {
+            var opened = false
+            try {
+                val tune = try {
+                    // As listed now: its schedule may have moved since the panel opened.
+                    movieChannels.channels().firstOrNull { it.key == key }?.let { movieChannels.planShift(it, slotStartMs, expectId = titleId) }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return@launch
+                if (tune == null) {
+                    Toast.makeText(this@PlayerActivity, "The schedule changed meanwhile. Open Quick Peek again.", Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                openMovieChannelPlayer(tune, tab)
+                opened = true
+            } finally {
+                movieChannelTuning = false
+                if (!opened) moviePeek?.tuneFinished()
+            }
+        }
+        return true
+    }
+
     private fun tuneMovieChannelFromPeek(channel: com.iptvapp.data.moviechannels.MovieChannels.Channel, tab: String?): Boolean {
         if (movieChannelKey == null || movieChannelTuning) return false
         movieChannelTuning = true
@@ -3908,6 +3971,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                             Player.STATE_READY -> {
                                 if (channelSwitchJob?.isActive == true) return
                                 retryCount = 0
+                                commitPendingMovieChannelShift()
                                 if (zapPreloadWhenReady) {
                                     zapPreloadWhenReady = false
                                     scheduleZapPreload()
@@ -4012,6 +4076,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                         // in the local playlist, is not the channel failing.
                         if (timeshiftStarting || handleTimeshiftPlayerError(error)) return
                         binding.progressBuffering.visibility = View.GONE
+                        pendingMovieChannelShiftFailed()
                         // A busy account says nothing about this channel's own reliability.
                         if (!outcomeRecordedForThisPlayback && !com.iptvapp.util.StreamErrors.isAccountInUse(error)) {
                             outcomeRecordedForThisPlayback = true
