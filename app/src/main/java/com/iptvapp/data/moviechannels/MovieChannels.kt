@@ -1910,16 +1910,32 @@ class MovieChannels @Inject constructor(
      * at most every half hour unless the catalog, login, profile or filters changed.
      */
     fun refreshSmartSoon(force: Boolean = false) {
-        if (smartJob?.isActive == true) return
-        smartJob = refreshScope.launch {
-            try {
-                refreshAllSmart(force)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
+        synchronized(smartLaunch) {
+            if (smartJob?.isActive == true) {
+                // Asked again mid-pass (a refresh or a save landed): one more pass follows this one.
+                if (force) smartAgain = true
+                return
+            }
+            smartJob = refreshScope.launch {
+                var forced = force
+                while (true) {
+                    try {
+                        refreshAllSmart(forced)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                    }
+                    synchronized(smartLaunch) {
+                        if (!smartAgain) { smartJob = null; return@launch }
+                        smartAgain = false
+                    }
+                    forced = true
+                }
             }
         }
     }
+    private val smartLaunch = Any()
+    @Volatile private var smartAgain = false
 
     /** Whether a background pass is running (tests wait for it). */
     internal fun refreshSmartRunning(): Boolean = smartJob?.isActive == true
