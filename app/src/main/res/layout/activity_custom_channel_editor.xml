@@ -354,6 +354,13 @@
             android:layout_weight="1" />
 
         <TextView
+            android:id="@+id/btnCceSaveSend"
+            style="@style/CcButton"
+            android:contentDescription="Save this channel and send it to your TV"
+            android:text="SAVE &amp; SEND TO TV"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/btnCceNext"
             style="@style/CcPrimaryButton"
             android:layout_marginEnd="0dp"

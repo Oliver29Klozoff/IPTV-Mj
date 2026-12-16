@@ -106,6 +106,7 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         binding.btnCceClose.setOnClickListener { finish() }
         binding.btnCceBack.setOnClickListener { goBack() }
         binding.btnCceNext.setOnClickListener { goNext() }
+        binding.btnCceSaveSend.setOnClickListener { if (step == Step.PREVIEW && loaded && !saving) save(sendToTv = true) }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = goBack()
         })
@@ -202,6 +203,11 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
             else -> "SAVE CHANGES"
         }
         binding.btnCceNext.isEnabled = true
+        // Save & send: on the last step, when this phone has a TV to send to.
+        val canSend = step == Step.PREVIEW && MyChannelTvSend.pairedTvs(this).isNotEmpty()
+        binding.btnCceSaveSend.visibility = if (canSend) View.VISIBLE else View.GONE
+        binding.btnCceSaveSend.text = if (resources.configuration.screenWidthDp < 480) "SAVE & SEND" else "SAVE & SEND TO TV"
+        binding.btnCceSaveSend.isEnabled = true
         when (step) {
             Step.NAME -> if (focus) binding.etCceName.requestFocus()
             Step.CONTENT -> {
@@ -256,11 +262,13 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         showStep(focus = true)
     }
 
-    private fun save() {
+    /** Saves the channel; with [sendToTv], then sends the saved copy to a paired TV before closing. */
+    private fun save(sendToTv: Boolean = false) {
         val p = preview
         if (p == null || p.isEmpty || draft.hasNoSources) return
         saving = true
         binding.btnCceNext.isEnabled = false
+        binding.btnCceSaveSend.isEnabled = false
         if (originalContent != null && originalContent != draft.contentKey) {
             draft = draft.copy(createdDay = MovieChannelSchedule.dayNumber(MovieChannelSchedule.dayStartMs(System.currentTimeMillis(), ZoneId.systemDefault()), ZoneId.systemDefault()))
         }
@@ -269,17 +277,46 @@ class CustomChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                 if (isNew && movieChannels.customDefinitions().size >= CustomChannel.MAX_CHANNELS) null
                 else movieChannels.saveCustom(draft)
             } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-            saving = false
             if (saved == null) {
+                saving = false
                 binding.btnCceNext.isEnabled = true
+                binding.btnCceSaveSend.isEnabled = true
                 Toast.makeText(this@CustomChannelEditorActivity,
                     if (isNew) "Couldn't create the channel. You can have up to ${CustomChannel.MAX_CHANNELS}, and a provider must be signed in."
                     else "Couldn't save the channel.", Toast.LENGTH_LONG).show()
                 return@launch
             }
+            if (sendToTv) { sendSaved(saved); return@launch }
+            saving = false
             Toast.makeText(this@CustomChannelEditorActivity, if (isNew) "${saved.name} is on My Channels." else "Saved ${saved.name}.", Toast.LENGTH_SHORT).show()
-            setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_ID, saved.id).putExtra(EXTRA_CREATED, isNew))
-            finish()
+            closeSaved(saved)
+        }
+    }
+
+    private fun closeSaved(saved: CustomChannel) {
+        saving = false
+        setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_ID, saved.id).putExtra(EXTRA_CREATED, isNew))
+        finish()
+    }
+
+    /**
+     * Save & send: [saved] (already kept here) goes to the only paired TV, or the one picked. The
+     * editor closes once that's done, whatever the TV said; the channel stays saved either way.
+     */
+    private fun sendSaved(saved: CustomChannel) {
+        MyChannelTvSend.chooseTv(this, saved.name, onCancel = {
+            Toast.makeText(this, "Saved ${saved.name}. It wasn't sent.", Toast.LENGTH_SHORT).show()
+            closeSaved(saved)
+        }) { tv, host, port ->
+            Toast.makeText(this, "Saved. Sending \"${saved.name}\" to ${tv.label}…", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                val res = MyChannelTvSend.send(this@CustomChannelEditorActivity, tv, host, port, saved)
+                if (MyChannelTvSend.offerRepair(this@CustomChannelEditorActivity, tv, res) { closeSaved(saved) }) return@launch
+                Toast.makeText(this@CustomChannelEditorActivity,
+                    if (res.success) "Saved & sent \"${saved.name}\" to ${tv.label}."
+                    else "Saved ${saved.name}, but it wasn't sent: ${res.message}", Toast.LENGTH_LONG).show()
+                closeSaved(saved)
+            }
         }
     }
 

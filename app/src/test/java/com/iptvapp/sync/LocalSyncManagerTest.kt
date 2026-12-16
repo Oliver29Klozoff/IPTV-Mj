@@ -317,15 +317,16 @@ class LocalSyncManagerTest {
     }
 
     @Test
-    fun aSentChannelLandsOnlyOnTheSameMainProvider() = runBlocking {
+    fun aSentChannelWithUnmatchedTitlesIsSkippedOnAnotherMainProvider() = runBlocking {
         mc.updateCustom { emptyList() }
         val beamed = myChannel("Holiday Mix")
         val single = { primary: String -> JSONObject().put("device", "Pixel")
             .put("providers", JSONObject().put("-1", primary)).put("customChannelSingle", beamed.toJson()) }
 
+        // Another main provider, and no titles sent for its picks: nothing to match, so it's skipped.
         val other = sync.applySyncPayload(single("someone-elses-tag"), token)
         assertFalse(other.success)
-        assertTrue(other.message.contains("different main providers"))
+        assertTrue(other.message, other.message.contains("Couldn't match \"Holiday Mix\""))
         assertTrue(mc.customDefinitions().isEmpty())
 
         val same = sync.applySyncPayload(single(tag("http://provider.test", "user1")), token)
@@ -350,5 +351,84 @@ class LocalSyncManagerTest {
         assertTrue(result.success)
         assertTrue(result.message, result.message.contains("1 of My Channels"))
         assertEquals(listOf(mine.id, theirs.id), mc.customDefinitions().map { it.id })
+    }
+
+    // ---- My Channels between different main providers (Strong here, Trex on the phone) ----
+
+    private fun vod(id: Int, name: String) = com.iptvapp.data.local.entities.VodEntity(id, name, null, "40", null, "mkv", null)
+
+    @Test
+    fun titleWordsChannelLandsFromAnotherMainProvider() = runBlocking {
+        mc.updateCustom { emptyList() }
+        val starWars = com.iptvapp.data.moviechannels.CustomChannel(com.iptvapp.data.moviechannels.CustomChannel.newId(), "Star Wars", titleMatch = "Star Wars")
+        val p = JSONObject().put("device", "Pixel").put("providers", JSONObject().put("-1", "someone-elses-tag"))
+            .put("customChannelSingle", starWars.toJson())
+        val result = sync.applySyncPayload(p, token)
+        assertTrue(result.message, result.success)
+        assertTrue(result.message, result.message.startsWith("Added \"Star Wars\" to My Channels from Pixel"))
+        assertFalse(result.message, result.message.contains("matched by title"))
+        val landed = mc.customDefinitions().single()
+        assertEquals(starWars.id, landed.id)
+        assertEquals("Star Wars", landed.titleMatch)
+    }
+
+    @Test
+    fun picksAndCategoriesAreFoundByTitleOnAnotherMainProvider() = runBlocking {
+        mc.updateCustom { emptyList() }
+        // This device's catalog (its own ids).
+        db.vodDao().upsertVod(listOf(vod(701, "The Matrix"), vod(702, "John Wick"), vod(703, "the matrix reloaded")))
+        db.seriesDao().upsertSeries(listOf(com.iptvapp.data.local.entities.SeriesEntity(801, "Breaking Bad", null, null, null, null, "s")))
+        db.categoryDao().upsertCategories(listOf(com.iptvapp.data.local.entities.CategoryEntity("40", "Action Movies", 0, "vod")))
+        // The sender's ids, with their titles and category names. "Gone Film" isn't here.
+        val sent = com.iptvapp.data.moviechannels.CustomChannel(
+            com.iptvapp.data.moviechannels.CustomChannel.newId(), "Keanu",
+            picks = listOf("v3", "s4", "v5", "v6"), categoryIds = listOf("9"),
+            order = com.iptvapp.data.moviechannels.CustomChannel.Order.IN_ORDER,
+        )
+        val p = JSONObject().put("device", "Pixel").put("providers", JSONObject().put("-1", "someone-elses-tag"))
+            .put("customChannelSingle", sent.toJson())
+            .put("customChannelPickNames", JSONObject().put("v3", "John Wick").put("s4", "breaking  bad").put("v5", "Gone Film").put("v6", " THE MATRIX "))
+            .put("customChannelCategoryNames", JSONObject().put("9", "action movies"))
+        val result = sync.applySyncPayload(p, token)
+        assertTrue(result.message, result.success)
+        assertTrue(result.message, result.message.contains("(matched by title)"))
+        assertTrue(result.message, result.message.contains("1 of the titles aren't on this provider"))
+        val landed = mc.customDefinitions().single()
+        // Same order, this device's ids; the missing film is left out.
+        assertEquals(listOf("v702", "s801", "v701"), landed.picks)
+        assertEquals(listOf("40"), landed.categoryIds)
+        assertEquals(com.iptvapp.data.moviechannels.CustomChannel.Order.IN_ORDER, landed.order)
+    }
+
+    @Test
+    fun channelWithNothingFoundHereIsSkippedWithANote() = runBlocking {
+        mc.updateCustom { emptyList() }
+        val kept = mc.saveCustom(myChannel("Only Here"))!!
+        val gone = com.iptvapp.data.moviechannels.CustomChannel(com.iptvapp.data.moviechannels.CustomChannel.newId(), "Lost Films", picks = listOf("v3"), categoryIds = listOf("9"))
+        val words = com.iptvapp.data.moviechannels.CustomChannel(com.iptvapp.data.moviechannels.CustomChannel.newId(), "Matrix", titleMatch = "Matrix")
+        // A whole-list push: the matchable one lands, the other is named in the message.
+        val p = payload("someone-elses-tag", favorites = emptyMap())
+            .put("customChannels", JSONArray().put(gone.toJson()).put(words.toJson()))
+            .put("customChannelPickNames", JSONObject().put("v3", "Nowhere Film"))
+            .put("customChannelCategoryNames", JSONObject().put("9", "No Such Category"))
+        val result = sync.applySyncPayload(p, token)
+        assertTrue(result.message, result.success)
+        assertTrue(result.message, result.message.contains("Couldn't match \"Lost Films\""))
+        assertEquals(listOf(kept.id, words.id), mc.customDefinitions().map { it.id })
+    }
+
+    @Test
+    fun sentChannelsCarryTheirTitlesAndCategoryNames() = runBlocking {
+        mc.updateCustom { emptyList() }
+        db.vodDao().upsertVod(listOf(vod(1, "Heat")))
+        db.seriesDao().upsertSeries(listOf(com.iptvapp.data.local.entities.SeriesEntity(2, "Lost", null, null, null, null, "s")))
+        db.categoryDao().upsertCategories(listOf(com.iptvapp.data.local.entities.CategoryEntity("5", "Crime", 0, "vod")))
+        val saved = mc.saveCustom(myChannel("Crime Night", picks = listOf("v1", "s2")))!!
+        for (json in listOf(sync.buildSyncPayload(token), sync.buildCustomChannelPayload(token, saved))) {
+            val picks = json.getJSONObject("customChannelPickNames")
+            assertEquals("Heat", picks.getString("v1"))
+            assertEquals("Lost", picks.getString("s2"))
+            assertEquals("Crime", json.getJSONObject("customChannelCategoryNames").getString("5"))
+        }
     }
 }
