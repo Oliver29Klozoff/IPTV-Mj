@@ -1672,8 +1672,10 @@ class MovieChannels @Inject constructor(
             val facts = SmartRules.Facts(
                 key = key, title = MovieGenres.withoutLanguageTag(name), providerKey = if (serverIndex < 0) SmartRules.MAIN else serverKey,
                 year = year, rating = rating, categoryGenres = catGenres,
-                // A category that names a genre is the provider's genre for it: details only matter when it names none.
-                detailGenres = d?.genres?.takeIf { it.isNotEmpty() } ?: if (catGenres.isNotEmpty() && d == null) emptySet() else null,
+                // A category that names a genre is the provider's genre for it: details only matter when it names none,
+                // or when a genre is left out (an Action movie may be a horror film too).
+                detailGenres = d?.genres?.takeIf { it.isNotEmpty() }
+                    ?: if (catGenres.isNotEmpty() && d == null && rules.excludeGenres.isEmpty()) emptySet() else null,
                 actors = d?.actorKeys?.takeIf { it.isNotEmpty() }, directors = d?.directorKeys?.takeIf { it.isNotEmpty() },
                 detailsChecked = d != null,
             )
@@ -1956,7 +1958,8 @@ class MovieChannels @Inject constructor(
             val rules = def.rules ?: continue
             if (repository.movieChannelProvider() != provider) return
             var scan = scanSmart(rules)
-            if (scan.pending > 0 && (scan.needsPeople || scan.pending <= SMALL_PENDING)) {
+            // Bounded by the pass and the daily allowance, however many are waiting.
+            if (scan.pending > 0) {
                 if (learnSmart(scan, BACKGROUND_LOOKUPS) > 0) scan = scanSmart(rules)
             }
             val before = customStore.smartMatches(provider, profile, def).lastOrNull()
@@ -2139,8 +2142,6 @@ class MovieChannels @Inject constructor(
         const val DAILY_LOOKUPS = 1500
         /** Lookups one background pass makes for one channel. */
         private const val BACKGROUND_LOOKUPS = 150
-        /** Unknowns few enough to look up even when no actor or director is asked for. */
-        private const val SMALL_PENDING = 300
         /** A pass stops after this many lookups fail in a row (the provider is down or refusing). */
         private const val MAX_FAILURES_IN_A_ROW = 8
         /** Background passes at most this often unless the catalog changed. */

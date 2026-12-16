@@ -368,7 +368,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                 if (s == null) { binding.tvSbCount.text = "Couldn't read the movie list. Try again."; return@launch }
                 keepScan(r, s)
                 showPreview(s, looked, checking = false)
-                val worth = s.pending > 0 && (s.needsPeople || s.pending <= 300)
+                val worth = s.pending > 0
                 val left = movieChannels.smartLookupsLeft()
                 if (!worth || left <= 0 || round >= MAX_ROUNDS) { showPreview(s, looked, checking = false, outOfLookups = worth && left <= 0); break }
                 showPreview(s, looked, checking = true)

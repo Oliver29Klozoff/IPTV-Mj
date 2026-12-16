@@ -90,8 +90,8 @@ data class SmartRules(
         if (excludePhrases.any { phrase -> phrase.all { word -> SmartNames.hasWord(title, word) } }) return Verdict.NO
         val genresKnown = m.categoryGenres + m.detailGenres.orEmpty()
         if (excludeGenres.any { it in genresKnown }) return Verdict.NO
-        // Left-out genres: a movie whose category doesn't say waits for its details (never assumed fine).
-        if (excludeGenres.isNotEmpty() && m.detailGenres == null && m.categoryGenres.isEmpty() && !m.detailsChecked) unknown(Verdict.PENDING)
+        // Left-out genres: a movie waits for its details (never assumed fine from its category alone).
+        if (excludeGenres.isNotEmpty() && m.detailGenres == null && !m.detailsChecked) unknown(Verdict.PENDING)
         if (genres.isNotEmpty() && genres.none { it in genresKnown }) {
             if (m.detailGenres == null) unknown(if (m.detailsChecked) Verdict.MISSING else Verdict.PENDING) else return Verdict.NO
         }
