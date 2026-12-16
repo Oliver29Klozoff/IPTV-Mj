@@ -35,6 +35,8 @@ data class LocalSyncResult(
     val refusal: String = "",
     /** Left in the online mailbox: the TV adds it the next time MKTV is open there. */
     val queued: Boolean = false,
+    /** Applying failed on an error (not a refusal): worth trying again later. */
+    val retryable: Boolean = false,
 )
 
 /**
@@ -632,7 +634,7 @@ class LocalSyncManager @Inject constructor(
             )
         } catch (e: Exception) {
             Log.e(TAG, "applySyncPayload error", e)
-            LocalSyncResult(success = false, message = "Sync from $fromDevice failed")
+            LocalSyncResult(success = false, message = "Sync from $fromDevice failed", retryable = true)
         }
     }
 
@@ -696,7 +698,8 @@ class LocalSyncManager @Inject constructor(
     /**
      * Adds My Channels left in the online mailbox by the phones paired under [secrets] (this TV's
      * pairing secrets, RemoteControlServer.pairedTokens: the ones Wi-Fi sends are accepted with),
-     * then deletes them. Anything that isn't for this pairing, was changed, or is more
+     * then deletes them; one that hit an error while being added stays for the next check (until a
+     * week old). Anything that isn't for this pairing, was changed, or is more
      * than a week old is deleted unread. Returns what each one did, for the TV to show.
      */
     suspend fun collectMailbox(
@@ -714,7 +717,12 @@ class LocalSyncManager @Inject constructor(
                 for ((id, item) in items.sortedBy { it.second?.sentAtMs ?: 0L }) {
                     val payload = item?.let { com.iptvapp.handoff.MailboxEnvelope.open(secret, it, nowMs) }
                         ?.let { com.iptvapp.handoff.MailboxEnvelope.onlyMyChannel(it) }
-                    if (payload != null) out += applySyncPayload(payload, secret)
+                    if (payload != null) {
+                        val res = applySyncPayload(payload, secret)
+                        // An error here (not a refusal) leaves it for the next check, quietly.
+                        if (res.retryable) continue
+                        out += res
+                    }
                     try { mailboxStore.delete(box, id) }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (e: Exception) { Log.w(TAG, "mailbox delete failed: ${e.javaClass.simpleName}") }

@@ -74,14 +74,20 @@ object MyChannelTvSend {
     /**
      * Sends [channel] to [tv]: straight over Wi-Fi at [host] when the TV answers there, otherwise
      * (another network, TV off, address unknown) left in the online mailbox for the TV to add the
-     * next time MKTV is open on it. Only a TV saying it no longer knows this pairing stops that
-     * (see offerRepair): anything else answering at an old address may not be the TV at all.
+     * next time MKTV is open on it. A "Not paired" answer may come from another TV now at the saved
+     * address, so it still goes to the mailbox, with a hint to pair again if it never shows up.
      */
     suspend fun send(activity: Activity, tv: Peer, host: String, port: Int, channel: CustomChannel): LocalSyncResult {
         val sync = com.iptvapp.sync.LocalSyncManager.get(activity)
         if (host.isNotBlank()) {
             val direct = sync.pushCustomChannel(host, port, tv.secret, channel)
-            if (direct.success || isNotPaired(direct)) return direct
+            if (direct.success) return direct
+            val mailed = sync.mailCustomChannel(tv.label, tv.secret, channel)
+            return when {
+                !isNotPaired(direct) -> mailed
+                mailed.success -> mailed.copy(message = mailed.message + " If it doesn't show up, pair the TV again in Remote.")
+                else -> direct
+            }
         }
         return sync.mailCustomChannel(tv.label, tv.secret, channel)
     }

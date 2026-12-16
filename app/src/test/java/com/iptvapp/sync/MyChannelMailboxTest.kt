@@ -164,6 +164,16 @@ class MyChannelMailboxTest {
     }
 
     @Test
+    fun aChannelTheTvFailedToAddStaysForTheNextCheck() = runBlocking {
+        val saved = mc.saveCustom(myChannel("Bond Night"))!!
+        assertTrue(sync.mailCustomChannel("Living room", secret, saved, now).success)
+        // The TV's database fails while adding it: kept, and nothing shown.
+        db.close()
+        assertTrue(sync.collectMailbox(listOf(secret), now).isEmpty())
+        assertEquals(1, store.count())
+    }
+
+    @Test
     fun offlineSaysSoAndTheTvCarriesOn() = runBlocking {
         store.failing = true
         val saved = mc.saveCustom(myChannel("Bond Night"))!!
