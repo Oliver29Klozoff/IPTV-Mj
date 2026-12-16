@@ -1699,7 +1699,8 @@ class MovieChannels @Inject constructor(
                 kotlinx.coroutines.yield()
                 val (rows, next) = repository.movieChannelMoviePage(after, SMART_PAGE)
                 for (r in rows) {
-                    val cat = cats[r.categoryId] ?: continue
+                    // A category missing from the list (mid-refresh) only matters to genre rules; Kids-safe was applied by id above.
+                    val cat = cats[r.categoryId].orEmpty()
                     if (english != null && r.categoryId !in english) continue
                     judge("v${r.streamId}", -1, "", "", r.streamId, r.name, r.streamIcon, r.containerExtension, r.rating, r.added, cat)
                 }
