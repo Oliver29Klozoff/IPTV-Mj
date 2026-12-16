@@ -1,5 +1,20 @@
 # IPTV App - Changelog
 
+## v8.36 - 2026-12-16
+- **New**: Smart Channels. Make one of My Channels from rules instead of picking movies: actors,
+  directors, genres, decades or exact years, a minimum rating and words in the title, with any one
+  choice in a group enough and every group required. Advanced Filters leave out actors, genres or
+  title words and choose which providers to play from. Start from a preset (Actor Spotlight,
+  Decade Favorites, Horror Marathon and more) or describe it in your own words; MKTV shows how it
+  read your words before using them. The preview shows what matches, sorted your way, and you can
+  leave single movies out of that channel.
+- **New**: Smart Channels keep themselves up to date. New matching movies join from the next day's
+  schedule, so what's on now never changes under you. Actors and directors are learned a limited
+  number of movies a day, so actor channels grow over the first days. Nothing is guessed.
+- **New**: a channel nothing matches yet is saved switched off, and MKTV tells you when movies
+  match. SAVE & SEND TO TV sends the rules; the TV finds its own matches (a TV needs v8.36 to play it).
+- **New**: COPY on My Channels makes a copy of any channel to change.
+
 ## v8.35 - 2026-12-16
 - **New**: Send to TV and SAVE & SEND TO TV work when your phone isn't on the TV's Wi-Fi. The
   channel waits online, locked with your phone and TV's pairing, and appears on the TV the next
