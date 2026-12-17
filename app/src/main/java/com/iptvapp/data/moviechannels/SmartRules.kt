@@ -95,7 +95,10 @@ data class SmartRules(
         val v = ruleVerdict(m)
         // Left out by hand, or (picking by hand) not ticked: a real match that shows unticked, to tick again.
         val untick = m.key in excludedSet || (pickedSet != null && m.key !in pickedSet!!)
-        return if (v == Verdict.MATCH && untick) Verdict.EXCLUDED else v
+        if (v == Verdict.MATCH && untick) return Verdict.EXCLUDED
+        // Left out by hand once (so it matched then): it stays listed unticked while its details are unknown again.
+        if ((v == Verdict.PENDING || v == Verdict.MISSING) && m.key in excludedSet) return Verdict.EXCLUDED
+        return v
     }
 
     private fun ruleVerdict(m: Facts): Verdict {
