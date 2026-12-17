@@ -493,6 +493,11 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
 
     /** Unticks [m] (left out of this channel) or ticks it again; the row stays where it is. */
     private fun toggleExcluded(m: MovieChannels.SmartMovie, out: Boolean) {
+        val picks = rules.picked
+        if (!out && picks != null && picks.size >= SmartRules.MAX_PICKED) {
+            toast("You can tick up to %,d movies. Untick one first, or SELECT ALL.".format(SmartRules.MAX_PICKED))
+            return
+        }
         draft = draft.copy(rules = rules.withExcluded(m.key, out))
         val s = scan ?: return
         val moved = m.copy(verdict = if (out) SmartRules.Verdict.EXCLUDED else SmartRules.Verdict.MATCH)

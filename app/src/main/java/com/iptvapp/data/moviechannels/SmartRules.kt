@@ -81,7 +81,8 @@ data class SmartRules(
             .putList("xActors", excludeActors).putList("xGenres", excludeGenres).putList("xKeywords", excludeKeywords)
             .putList("providers", providers)
             .apply { if (withExcluded) putList("excluded", excluded) }
-            .apply { if (withExcluded && picked != null) putList("picked", picked) }
+            // Always written when picking by hand, even empty (empty = nothing ticked, not "all").
+            .apply { if (withExcluded && picked != null) put("picked", JSONArray(picked)) }
             .apply { if (preset.isNotEmpty()) put("preset", preset) }
     }
 
@@ -92,14 +93,14 @@ data class SmartRules(
      */
     fun verdict(m: Facts): Verdict {
         val v = ruleVerdict(m)
-        // Picked by hand: a match nobody ticked shows unticked, like one left out.
-        return if (v == Verdict.MATCH && pickedSet != null && m.key !in pickedSet!!) Verdict.EXCLUDED else v
+        // Left out by hand, or (picking by hand) not ticked: a real match that shows unticked, to tick again.
+        val untick = m.key in excludedSet || (pickedSet != null && m.key !in pickedSet!!)
+        return if (v == Verdict.MATCH && untick) Verdict.EXCLUDED else v
     }
 
     private fun ruleVerdict(m: Facts): Verdict {
         if (unsupported) return Verdict.NO
         if (providers.isNotEmpty() && m.providerKey !in providers) return Verdict.NO
-        if (m.key in excludedSet) return Verdict.EXCLUDED
         var unknown: Verdict? = null
         fun unknown(v: Verdict) { if (unknown != Verdict.PENDING) unknown = v }
         val title = SmartNames.key(m.title)

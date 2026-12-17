@@ -1856,7 +1856,8 @@ class MovieChannels @Inject constructor(
     private suspend fun keepMatches(def: CustomChannel, scan: SmartScan, provider: String, profile: String): SmartMatches {
         val today = today()
         val versions = customStore.smartMatches(provider, profile, def)
-        val keys = scan.matches.asSequence().take(SmartMatches.MAX_KEYS).map { it.key }.toList()
+        // Unticked matches are kept too (they're filtered out when it plays), so ticking one plays it at once.
+        val keys = (scan.matches.asSequence() + scan.excluded.asSequence()).take(SmartMatches.MAX_KEYS).map { it.key }.toList()
         val latest = versions.lastOrNull()
         val counting = SmartMatches.on(versions, today)
         val now = System.currentTimeMillis()
@@ -1987,11 +1988,11 @@ class MovieChannels @Inject constructor(
             val kept = smartLock.withLock { keepMatches(def, scan, provider, profile) }
             if (before?.keys != kept.keys) changed = true
             if (!def.enabled) {
-                if (before?.keys.isNullOrEmpty() && kept.keys.isNotEmpty())
+                if ((before?.total ?: 0) == 0 && kept.total > 0)
                     _refreshed.tryEmit("\u201c${def.name}\u201d now has %,d movies. Switch it on in My Channels.".format(kept.total))
                 continue
             }
-            if (kept.keys.isEmpty() && toldEmpty.add(matchKey(provider, profile, def))) {
+            if (kept.total == 0 && scan.excluded.isEmpty() && toldEmpty.add(matchKey(provider, profile, def))) {
                 _refreshed.tryEmit(if (scan.pending > 0) "“${def.name}”: no movies match yet. MKTV is still checking ${"%,d".format(scan.pending)} movies."
                     else "“${def.name}”: no movies on this device match its rules. Edit it to widen them.")
             }

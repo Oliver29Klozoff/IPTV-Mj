@@ -319,6 +319,7 @@ class SmartChannelBuilderTest {
         val json = r.toJson()
         assertEquals(2, json.getInt("v"))
         assertEquals(listOf("v1"), SmartRules.fromJson(json)!!.picked)
+        assertEquals(emptyList<String>(), SmartRules.fromJson(base.deselectAll().toJson())!!.picked)
         // Picks are hand choices, not content: the schedule start day stays.
         assertEquals(base.matchSignature, r.matchSignature)
         // Without picks it stays version 1.
