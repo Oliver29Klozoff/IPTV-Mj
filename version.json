@@ -1,7 +1,7 @@
 {
-  "versionCode": 674,
-  "versionName": "8.36",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.36/MKTV.apk",
+  "versionCode": 675,
+  "versionName": "8.37",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.37/MKTV.apk",
   "apkSha256": "5cd03f12174ddf5010050984f32ae9dce3b5f018c1ff3b1baaf056d7a13b4bca",
-  "changelog": "Smart Channels: make a channel from actors, directors, genres, decades and ratings. It keeps itself up to date."
+  "changelog": "Tick the movies you want when making a Smart Channel; Create channel now sits next to All."
 }

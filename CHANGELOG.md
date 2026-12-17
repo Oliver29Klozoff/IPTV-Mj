@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.37 - 2026-12-16
+- **Changed**: when you make a Smart Channel, the preview has a tick box on every movie instead of
+  a LEAVE OUT button. Select a movie to untick it and keep it off that channel, or select it again
+  to tick it. It stays where it is in the list.
+- **Changed**: on Movie Channels, ＋ CREATE CHANNEL now sits right next to the ALL tab.
+
 ## v8.36 - 2026-12-16
 - **New**: Smart Channels. Make one of My Channels from rules instead of picking movies: actors,
   directors, genres, decades or exact years, a minimum rating and words in the title, with any one
