@@ -193,7 +193,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         when (step) {
             Step.START -> go(Step.RULES)
             Step.RULES -> if (rules.isEmpty) toast("Choose at least one rule: an actor, director, genre, years, rating or title words.") else go(Step.PREVIEW)
-            Step.PREVIEW -> go(Step.SAVE)
+            Step.PREVIEW -> if (nothingTicked()) toast(NOTHING_TICKED) else go(Step.SAVE)
             Step.SAVE -> save(sendToTv = false)
         }
     }
@@ -610,6 +610,9 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         binding.etSbName.requestFocus()
     }
 
+    /** Picking by hand with nothing ticked: there'd be nothing to play. */
+    private fun nothingTicked(): Boolean = rules.picked?.isEmpty() == true
+
     /** The last scan, if it was for exactly these rules (and exclusions). */
     private fun currentScan(): MovieChannels.SmartScan? =
         scan?.takeIf { scanFor == rules.matchSignature + "|" + rules.handKey }
@@ -624,12 +627,14 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
             return
         }
         if (rules.isEmpty) { toast("Choose at least one rule first."); go(Step.RULES); return }
+        if (nothingTicked()) { toast(NOTHING_TICKED); go(Step.PREVIEW); return }
         saving = true
         binding.btnSbNext.isEnabled = false
         binding.btnSbSaveSend.isEnabled = false
         lifecycleScope.launch {
             val s = currentScan()
-            val off = isNew && s != null && s.matches.isEmpty()
+            // Off only when nothing matches the rules at all (unticked matches still count as matches).
+            val off = isNew && s != null && s.matches.isEmpty() && s.excluded.isEmpty()
             val def = draft.copy(name = name, rules = rules.cleaned(), enabled = if (off) false else draft.enabled,
                 // Today: the store keeps the old start day when the content is unchanged (a rename), else starts afresh.
                 createdDay = todayNumber())
@@ -912,6 +917,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         private const val FEW_MOVIES = 20
         private const val MAX_SHOWN = 1500
         private const val TICK_MARK = "\u2713 "
+        private const val NOTHING_TICKED = "Tick at least one movie, or SELECT ALL."
 
         fun createIntent(context: Context): Intent = Intent(context, SmartChannelEditorActivity::class.java)
         fun editIntent(context: Context, id: String): Intent = Intent(context, SmartChannelEditorActivity::class.java).putExtra(EXTRA_ID, id)
