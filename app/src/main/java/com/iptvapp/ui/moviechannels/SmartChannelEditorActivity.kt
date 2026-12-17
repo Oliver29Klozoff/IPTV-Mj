@@ -509,7 +509,8 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
 
         fun submit(matches: List<MovieChannels.SmartMovie>, excluded: List<MovieChannels.SmartMovie>) {
             // Ticked and unticked together, in the chosen order, so ticking never moves a row.
-            rows = sorted(matches + excluded).take(MAX_SHOWN)
+            // Every unticked one stays reachable (to tick again); only ticked ones are trimmed in huge channels.
+            rows = sorted(matches.take(MAX_SHOWN) + excluded)
             @Suppress("NotifyDataSetChanged") notifyDataSetChanged()
         }
 
