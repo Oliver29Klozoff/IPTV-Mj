@@ -1855,7 +1855,17 @@ class MovieChannels @Inject constructor(
      */
     private suspend fun keepMatches(def: CustomChannel, scan: SmartScan, provider: String, profile: String): SmartMatches {
         val today = today()
-        val versions = customStore.smartMatches(provider, profile, def)
+        var versions = customStore.smartMatches(provider, profile, def)
+        // Picked by hand: ticked movies join today's list at once (ticking is the viewer's own choice),
+        // even when today's list was capped before they were ticked.
+        if (def.rules?.picked != null) SmartMatches.on(versions, today)?.let { on ->
+            val held = on.keys.toHashSet()
+            val add = scan.matches.map { it.key }.filter { it !in held }
+            if (add.isNotEmpty()) {
+                customStore.saveSmartMatches(provider, profile, def, on.copy(keys = (add + on.keys).take(SmartMatches.MAX_KEYS)), today)
+                versions = customStore.smartMatches(provider, profile, def)
+            }
+        }
         // Unticked matches are kept too (they're filtered out when it plays), so ticking one plays it at once.
         val keys = (scan.matches.asSequence() + scan.excluded.asSequence()).take(SmartMatches.MAX_KEYS).map { it.key }.toList()
         val latest = versions.lastOrNull()
