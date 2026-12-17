@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.38 - 2026-12-17
+- **New**: SELECT ALL and DESELECT ALL in the Smart Channel preview. DESELECT ALL unticks every
+  movie so you can tick just the ones you want; then only those play, and new matching movies wait
+  for you to tick them. SELECT ALL goes back to playing every match. Ticked and unticked movies
+  stay together in the order you sorted them.
+- A Smart Channel with ticked-by-hand movies needs MKTV 8.38 on the TV you send it to (an older
+  MKTV shows it but plays nothing).
+
 ## v8.37 - 2026-12-16
 - **Changed**: when you make a Smart Channel, the preview has a tick box on every movie instead of
   a LEAVE OUT button. Select a movie to untick it and keep it off that channel, or select it again
