@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A movie in the Smart Channel preview: poster, title, year · rating · provider, and a button to
-     leave it out of this channel (or put it back). The button is the focusable part. -->
+<!-- A movie in the Smart Channel preview: poster, title, year · rating · provider, and a tick.
+     The whole row is the control: select it to untick the movie (left out of this channel) or tick it again. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="4dp"
     android:background="@drawable/rack_row_bg"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
     android:minHeight="64dp"
     android:orientation="horizontal"
@@ -49,9 +51,13 @@
     </LinearLayout>
 
     <TextView
-        android:id="@+id/btnSmToggle"
-        style="@style/CcButton"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="0dp"
-        android:text="LEAVE OUT" />
+        android:id="@+id/tvSmCheck"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="10dp"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:textColor="#FF000000"
+        android:textSize="20sp"
+        android:textStyle="bold" />
 </LinearLayout>

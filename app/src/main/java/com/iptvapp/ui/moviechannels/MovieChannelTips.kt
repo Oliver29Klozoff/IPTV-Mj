@@ -31,7 +31,7 @@ object MovieChannelTips {
         "• Any one choice inside a group is enough (Tom Hanks or Meg Ryan); every group you fill in must match (and a comedy, and from the 90s). For actors you can ask for all of them together instead.\n" +
         "• Or just describe it, like \u201c90s action movies with Bruce Willis rated over 7\u201d. MKTV shows how it read it before using it.\n\n" +
         "Actors and directors: providers only list them movie by movie, so MKTV checks a limited number of movies a day and the channel grows as it learns. Movies the provider says nothing about can't match people rules. Nothing is guessed.\n\n" +
-        "Keeping up to date: new movies that match join from the next day's schedule, so what's on today never changes under you. Movies you LEAVE OUT stay out of that channel only; Not Interested keeps a movie off all your channels. Kids profiles still only see movies for kids.\n\n" +
+        "Keeping up to date: new movies that match join from the next day's schedule, so what's on today never changes under you. Movies you untick in the preview stay out of that channel only; Not Interested keeps a movie off all your channels. Kids profiles still only see movies for kids.\n\n" +
         "SAVE & SEND TO TV sends the rules, not the movie list: the TV finds its own matches. A TV with an older MKTV shows the channel but plays nothing until it's updated."
 
     /** Someone made a Smart Channel: the tip about them isn't needed any more. */

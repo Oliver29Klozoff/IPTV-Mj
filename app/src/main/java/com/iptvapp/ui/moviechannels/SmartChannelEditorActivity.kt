@@ -384,13 +384,14 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun showPreview(s: MovieChannels.SmartScan, looked: Int, checking: Boolean, outOfLookups: Boolean = false) {
         val n = s.matches.size
-        binding.tvSbCount.text = when (n) { 0 -> "No movies match yet"; 1 -> "1 movie matches"; else -> "%,d movies match".format(n) }
+        binding.tvSbCount.text = countTitle(s)
         val lines = ArrayList<String>()
         if (checking) lines += "Checking movie details… %,d looked up so far.".format(looked)
         if (s.pending > 0) lines += "%,d more might match once their details are checked. MKTV keeps checking in the background and adds new matches from the next day's schedule.".format(s.pending)
         if (outOfLookups) lines += "Today's limit for checking movie details is used up; checking carries on tomorrow."
         if (s.missing > 0) lines += "%,d can't be checked: the provider doesn't say enough about them.".format(s.missing)
-        if (s.excluded.isNotEmpty()) lines += "${s.excluded.size} left out by you (at the bottom, with PUT BACK)."
+        if (n > 0 || s.excluded.isNotEmpty()) lines += if (s.excluded.isEmpty()) "Every movie is ticked. Select one to untick it and leave it out of this channel."
+            else "${s.excluded.size} unticked: they won't play on this channel. Select one again to tick it."
         binding.tvSbStatus.text = lines.joinToString("\n")
         val warn = when {
             n == 0 -> null
@@ -400,6 +401,21 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         binding.tvSbWarn.text = warn.orEmpty()
         binding.tvSbWarn.visibility = if (warn == null) View.GONE else View.VISIBLE
         adapter.submit(sorted(s.matches), s.excluded)
+    }
+
+    private fun countTitle(s: MovieChannels.SmartScan): String {
+        val n = s.matches.size
+        if (s.excluded.isNotEmpty()) return "%,d of %,d movies ticked".format(n, n + s.excluded.size)
+        return when (n) { 0 -> "No movies match yet"; 1 -> "1 movie matches"; else -> "%,d movies match".format(n) }
+    }
+
+    /** The count and the ticked/unticked line, without rebuilding the list (a tick changes only its own row). */
+    private fun showTicks(s: MovieChannels.SmartScan) {
+        binding.tvSbCount.text = countTitle(s)
+        val lines = binding.tvSbStatus.text.toString().lines().filterNot { it.startsWith("Every movie is ticked") || it.contains(" unticked: ") }
+        val tick = if (s.excluded.isEmpty()) "Every movie is ticked. Select one to untick it and leave it out of this channel."
+            else "${s.excluded.size} unticked: they won't play on this channel. Select one again to tick it."
+        binding.tvSbStatus.text = (lines.filter { it.isNotBlank() } + tick).joinToString("\n")
     }
 
     /** Nothing matched: says which rule is narrowing it most (by counting without each), never loosening anything itself. */
@@ -455,7 +471,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         Sort.PROVIDER -> list.sortedWith(compareBy<MovieChannels.SmartMovie> { it.serverIndex }.thenBy { it.name.lowercase(Locale.US) })
     }
 
-    /** Leaves [m] out of this channel (or puts it back); the list moves it without looking anything up again. */
+    /** Unticks [m] (left out of this channel) or ticks it again; the row stays where it is. */
     private fun toggleExcluded(m: MovieChannels.SmartMovie, out: Boolean) {
         draft = draft.copy(rules = rules.withExcluded(m.key, out))
         val s = scan ?: return
@@ -464,8 +480,8 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
             else s.copy(matches = (s.matches + moved).sortedWith(compareByDescending<MovieChannels.SmartMovie> { it.rating ?: -1.0 }.thenByDescending { it.year ?: 0 }.thenBy { it.name.lowercase(Locale.US) }),
                 excluded = s.excluded.filterNot { it.key == m.key })
         keepScan(rules, next)
-        showPreview(next, 0, checking = checkJob?.isActive == true)
-        toast(if (out) "Left out of this channel" else "Put back")
+        adapter.replace(moved)
+        showTicks(next)
     }
 
     private inner class MovieAdapter : RecyclerView.Adapter<MovieAdapter.Holder>() {
@@ -475,6 +491,14 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
             // The first few hundred: enough to see what it plays (the count above says the rest).
             rows = matches.take(MAX_SHOWN) + excluded
             @Suppress("NotifyDataSetChanged") notifyDataSetChanged()
+        }
+
+        /** Redraws [m]'s row in place (ticked or not), keeping focus and scroll where they are. */
+        fun replace(m: MovieChannels.SmartMovie) {
+            val i = rows.indexOfFirst { it.key == m.key }
+            if (i < 0) return
+            rows = rows.toMutableList().also { it[i] = m }
+            notifyItemChanged(i)
         }
 
         override fun getItemCount() = rows.size
@@ -489,12 +513,18 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                     m.year?.toString(),
                     m.rating?.let { "★ %.1f".format(Locale.US, it) },
                     if (m.serverIndex < 0) null else m.providerName.ifBlank { "Other provider" },
-                    if (out) "left out" else null,
                 ).joinToString(" · ")
-                b.root.alpha = if (out) 0.6f else 1f
-                b.btnSmToggle.text = if (out) "PUT BACK" else "LEAVE OUT"
-                b.btnSmToggle.contentDescription = (if (out) "Put back " else "Leave out ") + m.name
-                b.btnSmToggle.setOnClickListener { toggleExcluded(m, !out) }
+                b.tvSmTitle.alpha = if (out) 0.5f else 1f
+                b.tvSmSub.alpha = if (out) 0.5f else 1f
+                b.ivSmPoster.alpha = if (out) 0.4f else 1f
+                b.tvSmCheck.text = if (out) "" else "✓"
+                b.tvSmCheck.background = GradientDrawable().apply {
+                    cornerRadius = dp(6f).toFloat()
+                    if (out) setStroke(dp(2f), getColor(R.color.rack_text_secondary)) else setColor(getColor(R.color.oled_cyan_primary))
+                }
+                b.root.contentDescription = m.name + ", " + b.tvSmSub.text
+                ViewCompat.setStateDescription(b.root, if (out) "Not ticked: left out of this channel" else "Ticked: plays on this channel")
+                b.root.setOnClickListener { toggleExcluded(m, !out) }
                 Glide.with(b.ivSmPoster).load(m.icon).centerCrop().into(b.ivSmPoster)
             }
         }

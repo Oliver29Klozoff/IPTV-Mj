@@ -196,7 +196,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     /**
-     * ＋ Create channel and My Channels first, then one tab per genre channel after All (My Channels'
+     * My Channels and Preferences first, then ＋ Create channel beside All, then one tab per genre channel (My Channels'
      * own tab first among them). The tabs are left out when there are no genre or custom channels.
      */
     private fun buildTabs(genres: List<com.iptvapp.data.moviechannels.MovieGenres.Genre>) {
@@ -205,18 +205,19 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         row.removeAllViews()
         binding.scrollMovieChannelTabs.visibility = View.VISIBLE
         val dp = resources.displayMetrics.density
+        if (customCount > 0) row.addView(actionChip("✎ MY CHANNELS", ACTION_MANAGE, "Manage my channels: edit, reorder, turn off or delete", primary = false) {
+            myChannels.launch(CustomChannelsActivity.intent(this))
+        })
+        row.addView(actionChip("⚙ PREFERENCES", ACTION_PREFS, "Movie Channel Preferences: release years, decades, quality, decade channels and Not Interested", primary = false) {
+            smartPrefs.launch(MovieChannelPrefsActivity.intent(this))
+        })
+        // Create sits right before All, so it's next to the channels it adds to.
         row.addView(actionChip("＋ CREATE CHANNEL", ACTION_CREATE, "Create your own channel", primary = true) {
             if (customCount >= com.iptvapp.data.moviechannels.CustomChannel.MAX_CHANNELS) {
                 Toast.makeText(this, "You can have up to ${com.iptvapp.data.moviechannels.CustomChannel.MAX_CHANNELS} channels. Delete one in My Channels to make another.", Toast.LENGTH_LONG).show()
             } else MovieChannelTips.chooseKind(this,
                 smart = { myChannels.launch(SmartChannelEditorActivity.createIntent(this)) },
                 picked = { myChannels.launch(CustomChannelEditorActivity.createIntent(this)) })
-        })
-        if (customCount > 0) row.addView(actionChip("✎ MY CHANNELS", ACTION_MANAGE, "Manage my channels: edit, reorder, turn off or delete", primary = false) {
-            myChannels.launch(CustomChannelsActivity.intent(this))
-        })
-        row.addView(actionChip("⚙ PREFERENCES", ACTION_PREFS, "Movie Channel Preferences: release years, decades, quality, decade channels and Not Interested", primary = false) {
-            smartPrefs.launch(MovieChannelPrefsActivity.intent(this))
         })
         if (genres.isNotEmpty()) (listOf<Pair<String?, String>>(null to "All") + genres.map { it.id to it.name }).forEach { (id, name) ->
             val chip = android.widget.TextView(this).apply {
