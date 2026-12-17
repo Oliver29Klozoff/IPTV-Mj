@@ -40,6 +40,12 @@ data class SmartRules(
     val providers: List<String> = emptyList(),
     /** Movies left out of this channel only ([SmartRules.movieKey]), apart from the global Not Interested. */
     val excluded: List<String> = emptyList(),
+    /**
+     * Null: every match plays (less [excluded]). A list: only these matches play, as ticked by hand
+     * after DESELECT ALL; new matches wait to be ticked. Sent as rules version 2, so an older MKTV
+     * plays nothing rather than every match.
+     */
+    val picked: List<String>? = null,
     /** The preset it started from ("actor", "decade", ...); a label only. */
     val preset: String = "",
     /** Sent by a newer MKTV with rules this one can't read: plays nothing, and is passed on unchanged. */
@@ -60,9 +66,13 @@ data class SmartRules(
     val matchSignature: String
         get() = if (unsupported) "unsupported:" + raw.hashCode() else toJson(withExcluded = false).toString()
 
+    /** The hand choices (left out, or ticked): what a preview was worked out for, besides [matchSignature]. */
+    val handKey: String get() = excluded.joinToString(",") + "|" + (picked?.joinToString(",") ?: "all")
+
     fun toJson(withExcluded: Boolean = true): JSONObject {
         if (unsupported && raw != null) return try { JSONObject(raw) } catch (_: Exception) { JSONObject().put("v", VERSION + 1) }
-        return JSONObject().put("v", VERSION)
+        // Version 1 unless movies are picked by hand: MKTV 8.36 and 8.37 read version 1.
+        return JSONObject().put("v", if (picked != null && withExcluded) VERSION else 1)
             .putList("actors", actors).put("allActors", allActors)
             .putList("directors", directors).putList("genres", genres)
             .put("decades", JSONArray(decades))
@@ -71,6 +81,7 @@ data class SmartRules(
             .putList("xActors", excludeActors).putList("xGenres", excludeGenres).putList("xKeywords", excludeKeywords)
             .putList("providers", providers)
             .apply { if (withExcluded) putList("excluded", excluded) }
+            .apply { if (withExcluded && picked != null) putList("picked", picked) }
             .apply { if (preset.isNotEmpty()) put("preset", preset) }
     }
 
@@ -80,6 +91,12 @@ data class SmartRules(
      * Neither plays, but the preview counts them apart from real non-matches.
      */
     fun verdict(m: Facts): Verdict {
+        val v = ruleVerdict(m)
+        // Picked by hand: a match nobody ticked shows unticked, like one left out.
+        return if (v == Verdict.MATCH && pickedSet != null && m.key !in pickedSet!!) Verdict.EXCLUDED else v
+    }
+
+    private fun ruleVerdict(m: Facts): Verdict {
         if (unsupported) return Verdict.NO
         if (providers.isNotEmpty() && m.providerKey !in providers) return Verdict.NO
         if (m.key in excludedSet) return Verdict.EXCLUDED
@@ -132,6 +149,7 @@ data class SmartRules(
     }
 
     private val excludedSet: Set<String> by lazy { excluded.toHashSet() }
+    private val pickedSet: Set<String>? by lazy { picked?.toHashSet() }
     private val keywordPhrases: List<List<String>> by lazy { keywords.map { SmartNames.words(it) }.filter { it.isNotEmpty() } }
     private val excludePhrases: List<List<String>> by lazy { excludeKeywords.map { SmartNames.words(it) }.filter { it.isNotEmpty() } }
     private val actorKeys: List<String> by lazy { actors.map { SmartNames.key(it) }.filter { it.isNotEmpty() }.distinct() }
@@ -155,7 +173,11 @@ data class SmartRules(
         val base = if (parts.isEmpty()) "Movies" else "Movies " + parts.joinToString(", ")
         val from = if (providers.isEmpty()) "" else " From " + joinWords(providers.map(providerName), "and") + " only."
         val skip = if (leaveOut.isEmpty()) "" else " Leaves out movies " + leaveOut.joinToString("; ") + "."
-        val ex = if (excluded.isEmpty()) "" else " ${excluded.size} movie${if (excluded.size == 1) "" else "s"} left out by hand."
+        val ex = when {
+            picked != null -> " Only the ${picked.size} movie${if (picked.size == 1) "" else "s"} you ticked; new matches wait for you to tick them."
+            excluded.isEmpty() -> ""
+            else -> " ${excluded.size} movie${if (excluded.size == 1) "" else "s"} left out by hand."
+        }
         return "$base.$skip$from$ex"
     }
 
@@ -171,8 +193,18 @@ data class SmartRules(
     }
 
     /** One more channel-only exclusion (or one taken back). */
-    fun withExcluded(key: String, out: Boolean): SmartRules =
-        copy(excluded = if (out) (excluded + key).distinct().take(MAX_EXCLUDED) else excluded - key)
+    fun withExcluded(key: String, out: Boolean): SmartRules {
+        val ex = if (out) (excluded + key).distinct().take(MAX_EXCLUDED) else excluded - key
+        // Picking by hand: unticking takes it off the picks; ticking adds it (and clears any old leave-out).
+        if (picked != null) return copy(excluded = excluded - key, picked = if (out) picked - key else (picked + key).distinct().take(MAX_PICKED))
+        return copy(excluded = ex)
+    }
+
+    /** SELECT ALL: every match plays again (nothing left out by hand). */
+    fun selectAll(): SmartRules = copy(excluded = emptyList(), picked = null)
+
+    /** DESELECT ALL: nothing plays until movies are ticked by hand. */
+    fun deselectAll(): SmartRules = copy(excluded = emptyList(), picked = emptyList())
 
     /** Lists trimmed, de-duplicated and capped; nonsense values dropped. What's saved and sent. */
     fun cleaned(): SmartRules {
@@ -191,6 +223,7 @@ data class SmartRules(
             excludeGenres = ids(excludeGenres), excludeKeywords = names(excludeKeywords).map { it.take(MAX_WORDS_LEN) },
             providers = providers.filter { it.isNotBlank() }.distinct().take(MAX_NAMES),
             excluded = excluded.filter { MOVIE_KEY.matches(it) }.distinct().take(MAX_EXCLUDED),
+            picked = picked?.filter { MOVIE_KEY.matches(it) }?.distinct()?.take(MAX_PICKED),
             preset = preset.take(20),
         )
     }
@@ -216,10 +249,12 @@ data class SmartRules(
     enum class Verdict { MATCH, NO, EXCLUDED, PENDING, MISSING }
 
     companion object {
-        const val VERSION = 1
+        /** The newest rules this MKTV reads. 2 adds [picked]; without picks, 1 is written. */
+        const val VERSION = 2
         const val MAIN = "main"
         const val MAX_NAMES = 20
         const val MAX_EXCLUDED = 500
+        const val MAX_PICKED = 3000
         const val MAX_WORDS_LEN = 40
         private const val MAX_YEAR = 2100
         private val MOVIE_KEY = Regex("""^(v\d+|x[0-9a-f]{6,64}:\d+)$""")
@@ -245,6 +280,7 @@ data class SmartRules(
                 minRating = if (o.has("minRating")) o.optDouble("minRating").takeIf { !it.isNaN() } else null,
                 keywords = list("keywords"), excludeActors = list("xActors"), excludeGenres = list("xGenres"),
                 excludeKeywords = list("xKeywords"), providers = list("providers"), excluded = list("excluded"),
+                picked = if (o.has("picked")) list("picked") else null,
                 preset = o.optString("preset"),
             ).cleaned()
         }

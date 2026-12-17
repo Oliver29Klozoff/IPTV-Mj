@@ -280,6 +280,18 @@ class SmartChannelEngineTest {
     }
 
     @Test
+    fun aPickedChannelPlaysOnlyTicks() = runBlocking {
+        val m = mc()
+        val rules = SmartRules(genres = listOf("action")).deselectAll()
+        val none = m.scanSmart(rules)
+        assertTrue(none.matches.isEmpty())
+        val key = none.excluded.first { it.name == "The Terminator" }.key
+        val ticked = rules.withExcluded(key, false)
+        val c = m.saveSmart(smart(ticked), m.scanSmart(ticked))!!
+        assertEquals(setOf("The Terminator"), names(m.lineup(m.custom(c.id), july)))
+    }
+
+    @Test
     fun aChannelFromAnotherDeviceMatchesThisCatalog() = runBlocking {
         val m = mc()
         // Sent from a phone: rules only, no match list. It works one out from this catalog when it first plays.

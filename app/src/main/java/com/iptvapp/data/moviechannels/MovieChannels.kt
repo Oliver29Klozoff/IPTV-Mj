@@ -1686,7 +1686,8 @@ class MovieChannels @Inject constructor(
             val film = MovieGenres.sameFilmKey(name).ifEmpty { "#$key" }
             when (v) {
                 SmartRules.Verdict.MATCH -> { val held = best[film]; if (held == null || better(m, held)) best[film] = m }
-                SmartRules.Verdict.EXCLUDED -> if (excluded.size < SmartRules.MAX_EXCLUDED) excluded += m
+                // Unticked ones show in the preview (to tick again); after DESELECT ALL that can be every match.
+                SmartRules.Verdict.EXCLUDED -> if (excluded.size < SmartRules.MAX_PICKED) excluded += m
                 SmartRules.Verdict.PENDING -> { val held = unknown[film]; if (held == null || better(m, held)) unknown[film] = m }
                 SmartRules.Verdict.MISSING -> missing++
                 SmartRules.Verdict.NO -> Unit
@@ -1890,7 +1891,8 @@ class MovieChannels @Inject constructor(
         }
         val list = SmartMatches.on(versions, day) ?: return emptyList()
         val out = rules.excluded.toHashSet()
-        val keys = list.keys.filter { it !in out }
+        val picked = rules.picked?.toHashSet()
+        val keys = list.keys.filter { it !in out && (picked == null || it in picked) }
         val found = HashMap<String, PoolFilm>()
         // US ONLY applies at once, even to a list saved before it was switched on (as in the scan).
         val us = usOnly

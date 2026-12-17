@@ -103,6 +103,8 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         binding.btnSbBack.setOnClickListener { back() }
         binding.btnSbNext.setOnClickListener { next() }
         binding.btnSbSaveSend.setOnClickListener { save(sendToTv = true) }
+        binding.btnSbSelectAll.setOnClickListener { tickAll(true) }
+        binding.btnSbDeselectAll.setOnClickListener { tickAll(false) }
         binding.btnSbRead.setOnClickListener { readDescription() }
         binding.btnSbUseReading.setOnClickListener { reading?.let { r -> setRules(r.rules.copy(preset = "custom")); go(Step.RULES) } }
         binding.etSbDescribe.setOnEditorActionListener { _, id, _ -> if (id == EditorInfo.IME_ACTION_GO) { readDescription(); true } else false }
@@ -344,7 +346,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun keepScan(r: SmartRules, s: MovieChannels.SmartScan) {
         scan = s
-        scanFor = r.matchSignature + "|" + r.excluded.joinToString(",")
+        scanFor = r.matchSignature + "|" + r.handKey
     }
 
     // ---- Step 3: preview ----
@@ -378,7 +380,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                 round++
             }
             val s = scan ?: return@launch
-            if (s.matches.isEmpty() && !r.isEmpty) explainNothing(r)
+            if (s.matches.isEmpty() && s.excluded.isEmpty() && !r.isEmpty) explainNothing(r)
         }
     }
 
@@ -390,8 +392,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         if (s.pending > 0) lines += "%,d more might match once their details are checked. MKTV keeps checking in the background and adds new matches from the next day's schedule.".format(s.pending)
         if (outOfLookups) lines += "Today's limit for checking movie details is used up; checking carries on tomorrow."
         if (s.missing > 0) lines += "%,d can't be checked: the provider doesn't say enough about them.".format(s.missing)
-        if (n > 0 || s.excluded.isNotEmpty()) lines += if (s.excluded.isEmpty()) "Every movie is ticked. Select one to untick it and leave it out of this channel."
-            else "${s.excluded.size} unticked: they won't play on this channel. Select one again to tick it."
+        if (n > 0 || s.excluded.isNotEmpty()) lines += tickLine(s)
         binding.tvSbStatus.text = lines.joinToString("\n")
         val warn = when {
             n == 0 -> null
@@ -412,10 +413,29 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
     /** The count and the ticked/unticked line, without rebuilding the list (a tick changes only its own row). */
     private fun showTicks(s: MovieChannels.SmartScan) {
         binding.tvSbCount.text = countTitle(s)
-        val lines = binding.tvSbStatus.text.toString().lines().filterNot { it.startsWith("Every movie is ticked") || it.contains(" unticked: ") }
-        val tick = if (s.excluded.isEmpty()) "Every movie is ticked. Select one to untick it and leave it out of this channel."
-            else "${s.excluded.size} unticked: they won't play on this channel. Select one again to tick it."
-        binding.tvSbStatus.text = (lines.filter { it.isNotBlank() } + tick).joinToString("\n")
+        val lines = binding.tvSbStatus.text.toString().lines().filterNot { it.startsWith(TICK_MARK) }
+        binding.tvSbStatus.text = (lines.filter { it.isNotBlank() } + tickLine(s)).joinToString("\n")
+    }
+
+    /** The line about ticks (it starts with [TICK_MARK], so it can be swapped without the rest). */
+    private fun tickLine(s: MovieChannels.SmartScan): String = TICK_MARK + when {
+        rules.picked != null && s.matches.isEmpty() -> "Nothing is ticked. Select the movies you want on this channel."
+        rules.picked != null -> "Only ticked movies play. New matches wait for you to tick them."
+        s.excluded.isEmpty() -> "Every movie is ticked. Select one to untick it, or DESELECT ALL and tick just the ones you want."
+        else -> "${s.excluded.size} unticked: they won't play on this channel. Select one again to tick it."
+    }
+
+    /** SELECT ALL / DESELECT ALL: every movie in the list ticked, or none (then pick by hand). */
+    private fun tickAll(on: Boolean) {
+        draft = draft.copy(rules = if (on) rules.selectAll() else rules.deselectAll())
+        val s = scan ?: return
+        val all = s.matches + s.excluded
+        val next = if (on) s.copy(matches = all.map { it.copy(verdict = SmartRules.Verdict.MATCH) }, excluded = emptyList())
+            else s.copy(matches = emptyList(), excluded = all.map { it.copy(verdict = SmartRules.Verdict.EXCLUDED) })
+        keepScan(rules, next)
+        adapter.submit(sorted(next.matches), next.excluded)
+        showTicks(next)
+        binding.tvSbWarn.visibility = View.GONE
     }
 
     /** Nothing matched: says which rule is narrowing it most (by counting without each), never loosening anything itself. */
@@ -464,7 +484,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private fun sorted(list: List<MovieChannels.SmartMovie>): List<MovieChannels.SmartMovie> = when (sort) {
-        Sort.RATING -> list
+        Sort.RATING -> list.sortedWith(compareByDescending<MovieChannels.SmartMovie> { it.rating ?: -1.0 }.thenByDescending { it.year ?: 0 }.thenBy { it.name.lowercase(Locale.US) })
         Sort.TITLE -> list.sortedBy { it.name.lowercase(Locale.US) }
         Sort.YEAR -> list.sortedWith(compareByDescending<MovieChannels.SmartMovie> { it.year ?: 0 }.thenBy { it.name.lowercase(Locale.US) })
         Sort.NEWEST -> list.sortedByDescending { it.added }
@@ -488,8 +508,8 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         private var rows: List<MovieChannels.SmartMovie> = emptyList()
 
         fun submit(matches: List<MovieChannels.SmartMovie>, excluded: List<MovieChannels.SmartMovie>) {
-            // The first few hundred: enough to see what it plays (the count above says the rest).
-            rows = matches.take(MAX_SHOWN) + excluded
+            // Ticked and unticked together, in the chosen order, so ticking never moves a row.
+            rows = sorted(matches + excluded).take(MAX_SHOWN)
             @Suppress("NotifyDataSetChanged") notifyDataSetChanged()
         }
 
@@ -586,7 +606,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
 
     /** The last scan, if it was for exactly these rules (and exclusions). */
     private fun currentScan(): MovieChannels.SmartScan? =
-        scan?.takeIf { scanFor == rules.matchSignature + "|" + rules.excluded.joinToString(",") }
+        scan?.takeIf { scanFor == rules.matchSignature + "|" + rules.handKey }
 
     private fun save(sendToTv: Boolean) {
         if (saving) return
@@ -884,7 +904,8 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         private const val MAX_ROUNDS = 15
         /** Fewer movies than this: a warning that they'll repeat often (about two days' worth). */
         private const val FEW_MOVIES = 20
-        private const val MAX_SHOWN = 400
+        private const val MAX_SHOWN = 1500
+        private const val TICK_MARK = "\u2713 "
 
         fun createIntent(context: Context): Intent = Intent(context, SmartChannelEditorActivity::class.java)
         fun editIntent(context: Context, id: String): Intent = Intent(context, SmartChannelEditorActivity::class.java).putExtra(EXTRA_ID, id)
