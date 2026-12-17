@@ -120,7 +120,7 @@ class SmartChannelBuilderTest {
         // Exclusions aren't part of what it plays (an exclusion doesn't restart the channel).
         assertEquals(r.matchSignature, r.copy(excluded = emptyList()).matchSignature)
         assertNotEquals(r.matchSignature, r.copy(minRating = 6.0).matchSignature)
-        val newer = JSONObject(r.toJson().toString()).put("v", 2).put("mood", "cozy")
+        val newer = JSONObject(r.toJson().toString()).put("v", SmartRules.VERSION + 1).put("mood", "cozy")
         val u = SmartRules.fromJson(newer)!!
         assertTrue(u.unsupported)
         assertEquals(SmartRules.Verdict.NO, u.verdict(facts(actors = listOf("Tom Hanks"))))
@@ -301,5 +301,31 @@ class SmartChannelBuilderTest {
         assertEquals(SmartRules.Verdict.MATCH, r.verdict(f(emptySet(), setOf("drama"), true)))
         // Looked up, and the provider names no genre: nothing to leave it out for.
         assertEquals(SmartRules.Verdict.MATCH, r.verdict(f(emptySet(), null, true)))
+    }
+
+    @Test
+    fun deselectAllThenTickPlaysOnlyTheTickedOnes() {
+        fun f(key: String) = SmartRules.Facts(key, "Night Moves", "main", 1975, 7.0, setOf("thriller"), null, null, null, false)
+        val base = SmartRules(genres = listOf("thriller"))
+        assertEquals(SmartRules.Verdict.MATCH, base.verdict(f("v1")))
+        var r = base.deselectAll()
+        assertEquals(SmartRules.Verdict.EXCLUDED, r.verdict(f("v1")))
+        r = r.withExcluded("v1", false)
+        assertEquals(SmartRules.Verdict.MATCH, r.verdict(f("v1")))
+        assertEquals(SmartRules.Verdict.EXCLUDED, r.verdict(f("v2")))
+        // Ticking a non-match does not make it match.
+        assertEquals(SmartRules.Verdict.NO, r.verdict(f("v1").copy(categoryGenres = setOf("comedy"), detailGenres = setOf("comedy"), detailsChecked = true)))
+        // Sent as version 2 (MKTV 8.36/8.37 then play nothing rather than every match), and read back.
+        val json = r.toJson()
+        assertEquals(2, json.getInt("v"))
+        assertEquals(listOf("v1"), SmartRules.fromJson(json)!!.picked)
+        assertEquals(emptyList<String>(), SmartRules.fromJson(base.deselectAll().toJson())!!.picked)
+        // Picks are hand choices, not content: the schedule start day stays.
+        assertEquals(base.matchSignature, r.matchSignature)
+        // Without picks it stays version 1.
+        assertEquals(1, base.withExcluded("v9", true).toJson().getInt("v"))
+        assertEquals(null, r.selectAll().picked)
+        assertTrue(r.selectAll().excluded.isEmpty())
+        assertTrue(SmartRules.fromJson(JSONObject().put("v", 3))!!.unsupported)
     }
 }

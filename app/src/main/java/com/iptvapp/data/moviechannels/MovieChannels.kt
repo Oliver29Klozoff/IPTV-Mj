@@ -1686,7 +1686,8 @@ class MovieChannels @Inject constructor(
             val film = MovieGenres.sameFilmKey(name).ifEmpty { "#$key" }
             when (v) {
                 SmartRules.Verdict.MATCH -> { val held = best[film]; if (held == null || better(m, held)) best[film] = m }
-                SmartRules.Verdict.EXCLUDED -> if (excluded.size < SmartRules.MAX_EXCLUDED) excluded += m
+                // Unticked ones show in the preview (to tick again); after DESELECT ALL that can be every match.
+                SmartRules.Verdict.EXCLUDED -> if (excluded.size < SmartRules.MAX_UNTICKED_SHOWN) excluded += m
                 SmartRules.Verdict.PENDING -> { val held = unknown[film]; if (held == null || better(m, held)) unknown[film] = m }
                 SmartRules.Verdict.MISSING -> missing++
                 SmartRules.Verdict.NO -> Unit
@@ -1854,8 +1855,19 @@ class MovieChannels @Inject constructor(
      */
     private suspend fun keepMatches(def: CustomChannel, scan: SmartScan, provider: String, profile: String): SmartMatches {
         val today = today()
-        val versions = customStore.smartMatches(provider, profile, def)
-        val keys = scan.matches.asSequence().take(SmartMatches.MAX_KEYS).map { it.key }.toList()
+        var versions = customStore.smartMatches(provider, profile, def)
+        // Picked by hand: ticked movies join today's list at once (ticking is the viewer's own choice),
+        // even when today's list was capped before they were ticked.
+        if (def.rules?.picked != null) SmartMatches.on(versions, today)?.let { on ->
+            val held = on.keys.toHashSet()
+            val add = scan.matches.map { it.key }.filter { it !in held }
+            if (add.isNotEmpty()) {
+                customStore.saveSmartMatches(provider, profile, def, on.copy(keys = (add + on.keys).take(SmartMatches.MAX_KEYS)), today)
+                versions = customStore.smartMatches(provider, profile, def)
+            }
+        }
+        // Unticked matches are kept too (they're filtered out when it plays), so ticking one plays it at once.
+        val keys = (scan.matches.asSequence() + scan.excluded.asSequence()).take(SmartMatches.MAX_KEYS).map { it.key }.toList()
         val latest = versions.lastOrNull()
         val counting = SmartMatches.on(versions, today)
         val now = System.currentTimeMillis()
@@ -1890,7 +1902,8 @@ class MovieChannels @Inject constructor(
         }
         val list = SmartMatches.on(versions, day) ?: return emptyList()
         val out = rules.excluded.toHashSet()
-        val keys = list.keys.filter { it !in out }
+        val picked = rules.picked?.toHashSet()
+        val keys = list.keys.filter { it !in out && (picked == null || it in picked) }
         val found = HashMap<String, PoolFilm>()
         // US ONLY applies at once, even to a list saved before it was switched on (as in the scan).
         val us = usOnly
@@ -1985,11 +1998,11 @@ class MovieChannels @Inject constructor(
             val kept = smartLock.withLock { keepMatches(def, scan, provider, profile) }
             if (before?.keys != kept.keys) changed = true
             if (!def.enabled) {
-                if (before?.keys.isNullOrEmpty() && kept.keys.isNotEmpty())
+                if ((before?.total ?: 0) == 0 && kept.total > 0)
                     _refreshed.tryEmit("\u201c${def.name}\u201d now has %,d movies. Switch it on in My Channels.".format(kept.total))
                 continue
             }
-            if (kept.keys.isEmpty() && toldEmpty.add(matchKey(provider, profile, def))) {
+            if (kept.total == 0 && scan.excluded.isEmpty() && toldEmpty.add(matchKey(provider, profile, def))) {
                 _refreshed.tryEmit(if (scan.pending > 0) "“${def.name}”: no movies match yet. MKTV is still checking ${"%,d".format(scan.pending)} movies."
                     else "“${def.name}”: no movies on this device match its rules. Edit it to widen them.")
             }

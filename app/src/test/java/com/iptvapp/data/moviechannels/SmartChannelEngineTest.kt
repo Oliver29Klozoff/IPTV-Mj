@@ -280,6 +280,23 @@ class SmartChannelEngineTest {
     }
 
     @Test
+    fun aPickedChannelPlaysOnlyTicks() = runBlocking {
+        val m = mc()
+        val rules = SmartRules(genres = listOf("action")).deselectAll()
+        val none = m.scanSmart(rules)
+        assertTrue(none.matches.isEmpty())
+        val key = none.excluded.first { it.name == "The Terminator" }.key
+        // Saved with nothing ticked: plays nothing.
+        var c = m.saveSmart(smart(rules), none)!!
+        while (m.refreshSmartRunning()) kotlinx.coroutines.delay(20)
+        assertEquals(emptySet<String>(), names(m.lineup(m.custom(c.id), july)))
+        // Ticked later: it plays today, not only from tomorrow.
+        val ticked = rules.withExcluded(key, false)
+        c = m.saveSmart(c.copy(rules = ticked), m.scanSmart(ticked))!!
+        assertEquals(setOf("The Terminator"), names(m.lineup(m.custom(c.id), july)))
+    }
+
+    @Test
     fun aChannelFromAnotherDeviceMatchesThisCatalog() = runBlocking {
         val m = mc()
         // Sent from a phone: rules only, no match list. It works one out from this catalog when it first plays.
