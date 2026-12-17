@@ -366,9 +366,13 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
             var looked = 0
             var round = 0
             while (true) {
-                val s = try { movieChannels.scanSmart(r) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                // The ticks as they are now (they can change while this runs; the rules themselves can't here).
+                val cur = rules
+                val s = try { movieChannels.scanSmart(cur) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
                 if (s == null) { binding.tvSbCount.text = "Couldn't read the movie list. Try again."; return@launch }
-                keepScan(r, s)
+                // Ticked or unticked something meanwhile: this scan is out of date, so scan again.
+                if (cur.handKey != rules.handKey) continue
+                keepScan(cur, s)
                 showPreview(s, looked, checking = false)
                 val worth = s.pending > 0
                 val left = movieChannels.smartLookupsLeft()
@@ -392,6 +396,7 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
         if (s.pending > 0) lines += "%,d more might match once their details are checked. MKTV keeps checking in the background and adds new matches from the next day's schedule.".format(s.pending)
         if (outOfLookups) lines += "Today's limit for checking movie details is used up; checking carries on tomorrow."
         if (s.missing > 0) lines += "%,d can't be checked: the provider doesn't say enough about them.".format(s.missing)
+        if (s.excluded.size >= SmartRules.MAX_UNTICKED_SHOWN) lines += "Showing the first %,d unticked movies. Narrow the rules to see the rest.".format(SmartRules.MAX_UNTICKED_SHOWN)
         if (n > 0 || s.excluded.isNotEmpty()) lines += tickLine(s)
         binding.tvSbStatus.text = lines.joinToString("\n")
         val warn = when {

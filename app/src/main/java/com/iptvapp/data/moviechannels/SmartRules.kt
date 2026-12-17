@@ -256,6 +256,8 @@ data class SmartRules(
         const val MAX_NAMES = 20
         const val MAX_EXCLUDED = 500
         const val MAX_PICKED = 3000
+        /** Unticked matches a preview lists (after DESELECT ALL that can be every match). */
+        const val MAX_UNTICKED_SHOWN = 20000
         const val MAX_WORDS_LEN = 40
         private const val MAX_YEAR = 2100
         private val MOVIE_KEY = Regex("""^(v\d+|x[0-9a-f]{6,64}:\d+)$""")

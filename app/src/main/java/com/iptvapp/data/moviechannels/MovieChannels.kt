@@ -1687,7 +1687,7 @@ class MovieChannels @Inject constructor(
             when (v) {
                 SmartRules.Verdict.MATCH -> { val held = best[film]; if (held == null || better(m, held)) best[film] = m }
                 // Unticked ones show in the preview (to tick again); after DESELECT ALL that can be every match.
-                SmartRules.Verdict.EXCLUDED -> if (excluded.size < SmartRules.MAX_PICKED) excluded += m
+                SmartRules.Verdict.EXCLUDED -> if (excluded.size < SmartRules.MAX_UNTICKED_SHOWN) excluded += m
                 SmartRules.Verdict.PENDING -> { val held = unknown[film]; if (held == null || better(m, held)) unknown[film] = m }
                 SmartRules.Verdict.MISSING -> missing++
                 SmartRules.Verdict.NO -> Unit
