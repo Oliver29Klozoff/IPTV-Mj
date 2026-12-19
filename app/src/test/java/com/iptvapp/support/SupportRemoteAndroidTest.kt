@@ -126,6 +126,33 @@ class SupportRemoteAndroidTest {
     }
 
     @Test
+    fun aRelabelledItemIsntTappedBeforeTheNextScreenCheck() {
+        val (_, root) = screen()
+        val sc = SupportRemoteAndroid.screen()
+        (root.getChildAt(0) as Button).text = "Delete everything"
+        assertTrue(SupportRemoteAndroid.tap(sc.id, 0) is PressResult.Refused)
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
+    fun aConfirmedItemThatWasDisabledMeanwhileIsntPressed() {
+        val (_, root) = screen()
+        val sc = SupportRemoteAndroid.screen()
+        val r = SupportRemoteAndroid.tap(sc.id, sc.items.indexOfFirst { it.label == "Log out" }) as PressResult.Confirm
+        root.getChildAt(1).isEnabled = false
+        assertNotNull(SupportRemoteAndroid.confirm(r.token))
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
+    fun anUnchangedScreenStillTaps() {
+        screen()
+        val sc = SupportRemoteAndroid.screen()
+        assertEquals(PressResult.Done, SupportRemoteAndroid.tap(sc.id, sc.items.indexOfFirst { it.label == "Playback" }))
+        assertEquals(listOf("Playback"), clicks)
+    }
+
+    @Test
     fun backCantCloseMktvsLastScreen() {
         val (activity, _) = screen()
         if (activity.isTaskRoot) assertTrue(SupportRemoteAndroid.press(SupportKey.BACK) is PressResult.Refused)

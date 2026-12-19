@@ -190,7 +190,13 @@ object SupportRemoteAndroid {
     fun tap(id: Int, index: Int): PressResult {
         val activity = FamilySupport.frontActivity()
         lock(activity)?.let { return PressResult.Refused(it) }
-        if (id != last?.id) return PressResult.Refused("Their screen changed. Try again.")
+        val seen = last
+        if (seen == null || id != seen.id) return PressResult.Refused("Their screen changed. Try again.")
+        // Read it again now: the item must still be the one the helper picked.
+        val now = screen()
+        if (now.items.size != seen.items.size || now.items.getOrNull(index)?.label != seen.items.getOrNull(index)?.label) {
+            return PressResult.Refused("Their screen changed. Try again.")
+        }
         val v = views.getOrNull(index)?.get()
         if (v == null || !v.isShown || !v.isEnabled) return PressResult.Refused("That's no longer on their screen.")
         if (v is EditText) return PressResult.Refused("Typing is something they need to do themselves.")
@@ -202,7 +208,7 @@ object SupportRemoteAndroid {
     fun confirm(token: String): String? {
         val v = pending.remove(token)?.get() ?: return "That's no longer on their screen."
         val activity = FamilySupport.frontActivity()
-        if (activity == null || v.rootView !== activity.window.decorView || !v.isShown) return "That's no longer on their screen."
+        if (activity == null || v.rootView !== activity.window.decorView || !v.isShown || !v.isEnabled) return "That's no longer on their screen."
         // The screen may have changed while they were asked (a password field, a login). Their own
         // Yes/No may still be closing, so window focus isn't checked here.
         lock(activity, ignoreFocus = true)?.let { return it }
