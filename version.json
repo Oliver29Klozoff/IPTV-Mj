@@ -1,7 +1,7 @@
 {
-  "versionCode": 678,
-  "versionName": "8.40",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.40/MKTV.apk",
-  "apkSha256": "774a73d2f345781e141ec1679591ea0f3bba06b8b62b6a1cc47b7c0b391aef7c",
-  "changelog": "Remote Control in Family Support: let someone you trust move around MKTV for you. Logins stay hidden, risky steps ask you first, and you can stop it any time."
+  "versionCode": 679,
+  "versionName": "8.41",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.41/MKTV.apk",
+  "apkSha256": "2f15fb7a96c476c3794ef3dca98c0fb7413533c67e447bf12b1fe5ce656c037b",
+  "changelog": "Family Support now always shows the person helping as \"MKTV rep\"."
 }
