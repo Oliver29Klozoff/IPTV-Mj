@@ -102,6 +102,113 @@ service cloud.firestore {
       allow delete: if request.auth != null && box.matches('^[0-9a-f]{64}$');
     }
 
+    // ─── Family Support (v8.39) ──────────────────────────────────────────────
+    // A person who needs help makes a short-lived session named by a hash of a 9-digit code
+    // they read to their helper. The helper claims it once (st open -> asked) with a public key;
+    // the person must allow it (asked -> live) on their own screen, and either side can end it.
+    // Members are named by a SHA-256 of their sign-in id, never the id itself, so a stranger
+    // who guesses a code learns nothing that opens anything else. Messages are AES-GCM locked
+    // with an ECDH key only the two devices hold (support/SupportCrypto.kt). Nothing can be
+    // listed across sessions, and nothing outlives its expiry: a code lasts 10 minutes and help an hour (the limits allow a few minutes of clock error).
+    function supportTag() {
+      return hashing.sha256(request.auth.uid).toHexString().lower();
+    }
+
+    function supportPublicKey(k) {
+      return k is string && k.matches('^04[0-9a-f]{128}$');
+    }
+
+    function supportNew(sid) {
+      let d = request.resource.data;
+      return request.auth != null
+        && sid.matches('^[0-9a-f]{64}$')
+        && d.keys().hasOnly(['v', 'o', 'rk', 'st', 'exp'])
+        && d.keys().hasAll(['v', 'o', 'rk', 'st', 'exp'])
+        && d.v is int && d.v == 1
+        && d.o == supportTag()
+        && supportPublicKey(d.rk)
+        && d.st == 'open'
+        && d.exp is timestamp && d.exp > request.time
+        && d.exp <= request.time + duration.value(15, 'm');
+    }
+
+    function supportClaim() {
+      let d = request.resource.data;
+      let r = resource.data;
+      return r.st == 'open' && request.time < r.exp
+        && d.diff(r).affectedKeys().hasOnly(['st', 'h', 'hk', 'hn', 'exp'])
+        && d.st == 'asked'
+        && d.h == supportTag() && d.h != r.o
+        && supportPublicKey(d.hk)
+        && d.hn is string && d.hn.size() >= 56 && d.hn.size() <= 424 && d.hn.matches('^[0-9a-f]+$')
+        && d.exp is timestamp && d.exp > request.time
+        && d.exp <= request.time + duration.value(8, 'm');
+    }
+
+    function supportAllow() {
+      let d = request.resource.data;
+      let r = resource.data;
+      return r.o == supportTag() && r.st == 'asked' && request.time < r.exp
+        && d.diff(r).affectedKeys().hasOnly(['st', 'exp'])
+        && d.st == 'live'
+        && d.exp is timestamp && d.exp > request.time
+        && d.exp <= request.time + duration.value(66, 'm');
+    }
+
+    function supportIsMember(s) {
+      return s.o == supportTag() || (('h' in s) && s.h == supportTag());
+    }
+
+    function supportEnd() {
+      let d = request.resource.data;
+      let r = resource.data;
+      return supportIsMember(r)
+        && d.diff(r).affectedKeys().hasOnly(['st'])
+        && d.st == 'closed';
+    }
+
+    match /support_sessions/{sid} {
+      allow get: if request.auth != null && sid.matches('^[0-9a-f]{64}$');
+      allow list: if false;
+      allow create: if supportNew(sid);
+      // An expired session's code can be used again: the whole document is replaced.
+      allow update: if request.auth != null && (
+        supportClaim() || supportAllow() || supportEnd()
+        || (resource.data.exp < request.time && supportNew(sid)));
+      allow delete: if request.auth != null
+        && (resource.data.o == supportTag() || resource.data.exp < request.time);
+    }
+
+    function supportSession(sid) {
+      return get(/databases/$(database)/documents/support_sessions/$(sid)).data;
+    }
+
+    function supportMessage(sid, mid) {
+      let d = request.resource.data;
+      let s = supportSession(sid);
+      return request.auth != null
+        && sid.matches('^[0-9a-f]{64}$')
+        && mid.matches('^[0-9a-f]{32}$')
+        && d.keys().hasOnly(['f', 'q', 'n', 'c', 'at', 'exp'])
+        && d.keys().hasAll(['f', 'q', 'n', 'c', 'at', 'exp'])
+        && s.st == 'live' && request.time < s.exp
+        && ((d.f == 'r' && s.o == supportTag())
+            || (d.f == 'h' && ('h' in s) && s.h == supportTag()))
+        && d.q is int && d.q >= 1 && d.q <= 100000
+        && d.n is string && d.n.matches('^[0-9a-f]{24}$')
+        && d.c is string && d.c.size() >= 32 && d.c.size() <= 40000
+        && d.at is int && d.at > 0 && d.at < 4102444800000
+        && d.exp is timestamp && d.exp <= s.exp;
+    }
+
+    match /support_sessions/{sid}/m/{mid} {
+      allow create: if supportMessage(sid, mid);
+      allow get, list, delete: if request.auth != null
+        && sid.matches('^[0-9a-f]{64}$')
+        && supportIsMember(supportSession(sid));
+      allow update: if false;
+    }
+
     // ─── sync library ────────────────────────────────────────────────────────
     function syncKeys() {
       return [

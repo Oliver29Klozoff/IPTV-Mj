@@ -99,7 +99,8 @@ private const val ONE_STREAM_STALL_MS = 8_000L
 
 @AndroidEntryPoint
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner {
+class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner,
+    com.iptvapp.support.SupportPlayer.Control {
     // Playing: a new text size waits for the next time this screen opens (MktvActivity).
     override val rebuildsForTextSize: Boolean get() = false
 
@@ -4908,6 +4909,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     override fun onResume() {
         super.onResume()
+        com.iptvapp.support.SupportPlayer.register(this)
         updateSendButton()
         // Back from Settings (Quick Settings, a picture-in-picture trip): the accent may have changed.
         lifecycleScope.launch {
@@ -4932,9 +4934,49 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     }
 
     override fun onPause() {
+        com.iptvapp.support.SupportPlayer.unregister(this)
         clearDisplayMode()
         super.onPause()
         castContext?.sessionManager?.removeSessionManagerListener(castSessionListener, CastSession::class.java)
+    }
+
+    // ── Family Support: report and restart what is playing, nothing else (no titles, no tuning) ──
+
+    override fun supportStatus(): Pair<String, Boolean> {
+        val p = player ?: return "Player is closed" to true
+        val retrying = binding.tvRetryStatus.visibility == View.VISIBLE
+        return when {
+            castSession != null -> "Sending to a Chromecast" to true
+            retrying && retryCount >= maxRetries -> "Stopped: the channel isn't loading" to false
+            retrying -> "Trying to reconnect (attempt $retryCount)" to false
+            p.playerError != null -> "Stopped: playback error" to false
+            p.playbackState == androidx.media3.common.Player.STATE_BUFFERING -> "Loading" to true
+            p.isPlaying -> (if (isVod) "Playing a movie or episode" else "Playing a live channel") to true
+            p.playbackState == androidx.media3.common.Player.STATE_ENDED -> "Finished" to true
+            else -> "Paused" to true
+        }
+    }
+
+    override fun supportRetry(): Boolean {
+        val p = player ?: return false
+        if (castSession != null) return false
+        // Only paused: carry on. Otherwise start again with a fresh set of attempts.
+        if (p.playbackState == androidx.media3.common.Player.STATE_READY && !p.isPlaying && p.playerError == null &&
+            binding.tvRetryStatus.visibility != View.VISIBLE) {
+            p.play()
+            return true
+        }
+        return supportReconnect()
+    }
+
+    override fun supportReconnect(): Boolean {
+        if (player == null || castSession != null) return false
+        com.iptvapp.IptvApplication.logPlaybackEvent(applicationContext, "SUPPORT RECONNECT: streamId=$streamId")
+        retryJob?.cancel()
+        retryCount = 0
+        binding.tvRetryStatus.visibility = View.GONE
+        scheduleRetry()
+        return true
     }
 
     private fun sportsActiveNow(): Boolean {

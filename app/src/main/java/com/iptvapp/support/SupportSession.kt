@@ -1,0 +1,529 @@
+package com.iptvapp.support
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.security.KeyPair
+
+/** A session document as the rules allow it (firestore.rules, support_sessions). */
+data class SupportDoc(
+    val owner: String,
+    val recipientKey: String,
+    val state: String,
+    val expiresAtMs: Long,
+    val helper: String? = null,
+    val helperKey: String? = null,
+    val helperName: String? = null,
+) {
+    companion object {
+        const val OPEN = "open"
+        const val ASKED = "asked"
+        const val LIVE = "live"
+        const val CLOSED = "closed"
+    }
+}
+
+/** A value from a live listener, and whether it came from the local cache (no connection). */
+data class Watched<T>(val value: T, val offline: Boolean)
+
+/** Where sessions live. The real one is Firestore (FirestoreSupportStore); tests use memory. */
+interface SupportStore {
+    /** This device's member tag: SHA-256 of its sign-in id. */
+    suspend fun myTag(): String
+    /** Opens [sid] when it's free or its old session has expired; false when one is still running. */
+    suspend fun open(sid: String, ownerTag: String, recipientKey: String, expiresAtMs: Long): Boolean
+    suspend fun read(sid: String): SupportDoc?
+    /** False when the code was already used, ended or ran out. */
+    suspend fun claim(sid: String, helperTag: String, helperKey: String, sealedName: String, expiresAtMs: Long): Boolean
+    suspend fun allow(sid: String, expiresAtMs: Long)
+    suspend fun close(sid: String)
+    /** The owner clears the session and the messages it can see. */
+    suspend fun remove(sid: String)
+    fun watch(sid: String): Flow<Watched<SupportDoc?>>
+    suspend fun send(sid: String, wire: SupportCrypto.Wire, expiresAtMs: Long)
+    fun inbox(sid: String): Flow<Watched<List<SupportCrypto.Wire>>>
+    suspend fun delete(sid: String, messageId: String)
+}
+
+/** What the person being helped runs when they say yes. Android: SupportActions. */
+interface SupportExecutor {
+    suspend fun report(): SupportReport
+    /** Does [action]; true and a short result, or false and why not. */
+    suspend fun run(action: SupportAction): Pair<Boolean, String>
+}
+
+enum class SupportRole { RECIPIENT, HELPER }
+
+sealed class SupportState {
+    data object Idle : SupportState()
+    data object Starting : SupportState()
+    /** Get Help: the code is on screen. */
+    data class ShowingCode(val code: String, val expiresAtMs: Long) : SupportState()
+    /** Get Help: someone used the code; the person must allow or decline. */
+    data class Asked(val helperName: String, val checkNumber: String, val expiresAtMs: Long) : SupportState()
+    /** Help Someone: waiting for the other person to allow. */
+    data class Waiting(val checkNumber: String) : SupportState()
+    data class Live(val peerName: String, val checkNumber: String, val endsAtMs: Long) : SupportState()
+    data class Ended(val reason: EndReason) : SupportState()
+}
+
+enum class EndReason(val message: String) {
+    YOU_ENDED("Support has ended."),
+    OTHER_ENDED("Support has ended. The other person ended it."),
+    DECLINED("They said no, so you are not connected."),
+    YOU_DECLINED("You said no. Nobody is connected."),
+    EXPIRED("The support session ran out of time. Start a new one if you still need help."),
+    CODE_EXPIRED("The code ran out of time. Make a new one if you still need help."),
+    NO_ANSWER("They didn't answer in time. Ask them for a new code."),
+    FAILED("Something went wrong with the connection. Please try again."),
+}
+
+/** One line in a helper's activity list, or a note the person being helped is shown. */
+data class SupportLogEntry(val atMs: Long, val text: String, val ok: Boolean? = null)
+
+/**
+ * One Family Support session, on either side. Everything runs on [scope]'s dispatcher (the main
+ * thread in the app), so state needs no locks.
+ */
+class SupportSession private constructor(
+    val role: SupportRole,
+    private val store: SupportStore,
+    private val scope: CoroutineScope,
+    private val clock: () -> Long,
+    private val executor: SupportExecutor?,
+) {
+    private val _state = MutableStateFlow<SupportState>(SupportState.Starting)
+    val state: StateFlow<SupportState> = _state.asStateFlow()
+
+    /** True while the listener is running from the cache: the connection is down. */
+    private val _offline = MutableStateFlow(false)
+    val offline: StateFlow<Boolean> = _offline.asStateFlow()
+
+    /** True when the other device hasn't been heard from for a while during a live session. */
+    private val _peerQuiet = MutableStateFlow(false)
+    val peerQuiet: StateFlow<Boolean> = _peerQuiet.asStateFlow()
+
+    // Person being helped.
+    private val _pendingAsk = MutableStateFlow<SupportMessage.Ask?>(null)
+    val pendingAsk: StateFlow<SupportMessage.Ask?> = _pendingAsk.asStateFlow()
+    private val _notes = MutableStateFlow<List<String>>(emptyList())
+    /** Instructions from the helper not yet dismissed, oldest first. */
+    val notes: StateFlow<List<String>> = _notes.asStateFlow()
+
+    // Helper.
+    private val _report = MutableStateFlow<SupportReport?>(null)
+    val report: StateFlow<SupportReport?> = _report.asStateFlow()
+    private val _log = MutableStateFlow<List<SupportLogEntry>>(emptyList())
+    val log: StateFlow<List<SupportLogEntry>> = _log.asStateFlow()
+    private val _awaiting = MutableStateFlow<Set<String>>(emptySet())
+    /** Asks sent and not yet answered (ids). */
+    val awaiting: StateFlow<Set<String>> = _awaiting.asStateFlow()
+
+    private var code = ""
+    private var sid = ""
+    private lateinit var pair: KeyPair
+    private var myPublic = ""
+    private var keys: SupportCrypto.Keys? = null
+    private var expiresAtMs = 0L
+    private var sendSeq = 0L
+    private var lastPeerSeq = 0L
+    private var lastHeardMs = 0L
+    private var lastReportSentMs = 0L
+    private var peerName = ""
+    private val asked = HashMap<String, SupportAction>()
+    private var askedAtMs = 0L
+    private var running = false
+    private val jobs = mutableListOf<Job>()
+
+    val isOver: Boolean get() = _state.value is SupportState.Ended
+    val isLive: Boolean get() = _state.value is SupportState.Live
+
+    // ── starting ─────────────────────────────────────────────────────────────
+
+    /** Get Help: makes a code. False when it couldn't (no connection). */
+    private suspend fun startAsRecipient(): Boolean {
+        pair = SupportCrypto.newKeyPair()
+        myPublic = SupportCrypto.publicHex(pair)
+        val tag = call { store.myTag() } ?: return fail()
+        repeat(5) {
+            val c = SupportCrypto.newCode()
+            val id = SupportCrypto.sessionId(c)
+            val exp = clock() + CODE_MS
+            val opened = call { store.open(id, tag, myPublic, exp) } ?: return fail()
+            if (opened) {
+                code = c; sid = id; expiresAtMs = exp
+                _state.value = SupportState.ShowingCode(c, exp)
+                watchDoc()
+                tick()
+                return true
+            }
+        }
+        return fail()
+    }
+
+    /** Help Someone: what happened when the code was tried. */
+    enum class Join(val message: String) {
+        OK(""),
+        BAD_CODE("A support code has 9 numbers. Please check it and try again."),
+        NOT_FOUND("That code didn't work. Check the numbers, or ask for a new code."),
+        USED("That code has already been used. Ask for a new code."),
+        EXPIRED("That code has run out of time. Ask for a new code."),
+        OFFLINE("Couldn't reach the internet. Check your connection and try again."),
+    }
+
+    private suspend fun startAsHelper(input: String, name: String): Join {
+        val c = SupportCrypto.normalizeCode(input) ?: return Join.BAD_CODE.also { _state.value = SupportState.Idle }
+        val id = SupportCrypto.sessionId(c)
+        val tag = call { store.myTag() } ?: return Join.OFFLINE.also { _state.value = SupportState.Idle }
+        val doc = try {
+            withTimeoutOrNull(CALL_MS) { Result.success(store.read(id)) } ?: Result.failure(IllegalStateException())
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Result.failure(e)
+        }
+        if (doc.isFailure) return Join.OFFLINE.also { _state.value = SupportState.Idle }
+        val d = doc.getOrNull() ?: return Join.NOT_FOUND.also { _state.value = SupportState.Idle }
+        if (d.state != SupportDoc.OPEN) return Join.USED.also { _state.value = SupportState.Idle }
+        if (d.expiresAtMs < clock() - CLOCK_GRACE_MS) return Join.EXPIRED.also { _state.value = SupportState.Idle }
+        pair = SupportCrypto.newKeyPair()
+        myPublic = SupportCrypto.publicHex(pair)
+        val k = SupportCrypto.keys(pair, d.recipientKey, c, id, d.recipientKey, myPublic)
+            ?: return Join.NOT_FOUND.also { _state.value = SupportState.Idle }
+        val cleanName = SupportText.name(name).ifEmpty { "Your helper" }
+        val exp = clock() + ASK_MS
+        val claimed = call { store.claim(id, tag, myPublic, SupportCrypto.sealName(k, id, cleanName), exp) }
+            ?: return Join.OFFLINE.also { _state.value = SupportState.Idle }
+        if (!claimed) return Join.USED.also { _state.value = SupportState.Idle }
+        code = c; sid = id; keys = k; expiresAtMs = exp; peerName = "them"
+        _state.value = SupportState.Waiting(k.checkNumber)
+        watchDoc()
+        tick()
+        return Join.OK
+    }
+
+    // ── the person being helped ──────────────────────────────────────────────
+
+    /** Allow Help. */
+    fun allow() {
+        val s = _state.value as? SupportState.Asked ?: return
+        scope.launch {
+            val exp = clock() + LIVE_MS
+            if (call { store.allow(sid, exp) } == null) { finish(EndReason.FAILED); return@launch }
+            expiresAtMs = exp
+            lastHeardMs = clock()
+            _state.value = SupportState.Live(s.helperName, s.checkNumber, exp)
+            startLive()
+            sendReport(force = true)
+        }
+    }
+
+    /** Decline. */
+    fun decline() {
+        if (_state.value !is SupportState.Asked) return
+        end(EndReason.YOU_DECLINED)
+    }
+
+    /** The person's answer to [ask]. Nothing happens without a yes here. */
+    fun answer(ask: SupportMessage.Ask, yes: Boolean) {
+        if (_pendingAsk.value?.id != ask.id) return
+        _pendingAsk.value = null
+        scope.launch {
+            if (!yes) {
+                send(SupportMessage.Result(ask.id, SupportMessage.Outcome.DECLINED, "They said no."))
+                return@launch
+            }
+            val ex = executor ?: return@launch
+            running = true
+            send(SupportMessage.Result(ask.id, SupportMessage.Outcome.WORKING, "They said yes. Working on it…"))
+            val result = try {
+                withTimeoutOrNull(ACTION_MS) { ex.run(ask.action) } ?: (false to "It's still going after 5 minutes.")
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                false to "It didn't work this time."
+            } finally {
+                running = false
+            }
+            if (isOver) return@launch
+            val outcome = if (result.first) SupportMessage.Outcome.DONE else SupportMessage.Outcome.FAILED
+            send(SupportMessage.Result(ask.id, outcome, SupportText.clean(result.second, SupportMessage.MAX_RESULT)))
+            sendReport(force = true)
+        }
+    }
+
+    fun dismissNote() {
+        _notes.value = _notes.value.drop(1)
+    }
+
+    // ── the helper ───────────────────────────────────────────────────────────
+
+    fun requestReport() {
+        if (!isLive) return
+        scope.launch { send(SupportMessage.DiagRequest) }
+    }
+
+    /** Asks the other person to do [action]. False when one is already waiting for an answer. */
+    fun ask(action: SupportAction): Boolean {
+        if (!isLive || _awaiting.value.isNotEmpty()) return false
+        val id = com.iptvapp.handoff.HandoffCrypto.randomHex(8)
+        asked[id] = action
+        askedAtMs = clock()
+        _awaiting.value = setOf(id)
+        addLog("Asked them to: ${action.question.replaceFirstChar { it.lowercase() }}. Waiting for their answer…")
+        scope.launch {
+            if (!send(SupportMessage.Ask(id, action))) {
+                _awaiting.value = emptySet()
+                addLog("Couldn't send that. Check the internet.", ok = false)
+            }
+        }
+        return true
+    }
+
+    fun note(text: String): Boolean {
+        val clean = SupportText.clean(text, SupportMessage.MAX_NOTE)
+        if (!isLive || clean.isEmpty()) return false
+        scope.launch {
+            if (send(SupportMessage.Note(clean))) addLog("You wrote: $clean")
+            else addLog("Couldn't send that. Check the internet.", ok = false)
+        }
+        return true
+    }
+
+    // ── both ─────────────────────────────────────────────────────────────────
+
+    /** Ends the session for both sides. */
+    fun end(reason: EndReason = EndReason.YOU_ENDED) {
+        if (isOver) return
+        val wasOwner = role == SupportRole.RECIPIENT
+        val id = sid
+        finish(reason)
+        if (id.isEmpty()) return
+        // Not on [scope]'s jobs: those were just cancelled. The store's own calls time out.
+        scope.launch {
+            call { store.close(id) }
+            if (wasOwner) call { store.remove(id) }
+        }
+    }
+
+    private fun finish(reason: EndReason) {
+        if (isOver) return
+        jobs.forEach { it.cancel() }
+        jobs.clear()
+        _pendingAsk.value = null
+        _awaiting.value = emptySet()
+        _peerQuiet.value = false
+        _state.value = SupportState.Ended(reason)
+    }
+
+    private fun fail(): Boolean {
+        _state.value = SupportState.Ended(EndReason.FAILED)
+        return false
+    }
+
+    private fun watchDoc() {
+        jobs += scope.launch {
+            store.watch(sid).collect { w ->
+                _offline.value = w.offline
+                if (!w.offline) onDoc(w.value)
+            }
+        }
+    }
+
+    private fun onDoc(doc: SupportDoc?) {
+        if (isOver) return
+        val st = _state.value
+        if (doc == null || doc.state == SupportDoc.CLOSED) {
+            val reason = when {
+                st is SupportState.Waiting -> EndReason.DECLINED
+                st is SupportState.Asked || st is SupportState.ShowingCode -> EndReason.OTHER_ENDED
+                else -> EndReason.OTHER_ENDED
+            }
+            // The other side closed it: tidy away what this side owns.
+            end(reason)
+            return
+        }
+        when (role) {
+            SupportRole.RECIPIENT -> if (st is SupportState.ShowingCode && doc.state == SupportDoc.ASKED) {
+                val hk = doc.helperKey
+                val hn = doc.helperName
+                val k = if (hk != null && hn != null) SupportCrypto.keys(pair, hk, code, sid, myPublic, hk) else null
+                val name = k?.let { SupportCrypto.openName(it, sid, hn!!) }?.let { SupportText.name(it) }
+                if (k == null || name.isNullOrEmpty()) { end(EndReason.FAILED); return }
+                keys = k
+                peerName = name
+                expiresAtMs = doc.expiresAtMs
+                _state.value = SupportState.Asked(name, k.checkNumber, doc.expiresAtMs)
+            }
+            SupportRole.HELPER -> if (st is SupportState.Waiting && doc.state == SupportDoc.LIVE) {
+                expiresAtMs = doc.expiresAtMs
+                lastHeardMs = clock()
+                _state.value = SupportState.Live("them", st.checkNumber, doc.expiresAtMs)
+                startLive()
+                addLog("They said yes. You're connected.", ok = true)
+                scope.launch { send(SupportMessage.DiagRequest) }
+            }
+        }
+    }
+
+    private fun startLive() {
+        jobs += scope.launch {
+            store.inbox(sid).collect { w ->
+                if (!w.offline || w.value.isNotEmpty()) onInbox(w.value)
+            }
+        }
+        jobs += scope.launch {
+            while (isActive) {
+                delay(PING_MS)
+                send(SupportMessage.Ping)
+            }
+        }
+    }
+
+    private suspend fun onInbox(wires: List<SupportCrypto.Wire>) {
+        val k = keys ?: return
+        val peer = if (role == SupportRole.RECIPIENT) 'h' else 'r'
+        val key = if (role == SupportRole.RECIPIENT) k.helperToRecipient else k.recipientToHelper
+        for (w in wires.filter { it.from == peer }.sortedBy { it.seq }) {
+            if (isOver) return
+            // Old or repeated: drop it. Nothing that fails to open is ever acted on.
+            val body = if (w.seq > lastPeerSeq) SupportCrypto.open(key, sid, w) else null
+            val msg = body?.let { SupportMessage.parse(it, peer) }
+            if (msg != null) {
+                lastPeerSeq = w.seq
+                lastHeardMs = clock()
+                _peerQuiet.value = false
+                handle(msg)
+            }
+            call { store.delete(sid, w.id) }
+        }
+    }
+
+    private suspend fun handle(msg: SupportMessage) {
+        when (role) {
+            SupportRole.RECIPIENT -> when (msg) {
+                SupportMessage.DiagRequest -> sendReport(force = false)
+                is SupportMessage.Ask ->
+                    if (_pendingAsk.value != null || running) {
+                        send(SupportMessage.Result(msg.id, SupportMessage.Outcome.BUSY, "They're still answering your last request."))
+                    } else {
+                        _pendingAsk.value = msg
+                    }
+                is SupportMessage.Note -> if (_notes.value.size < MAX_NOTES) _notes.value = _notes.value + msg.text
+                else -> Unit
+            }
+            SupportRole.HELPER -> when (msg) {
+                is SupportMessage.Diag -> _report.value = msg.report
+                is SupportMessage.Result -> {
+                    val action = asked[msg.id] ?: return
+                    val what = action.button
+                    when (msg.outcome) {
+                        SupportMessage.Outcome.WORKING -> addLog("$what: ${msg.text}")
+                        SupportMessage.Outcome.DONE -> { done(msg.id); addLog("$what: ${msg.text.ifEmpty { "Done." }}", ok = true) }
+                        SupportMessage.Outcome.FAILED -> { done(msg.id); addLog("$what: ${msg.text.ifEmpty { "It didn't work." }}", ok = false) }
+                        SupportMessage.Outcome.DECLINED -> { done(msg.id); addLog("$what: they said no.", ok = false) }
+                        SupportMessage.Outcome.BUSY -> { done(msg.id); addLog("$what: ${msg.text}", ok = false) }
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private fun done(id: String) {
+        asked.remove(id)
+        _awaiting.value = _awaiting.value - id
+    }
+
+    private suspend fun sendReport(force: Boolean) {
+        val ex = executor ?: return
+        val now = clock()
+        if (!force && now - lastReportSentMs < REPORT_GAP_MS) return
+        lastReportSentMs = now
+        val report = try { ex.report().cleaned() } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return
+        }
+        send(SupportMessage.Diag(report))
+    }
+
+    private suspend fun send(msg: SupportMessage): Boolean {
+        val k = keys ?: return false
+        if (!isLive) return false
+        val from = if (role == SupportRole.RECIPIENT) 'r' else 'h'
+        val key = if (role == SupportRole.RECIPIENT) k.recipientToHelper else k.helperToRecipient
+        sendSeq++
+        val wire = SupportCrypto.seal(key, sid, from, sendSeq, msg.toJson(), clock())
+        return call { store.send(sid, wire, expiresAtMs) } != null
+    }
+
+    /** Ends the session when its time is up, and notices a silent peer. */
+    private fun tick() {
+        jobs += scope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                val now = clock()
+                when (val st = _state.value) {
+                    is SupportState.ShowingCode -> if (now >= st.expiresAtMs) end(EndReason.CODE_EXPIRED)
+                    is SupportState.Asked -> if (now >= st.expiresAtMs) end(EndReason.CODE_EXPIRED)
+                    is SupportState.Waiting -> if (now >= expiresAtMs + CLOCK_GRACE_MS) end(EndReason.NO_ANSWER)
+                    is SupportState.Live -> {
+                        if (now >= st.endsAtMs) end(EndReason.EXPIRED)
+                        else _peerQuiet.value = now - lastHeardMs > QUIET_MS
+                        if (_awaiting.value.isNotEmpty() && now - askedAtMs > ANSWER_MS) {
+                            _awaiting.value.forEach { asked.remove(it) }
+                            _awaiting.value = emptySet()
+                            addLog("No answer yet. You can ask again.", ok = false)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun addLog(text: String, ok: Boolean? = null) {
+        _log.value = (_log.value + SupportLogEntry(clock(), text, ok)).takeLast(MAX_LOG)
+    }
+
+    /** Runs a store call with a time limit; null when it failed or timed out. */
+    private suspend fun <T> call(block: suspend () -> T): T? = try {
+        withTimeoutOrNull(CALL_MS) { block() }
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        null
+    }
+
+    companion object {
+        const val CODE_MS = 10 * 60_000L
+        const val ASK_MS = 4 * 60_000L
+        const val LIVE_MS = 60 * 60_000L
+        const val PING_MS = 45_000L
+        const val QUIET_MS = 150_000L
+        const val TICK_MS = 1_000L
+        const val CALL_MS = 20_000L
+        const val ACTION_MS = 5 * 60_000L
+        const val REPORT_GAP_MS = 5_000L
+        /** A helper may ask again when a question has had no answer for this long. */
+        const val ANSWER_MS = 3 * 60_000L
+        const val CLOCK_GRACE_MS = 60_000L
+        const val MAX_NOTES = 3
+        const val MAX_LOG = 60
+
+        /** Get Help. The session is in [SupportSession.state] (Ended(FAILED) when no code could be made). */
+        suspend fun getHelp(store: SupportStore, scope: CoroutineScope, clock: () -> Long, executor: SupportExecutor): SupportSession =
+            SupportSession(SupportRole.RECIPIENT, store, scope, clock, executor).also { it.startAsRecipient() }
+
+        /** Help Someone. Null session with the reason when the code couldn't be used. */
+        suspend fun helpSomeone(store: SupportStore, scope: CoroutineScope, clock: () -> Long, code: String, name: String): Pair<SupportSession?, Join> {
+            val s = SupportSession(SupportRole.HELPER, store, scope, clock, null)
+            val result = s.startAsHelper(code, name)
+            return (if (result == Join.OK) s else null) to result
+        }
+    }
+}

@@ -343,6 +343,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("Monthly Data Cap", null, R.id.btnBandwidthBudget),
             SettingSearchEntry("New Episode Notifications", null, R.id.switchNewEpisodeNotifications),
             SettingSearchEntry("Cross-Device Sync", null, R.id.switchSyncEnabled),
+            SettingSearchEntry("Family Support (get help / help someone)", null, R.id.rowFamilySupport),
             SettingSearchEntry("Paired MKTV Devices (Send to TV / phone)", null, R.id.rowPairedDevices),
             SettingSearchEntry("Push to Cloud", null, R.id.btnSyncUp),
             SettingSearchEntry("Pull from Cloud", null, R.id.btnSyncDown),
@@ -621,6 +622,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
 
         binding.btnNavRefreshEpg.setOnClickListener { startEpgRefresh() }
         binding.btnNavCheckUpdate.setOnClickListener { checkForUpdate() }
+        binding.btnNavFamilySupport.setOnClickListener { com.iptvapp.support.FamilySupport.open(this) }
+        binding.rowFamilySupport.setOnClickListener { com.iptvapp.support.FamilySupport.open(this) }
 
         binding.btnWhatsNew.setOnClickListener { showChangelog() }
         binding.btnCheckUpdate.setOnClickListener { checkForUpdate() }
@@ -890,6 +893,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         }
 
         setupSectionToggles()
+        // Family Support asked to open a section (the person said yes to their helper).
+        intent.getIntExtra(EXTRA_OPEN_PANEL, -1).takeIf { it in navButtonViews.indices }?.let { navButtonViews[it].performClick() }
         // Rebuilt for a new text size: back on the setting that was changed.
         intent.getIntExtra(EXTRA_A11Y_RETURN_TO, 0).takeIf { it != 0 }?.let { id ->
             intent.removeExtra(EXTRA_A11Y_RETURN_TO)
@@ -4970,6 +4975,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     companion object {
+        /** Opens this section index (panel order) when set: Family Support uses it. */
+        const val EXTRA_OPEN_PANEL = "open_panel"
 
         // android:tag values the Rack styles put on views (styles_settings.xml has the full list),
         // read by applyRackAccent / wireToggleRows.

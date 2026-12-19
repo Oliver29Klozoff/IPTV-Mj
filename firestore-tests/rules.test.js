@@ -291,6 +291,92 @@ function check(name, got, want) {
     check('the TV deletes what it added', await call('DELETE', item(id1), 'tv'), 200);
     check('signed out cannot delete', await call('DELETE', item(id2), null), 403);
 
+    console.log('Family Support sessions:');
+    const tag = (uid) => require('crypto').createHash('sha256').update(uid).digest('hex');
+    const sha = (t) => require('crypto').createHash('sha256').update(t).digest('hex');
+    const sid = sha('support-code-123456789');
+    const sid2 = sha('support-code-987654321');
+    const S = (id) => '/support_sessions/' + id;
+    const M = (id, mid) => S(id) + '/m/' + mid;
+    const key = (c) => '04' + c.repeat(128);
+    const mins = (m) => new Date(Date.now() + m * 60000);
+    const smask = (...f) => '?' + f.map(x => 'updateMask.fieldPaths=' + x).join('&');
+    const open = (extra = {}) => doc({ v: 1, o: tag('granny'), rk: key('a'), st: 'open', exp: mins(10), ...extra });
+    check('the person who needs help opens a session', await call('PATCH', S(sid), 'granny', open()), 200);
+    check('signed out cannot open one', await call('PATCH', S(sid2), null, open()), 403);
+    check('owner must be your own hashed id', await call('PATCH', S(sid2), 'granny', open({ o: tag('mallory') })), 403);
+    check('the raw id is refused as owner', await call('PATCH', S(sid2), 'granny', open({ o: 'granny' })), 403);
+    check('a code open longer than 15 minutes is refused', await call('PATCH', S(sid2), 'granny', open({ exp: mins(30) })), 403);
+    check('a session cannot start live', await call('PATCH', S(sid2), 'granny', open({ st: 'live' })), 403);
+    check('an extra field is refused', await call('PATCH', S(sid2), 'granny', open({ name: 'Granny' })), 403);
+    check('a session id that is not 64 hex is refused', await call('PATCH', S('123456789'), 'granny', open()), 403);
+    check('a bad public key is refused', await call('PATCH', S(sid2), 'granny', open({ rk: 'zz' })), 403);
+    check('an open session cannot be taken over by another device', await call('PATCH', S(sid), 'mallory',
+        doc({ v: 1, o: tag('mallory'), rk: key('b'), st: 'open', exp: mins(10) })), 403);
+    check('anyone signed in can look up a code', await call('GET', S(sid), 'mike'), 200);
+    check('signed out cannot look up a code', await call('GET', S(sid), null), 403);
+    check('sessions cannot be listed', await call('GET', '/support_sessions?pageSize=5', 'mike'), 403);
+    check('no listing of messages across sessions', await call('POST', ':runQuery', 'mallory',
+        { structuredQuery: { from: [{ collectionId: 'm', allDescendants: true }], limit: 20 } }), 403);
+
+    const claim = (uid, extra = {}) => doc({ st: 'asked', h: tag(uid), hk: key('c'), hn: 'ab'.repeat(40), exp: mins(4), ...extra });
+    const claimMask = smask('st', 'h', 'hk', 'hn', 'exp');
+    check('the helper cannot skip the question and go live', await call('PATCH', S(sid) + claimMask, 'mike',
+        claim('mike', { st: 'live' })), 403);
+    check('the helper must name themselves by their own hashed id', await call('PATCH', S(sid) + claimMask, 'mike',
+        claim('mallory')), 403);
+    check('the owner cannot claim their own session', await call('PATCH', S(sid) + claimMask, 'granny', claim('granny')), 403);
+    check('a claim cannot stretch the wait past 8 minutes', await call('PATCH', S(sid) + claimMask, 'mike',
+        claim('mike', { exp: mins(20) })), 403);
+    check('a claim cannot change the owner key', await call('PATCH', S(sid) + smask('st', 'h', 'hk', 'hn', 'exp', 'rk'), 'mike',
+        doc({ st: 'asked', h: tag('mike'), hk: key('c'), hn: 'ab'.repeat(40), exp: mins(4), rk: key('d') })), 403);
+    check('the helper claims the code once', await call('PATCH', S(sid) + claimMask, 'mike', claim('mike')), 200);
+    check('a second helper cannot claim it (no replay)', await call('PATCH', S(sid) + claimMask, 'mallory', claim('mallory')), 403);
+    check('the helper cannot approve themselves', await call('PATCH', S(sid) + smask('st', 'exp'), 'mike',
+        doc({ st: 'live', exp: mins(60) })), 403);
+
+    const msg = (f, extra = {}) => doc({ f, q: 1, n: 'a1'.repeat(12), c: 'b2'.repeat(40), at: Date.now(), exp: mins(3), ...extra });
+    const mid1 = '0123456789abcdef'.repeat(2), mid2 = 'fedcba9876543210'.repeat(2), mid3 = 'aaaabbbbccccdddd'.repeat(2);
+    check('no messages before the person allows it', await call('PATCH', M(sid, mid1), 'mike', msg('h')), 403);
+    check('a live session cannot last past 66 minutes', await call('PATCH', S(sid) + smask('st', 'exp'), 'granny',
+        doc({ st: 'live', exp: mins(90) })), 403);
+    check('the person allows help', await call('PATCH', S(sid) + smask('st', 'exp'), 'granny', doc({ st: 'live', exp: mins(60) })), 200);
+    check('the helper sends a locked message', await call('PATCH', M(sid, mid1), 'mike', msg('h')), 200);
+    check('the person sends a locked message', await call('PATCH', M(sid, mid2), 'granny', msg('r')), 200);
+    check('the helper cannot pose as the person', await call('PATCH', M(sid, mid3), 'mike', msg('r')), 403);
+    check('an outsider cannot send', await call('PATCH', M(sid, mid3), 'mallory', msg('h')), 403);
+    check('a message cannot outlive its session', await call('PATCH', M(sid, mid3), 'mike', msg('h', { exp: mins(120) })), 403);
+    check('a message with an extra field is refused', await call('PATCH', M(sid, mid3), 'mike', msg('h', { text: 'hi' })), 403);
+    check('a message id that is not 32 hex is refused', await call('PATCH', M(sid, 'hello'), 'mike', msg('h')), 403);
+    check('a message over 40,000 characters is refused', await call('PATCH', M(sid, mid3), 'mike', msg('h', { c: 'b'.repeat(40002) })), 403);
+    check('messages cannot be changed', await call('PATCH', M(sid, mid1), 'mike', msg('h')), 403);
+    check('the person lists the messages', await call('GET', S(sid) + '/m?pageSize=20', 'granny'), 200);
+    check('the helper lists the messages', await call('GET', S(sid) + '/m?pageSize=20', 'mike'), 200);
+    check('an outsider cannot list them', await call('GET', S(sid) + '/m?pageSize=20', 'mallory'), 403);
+    check('an outsider cannot read one', await call('GET', M(sid, mid1), 'mallory'), 403);
+    check('an outsider cannot delete one', await call('DELETE', M(sid, mid1), 'mallory'), 403);
+    check('an outsider cannot end the session', await call('PATCH', S(sid) + smask('st'), 'mallory', doc({ st: 'closed' })), 403);
+    check('the helper cannot extend the session', await call('PATCH', S(sid) + smask('exp'), 'mike', doc({ exp: mins(60) })), 403);
+    check('the person reads and deletes a message', await call('DELETE', M(sid, mid1), 'granny'), 200);
+    check('the helper ends the session', await call('PATCH', S(sid) + smask('st'), 'mike', doc({ st: 'closed' })), 200);
+    check('no messages after it ends', await call('PATCH', M(sid, mid3), 'granny', msg('r')), 403);
+    check('an ended session cannot be reopened', await call('PATCH', S(sid) + smask('st', 'exp'), 'granny', doc({ st: 'live', exp: mins(60) })), 403);
+    check('the helper cannot delete the session', await call('DELETE', S(sid), 'mike'), 403);
+    check('the person deletes the session', await call('DELETE', S(sid), 'granny'), 200);
+
+    check('a declined session: the person opens another', await call('PATCH', S(sid2), 'granny', open()), 200);
+    check('the person can end it before anyone asks', await call('PATCH', S(sid2) + smask('st'), 'granny', doc({ st: 'closed' })), 200);
+    check('a closed code cannot be claimed', await call('PATCH', S(sid2) + claimMask, 'mike', claim('mike')), 403);
+    // An expired session (written by the admin bearer, which skips rules).
+    const sid3 = sha('support-code-555555555');
+    await call('PATCH', S(sid3), 'owner', doc({ v: 1, o: tag('granny'), rk: key('a'), st: 'open', exp: new Date(Date.now() - 60000) }));
+    check('an expired code cannot be claimed', await call('PATCH', S(sid3) + claimMask, 'mike', claim('mike')), 403);
+    check('an expired code can be reused by a new session', await call('PATCH', S(sid3), 'nana', doc({ v: 1, o: tag('nana'), rk: key('e'), st: 'open', exp: mins(10) })), 200);
+    const sid4 = sha('support-code-444444444');
+    await call('PATCH', S(sid4), 'owner', doc({ v: 1, o: tag('granny'), rk: key('a'), st: 'live', h: tag('mike'), hk: key('c'), hn: 'ab'.repeat(40), exp: new Date(Date.now() - 60000) }));
+    check('no messages once a session has run out', await call('PATCH', M(sid4, mid1), 'mike', msg('h', { exp: new Date(Date.now() - 1000) })), 403);
+    check('anyone may clear away an expired session', await call('DELETE', S(sid4), 'mallory'), 200);
+
     console.log('\n' + pass + ' passed, ' + fail + ' failed');
     process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });
