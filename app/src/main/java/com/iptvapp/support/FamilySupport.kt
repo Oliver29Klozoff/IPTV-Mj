@@ -49,6 +49,9 @@ object FamilySupport {
     @androidx.annotation.VisibleForTesting
     internal fun useFrontForTest(activity: Activity?) { front = activity?.let { WeakReference(it) } }
 
+    @androidx.annotation.VisibleForTesting
+    internal fun useSessionForTest(session: SupportSession?) { _session.value = session; heldBack = null }
+
     fun frontActivity(): Activity? = front?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
 
     private fun install(app: Application) {
@@ -248,13 +251,45 @@ object FamilySupport {
      * The person's own remote: holding BACK ends help at once (a helper's keys are never held, so
      * they can't do this). True when the key was used.
      */
-    fun onHardKey(event: android.view.KeyEvent): Boolean {
+    private var heldBack: android.view.KeyEvent? = null
+    private var holdFired = false
+
+    private fun beingHelped(): Boolean {
         val s = _session.value ?: return false
-        if (s.role != SupportRole.RECIPIENT || s.state.value !is SupportState.Live) return false
-        if (event.keyCode != android.view.KeyEvent.KEYCODE_BACK || event.action != android.view.KeyEvent.ACTION_DOWN) return false
-        if (event.repeatCount < HOLD_REPEATS) return false
-        if (event.repeatCount == HOLD_REPEATS) s.end()
-        return true
+        return s.role == SupportRole.RECIPIENT && s.state.value is SupportState.Live
+    }
+
+    /**
+     * Every MKTV window's keys pass through here first (MktvActivity). While someone is helping,
+     * BACK is held back until it's let go: holding it ends help, a short press then goes to the
+     * screen as usual (down and up together), so no screen can act on it before a hold counts.
+     */
+    fun filterKey(event: android.view.KeyEvent, deliver: (android.view.KeyEvent) -> Boolean): Boolean {
+        if (event.keyCode != android.view.KeyEvent.KEYCODE_BACK) return deliver(event)
+        when (event.action) {
+            android.view.KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    if (!beingHelped()) { heldBack = null; return deliver(event) }
+                    heldBack = event
+                    holdFired = false
+                    return true
+                }
+                if (heldBack == null) return deliver(event)
+                if (event.repeatCount >= HOLD_REPEATS && !holdFired) {
+                    holdFired = true
+                    _session.value?.end()
+                }
+                return true
+            }
+            android.view.KeyEvent.ACTION_UP -> {
+                val down = heldBack ?: return deliver(event)
+                heldBack = null
+                if (holdFired || event.isCanceled) return true
+                deliver(down)
+                return deliver(event)
+            }
+        }
+        return deliver(event)
     }
 
     private const val HOLD_REPEATS = 12

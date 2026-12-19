@@ -1,6 +1,7 @@
 package com.iptvapp.support
 
 import android.app.Application
+import android.view.KeyEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -81,6 +82,46 @@ class SupportRemoteControlTest {
         advanceTimeBy(SupportSession.SCREEN_MS * 2)
         runCurrent()
         assertEquals(before + 5, h.screen.value!!.id)
+    }
+
+    private fun back(action: Int, repeat: Int) = KeyEvent(0L, 0L, action, KeyEvent.KEYCODE_BACK, repeat)
+
+    @Test
+    fun whileHelpedAShortBackStillReachesTheScreen() = runTest {
+        val w = World(this)
+        val (r, _) = connected(w, withControl = true)
+        FamilySupport.useSessionForTest(r)
+        try {
+            val got = mutableListOf<Int>()
+            assertTrue(FamilySupport.filterKey(back(KeyEvent.ACTION_DOWN, 0)) { got += it.action; true })
+            assertTrue(got.isEmpty()) // nothing acts on it before they let go
+            FamilySupport.filterKey(back(KeyEvent.ACTION_UP, 0)) { got += it.action; true }
+            assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), got)
+            assertTrue(r.state.value is SupportState.Live)
+        } finally { FamilySupport.useSessionForTest(null) }
+    }
+
+    @Test
+    fun holdingBackEndsHelpAndTheScreenNeverSeesIt() = runTest {
+        val w = World(this)
+        val (r, _) = connected(w, withControl = true)
+        FamilySupport.useSessionForTest(r)
+        try {
+            val got = mutableListOf<Int>()
+            for (n in 0..14) FamilySupport.filterKey(back(KeyEvent.ACTION_DOWN, n)) { got += it.action; true }
+            FamilySupport.filterKey(back(KeyEvent.ACTION_UP, 0)) { got += it.action; true }
+            runCurrent()
+            assertTrue(got.isEmpty())
+            assertTrue(r.state.value is SupportState.Ended)
+        } finally { FamilySupport.useSessionForTest(null) }
+    }
+
+    @Test
+    fun withoutHelpBackGoesStraightThrough() {
+        FamilySupport.useSessionForTest(null)
+        val got = mutableListOf<Int>()
+        FamilySupport.filterKey(back(KeyEvent.ACTION_DOWN, 0)) { got += it.action; true }
+        assertEquals(listOf(KeyEvent.ACTION_DOWN), got)
     }
 
     @Test

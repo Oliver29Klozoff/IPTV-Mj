@@ -44,7 +44,7 @@ abstract class MktvActivity : AppCompatActivity() {
 
     private class SupportKeyCallback(private val inner: android.view.Window.Callback) : android.view.Window.Callback by inner {
         override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-            com.iptvapp.support.FamilySupport.onHardKey(event) || inner.dispatchKeyEvent(event)
+            com.iptvapp.support.FamilySupport.filterKey(event, inner::dispatchKeyEvent)
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
