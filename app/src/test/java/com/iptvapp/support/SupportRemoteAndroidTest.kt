@@ -206,9 +206,22 @@ class SupportRemoteAndroidTest {
         val sc = SupportRemoteAndroid.screen()
         val playback = sc.items.indexOfFirst { it.label == "Playback" }
         root.removeViewAt(0)
-        root.addView(Button(activity).apply { text = "Playback"; isFocusable = true; setOnClickListener { clicks += "new" } }, 0)
+        root.addView(Button(activity).apply { text = "Playback"; isFocusable = true; isFocusableInTouchMode = true; setOnClickListener { clicks += "new" } }, 0)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(sc.items.map { it.label }, SupportRemoteAndroid.screen().items.map { it.label })
         assertTrue(SupportRemoteAndroid.tap(sc.id, playback) is PressResult.Refused)
         assertTrue(clicks.isEmpty())
+    }
+
+    @Test
+    fun aShortLoginIsHiddenOnlyWhereItStandsAlone() {
+        val (activity, root) = screen()
+        root.addView(Button(activity).apply { text = "Provider: jo"; isFocusable = true; isFocusableInTouchMode = true })
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        SupportRemoteAndroid.privateWords = listOf("jo")
+        val labels = SupportRemoteAndroid.screen().items.map { it.label }
+        assertTrue(labels.toString(), labels.any { it.contains("[hidden]") && !it.contains(" jo") })
+        assertTrue(labels.toString(), labels.any { it.contains("Account: joe") })
     }
 
     @Test

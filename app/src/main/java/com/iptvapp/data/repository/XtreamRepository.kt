@@ -2459,7 +2459,7 @@ class XtreamRepository @Inject constructor(
         return logins.flatMap { (url, user, pass) ->
             val host = try { java.net.URI(url.trim()).host.orEmpty() } catch (_: Exception) { "" }
             listOf(user, pass, url.trim(), host)
-        }.map { it.trim() }.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
+        }.map { it.trim() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
     }
 
     /** [privateWords], again each time anything saved changes. */

@@ -71,13 +71,14 @@ object SupportRemoteAndroid {
         val sorted = found.sortedWith(compareBy({ top(it.first) }, { left(it.first) })).take(SupportScreen.MAX_ITEMS)
         val items = sorted.map { (v, label) -> SupportScreen.Item(label, v === focused || v.hasFocus()) }
         val candidate = SupportScreen(screenId, name, items, why)
-        if (!candidate.sameAs(last) || lastActivity?.get() !== activity) {
+        // Same words on new views (a new copy of the screen, a rebuilt list) is a new screen too.
+        val sameViews = views.size == sorted.size && sorted.indices.all { views[it].get() === sorted[it].first }
+        if (!candidate.sameAs(last) || lastActivity?.get() !== activity || !sameViews) {
             screenId++
             last = candidate.copy(id = screenId)
             lastActivity = activity?.let { WeakReference(it) }
+            views = sorted.map { WeakReference(it.first) }
         }
-        // Always the views on screen now: the same-looking screen may be a new copy of it.
-        views = sorted.map { WeakReference(it.first) }
         return last!!
     }
 
@@ -107,7 +108,11 @@ object SupportRemoteAndroid {
             else -> ""
         }
         var t = raw.replace('\n', ' ')
-        for (w in privateWords.orEmpty()) t = t.replace(w, "[hidden]", ignoreCase = true)
+        for (w in privateWords.orEmpty()) {
+            // A login of one or two letters is hidden where it stands alone, not inside other words.
+            t = if (w.length >= 3) t.replace(w, "[hidden]", ignoreCase = true)
+            else t.replace(Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE), "[hidden]")
+        }
         return SupportText.clean(t, SupportScreen.MAX_LABEL)
     }
 
