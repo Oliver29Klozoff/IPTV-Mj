@@ -47,6 +47,29 @@ abstract class MktvActivity : AppCompatActivity() {
             com.iptvapp.support.FamilySupport.filterKey(event, inner::dispatchKeyEvent)
     }
 
+    // Interactive Screensaver: every key, touch and remote press counts as someone being there,
+    // and only a screen in front can start it (ScreensaverGate).
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        com.iptvapp.screensaver.ScreensaverGate.onInput()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Time spent in a dialog or menu counts too: the wait starts again when it closes.
+        if (hasFocus) com.iptvapp.screensaver.ScreensaverGate.onInput()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.iptvapp.screensaver.ScreensaverGate.onResumed(this)
+    }
+
+    override fun onPause() {
+        com.iptvapp.screensaver.ScreensaverGate.onPaused(this)
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         // My Channels a paired phone left online while it couldn't reach this TV on Wi-Fi: checked

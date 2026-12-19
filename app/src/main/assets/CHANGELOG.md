@@ -1,5 +1,17 @@
 # IPTV App - Changelog
 
+## v8.42 - 2026-12-19
+- **New**: Interactive Screensaver. When MKTV sits idle it can show a living screen instead of a
+  frozen menu: a Smart Dashboard (clock, weather, what's on your favorites, picks for you, Continue
+  Watching, sports and scores), a Movie Showcase, Live TV, a photo slideshow or a simple clock.
+  Pick one or let them take turns.
+- Press any button (or tap) to browse it: Watch Now, Add to Watchlist, Set Reminder or Record. BACK
+  takes you straight back to where you were.
+- Turn it on in Settings → Interactive Screensaver. It's off until you turn it on, never starts
+  while something is playing or while you're being helped, dims itself over time and moves things
+  around to protect OLED screens. Weather uses only the town you type in, and your own photos stay
+  on this device.
+
 ## v8.41 - 2026-12-19
 - **Changed**: Family Support now always calls the person helping "MKTV rep", so you'll see "MKTV
   rep would like to help you fix MKTV" and "MKTV rep is helping you". The helper no longer types a

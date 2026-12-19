@@ -33,7 +33,7 @@ import java.util.concurrent.Executors
     androidx.media3.common.util.UnstableApi::class,
     androidx.camera.core.ExperimentalGetImage::class,
 ])
-class CastQrScanActivity : com.iptvapp.ui.MktvActivity() {
+class CastQrScanActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.ScreensaverGate.Never {
 
     private lateinit var previewView: PreviewView
     private lateinit var cameraExecutor: ExecutorService

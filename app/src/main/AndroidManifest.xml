@@ -247,6 +247,17 @@
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
+            android:name=".ui.screensaver.ScreensaverActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:theme="@style/Theme.IptvApp.Fullscreen" />
+
+        <activity
+            android:name=".ui.screensaver.ScreensaverSettingsActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
+
+        <activity
             android:name=".ui.support.FamilySupportActivity"
             android:exported="false"
             android:screenOrientation="unspecified"

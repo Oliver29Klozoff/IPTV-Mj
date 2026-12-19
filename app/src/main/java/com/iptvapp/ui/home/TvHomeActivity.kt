@@ -51,7 +51,12 @@ import java.util.Date
 import java.util.Locale
 
 @AndroidEntryPoint
-class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner {
+class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner,
+    com.iptvapp.screensaver.ScreensaverGate.Guard {
+
+    /** Interactive Screensaver: never over a mini player that's playing, sound or not. */
+    override fun allowsScreensaver(): Boolean = miniPlayer?.isPlaying != true
+
 
     // Not private: FeatureTourDialog/SpotlightTourController reads real sidebar button views
     // from this binding to point the spotlight tour at actual on-screen UI.
