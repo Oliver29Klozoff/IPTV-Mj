@@ -200,6 +200,37 @@ class SupportRemoteControlTest {
     }
 
     @Test
+    fun withRemoteControlASimpleFixRunsWithoutAQuestion() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = true)
+        assertTrue(h.ask(SupportAction.REFRESH_GUIDE))
+        runCurrent()
+        assertNull(r.pendingAsk.value)
+        assertEquals(listOf(SupportAction.REFRESH_GUIDE), w.exec.ran)
+        assertTrue(h.log.value.any { it.text.startsWith("Refresh TV guide") && it.ok == true })
+    }
+
+    @Test
+    fun providerSettingsStillAskEvenWithRemoteControl() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = true)
+        h.ask(SupportAction.OPEN_PROVIDER_SETTINGS)
+        runCurrent()
+        assertEquals(SupportAction.OPEN_PROVIDER_SETTINGS, r.pendingAsk.value?.action)
+        assertTrue(w.exec.ran.isEmpty())
+    }
+
+    @Test
+    fun withoutRemoteControlASimpleFixStillAsks() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = false)
+        h.ask(SupportAction.REFRESH_GUIDE)
+        runCurrent()
+        assertEquals(SupportAction.REFRESH_GUIDE, r.pendingAsk.value?.action)
+        assertTrue(w.exec.ran.isEmpty())
+    }
+
+    @Test
     fun aRiskyItemNeedsTheirYes() = runTest {
         val w = World(this)
         val (r, h) = connected(w, withControl = true)
