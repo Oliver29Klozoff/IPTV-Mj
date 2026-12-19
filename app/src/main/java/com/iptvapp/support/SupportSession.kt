@@ -318,7 +318,7 @@ class SupportSession private constructor(
     }
 
     /** The person's answer to [ask]. Nothing happens without a yes here. */
-    fun answer(ask: SupportMessage.Ask, yes: Boolean) {
+    fun answer(ask: SupportMessage.Ask, yes: Boolean, asked: Boolean = true) {
         if (_pendingAsk.value?.id != ask.id) return
         _pendingAsk.value = null
         scope.launch {
@@ -333,7 +333,7 @@ class SupportSession private constructor(
             }
             val ex = executor ?: return@launch
             running = true
-            send(SupportMessage.Result(ask.id, SupportMessage.Outcome.WORKING, "They said yes. Working on it…"))
+            send(SupportMessage.Result(ask.id, SupportMessage.Outcome.WORKING, if (asked) "They said yes. Working on it…" else "Working on it…"))
             val result = try {
                 withTimeoutOrNull(ACTION_MS) { ex.run(ask.action) } ?: (false to "It's still going after 5 minutes.")
             } catch (e: Exception) {
@@ -561,6 +561,8 @@ class SupportSession private constructor(
                     } else {
                         _pendingAsk.value = msg
                         pendingSinceMs = clock()
+                        // Remote Control on: a simple fix goes ahead without a question.
+                        if (_control.value && msg.action.simpleFix) answer(msg, yes = true, asked = false)
                     }
                 is SupportMessage.Note -> if (_notes.value.size < MAX_NOTES) _notes.value = _notes.value + msg.text
                 is SupportMessage.Key -> onPress { it.press(msg.key) }

@@ -245,8 +245,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         button("Allow Help", primary = true) { s.allow() }
         button("Allow Help and Remote Control", primary = true) { s.allow(withControl = true) }
         small("Remote Control lets ${st.helperName} move around MKTV for you from their device: menus, channels and playback. " +
-            "They see a picture of MKTV's screen, only MKTV and never your other apps. Text boxes, logins and passwords stay covered, " +
-            "and anything like logging out or deleting still asks you first. You can turn it off at any time.")
+            "Simple fixes like refreshing the guide happen without asking you. They see a picture of MKTV's screen, only MKTV and never " +
+            "your other apps. Text boxes, logins and passwords stay covered, and anything like logging out, deleting or your TV service " +
+            "settings still asks you first. You can turn it off at any time.")
         button("Decline", danger = true) { s.decline() }
         countdown = small("")
     }
@@ -441,15 +442,16 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             if (s.role == SupportRole.RECIPIENT) {
                 if (on) {
                     boxText(box, "Remote control is on: $peer can see MKTV's screen and move around it for you.", 18f, true)
-                    boxText(box, "Only MKTV is shown, never your other apps. Text boxes, logins and passwords stay covered, " +
-                        "and anything like logging out or deleting asks you first.", 16f, false)
+                    boxText(box, "Simple fixes happen without asking you. Only MKTV is shown, never your other apps. Text boxes, logins " +
+                        "and passwords stay covered, and anything like logging out, deleting or your TV service settings asks you first.", 16f, false)
                     box.addView(makeButton("Turn off remote control", danger = true) { s.setControl(false) }, buttonParams())
                 } else {
                     boxText(box, "Remote control is off. $peer can only ask you to do things.", 16f, false)
                     box.addView(makeButton("Let $peer control MKTV") { s.setControl(true) }, buttonParams())
                 }
             } else if (on) {
-                boxText(box, "Their MKTV follows these keys. Typing, logins and passwords stay with them.", 16f, false)
+                boxText(box, "Their MKTV follows these keys, and the simple fixes under \u201cAsk them to\u201d run straight away. " +
+                    "Typing, logins, logging out, deleting, TV service settings and pop-up questions stay with them.", 16f, false)
                 fun row(vararg keys: com.iptvapp.support.SupportKey?) = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     keys.forEach { k ->

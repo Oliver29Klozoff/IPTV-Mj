@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.45 - 2026-12-19
+- **Changed**: With Remote Control on, the MKTV rep's simple fixes happen without asking you:
+  refreshing the guide or channels, retrying or reconnecting playback, the connection test, and
+  opening Guide Health or playback settings.
+- Anything bigger still asks you first: opening your TV service settings, logging out, deleting,
+  resetting, logins, and MKTV's own pop-up questions. Logins and passwords stay hidden.
+
 ## v8.44 - 2026-12-19
 - **Fixed**: On some car boxes and TV boxes, pressing Back while being helped ended Family Support.
   Back now just goes back; holding it down still ends help on a TV remote.
