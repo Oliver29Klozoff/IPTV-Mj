@@ -25,10 +25,11 @@ import java.lang.ref.WeakReference
 object SupportRemoteAndroid {
     private var screenId = 0
     private var last: SupportScreen? = null
+    /** The screen [last] was read from: a new copy of a screen gets a new id. */
+    private var lastActivity: WeakReference<Activity>? = null
     private var views: List<WeakReference<View>> = emptyList()
     /** Asked-about presses: the view and the words it showed when they were asked. */
     private val pending = HashMap<String, Pair<WeakReference<View>, String>>()
-    /** Provider logins, passwords and servers on this device (AndroidSupportExecutor fills it in). */
     /** Logins, passwords and server addresses to hide; null until loaded (nothing is shared then). */
     @Volatile var privateWords: List<String>? = null
 
@@ -70,9 +71,10 @@ object SupportRemoteAndroid {
         val sorted = found.sortedWith(compareBy({ top(it.first) }, { left(it.first) })).take(SupportScreen.MAX_ITEMS)
         val items = sorted.map { (v, label) -> SupportScreen.Item(label, v === focused || v.hasFocus()) }
         val candidate = SupportScreen(screenId, name, items, why)
-        if (!candidate.sameAs(last)) {
+        if (!candidate.sameAs(last) || lastActivity?.get() !== activity) {
             screenId++
             last = candidate.copy(id = screenId)
+            lastActivity = activity?.let { WeakReference(it) }
         }
         // Always the views on screen now: the same-looking screen may be a new copy of it.
         views = sorted.map { WeakReference(it.first) }
@@ -196,10 +198,12 @@ object SupportRemoteAndroid {
         val seen = last
         if (seen == null || id != seen.id) return PressResult.Refused("Their screen changed. Try again.")
         // Read it again now: the item must still be the one the helper picked.
+        // Only where the focus sits may differ; the same screen with the same items, or no tap.
+        val seenActivity = lastActivity?.get()
         val now = screen()
-        if (now.items.size != seen.items.size || now.items.getOrNull(index)?.label != seen.items.getOrNull(index)?.label) {
-            return PressResult.Refused("Their screen changed. Try again.")
-        }
+        val same = now.id == seen.id || (lastActivity?.get() === seenActivity && now.name == seen.name &&
+            now.items.map { it.label } == seen.items.map { it.label })
+        if (!same) return PressResult.Refused("Their screen changed. Try again.")
         val v = views.getOrNull(index)?.get()
         if (v == null || !v.isShown || !v.isEnabled) return PressResult.Refused("That's no longer on their screen.")
         if (v is EditText) return PressResult.Refused("Typing is something they need to do themselves.")

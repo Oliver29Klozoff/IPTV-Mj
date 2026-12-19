@@ -182,6 +182,25 @@ class SupportRemoteAndroidTest {
     }
 
     @Test
+    fun aTapAfterMovingToAnotherScreenWithTheSameItemIsRefused() {
+        screen()
+        val sc = SupportRemoteAndroid.screen()
+        val playback = sc.items.indexOfFirst { it.label == "Playback" }
+        screen() // a new copy of the screen, same words
+        assertTrue(SupportRemoteAndroid.tap(sc.id, playback) is PressResult.Refused)
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
+    fun aTapStillWorksWhenOnlyTheFocusMoved() {
+        val (_, root) = screen()
+        val sc = SupportRemoteAndroid.screen()
+        root.getChildAt(2).requestFocus()
+        assertEquals(PressResult.Done, SupportRemoteAndroid.tap(sc.id, sc.items.indexOfFirst { it.label == "Playback" }))
+        assertEquals(listOf("Playback"), clicks)
+    }
+
+    @Test
     fun backCantCloseMktvsLastScreen() {
         val (activity, _) = screen()
         if (activity.isTaskRoot) assertTrue(SupportRemoteAndroid.press(SupportKey.BACK) is PressResult.Refused)
