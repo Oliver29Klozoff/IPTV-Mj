@@ -295,6 +295,9 @@ interface VodDao {
     // current isFavorite state to render/toggle correctly, not a live-updating Flow.
     @Query("SELECT * FROM vod_streams WHERE streamId = :streamId LIMIT 1")
     suspend fun getVodByStreamId(streamId: Int): VodEntity?
+    // Interactive Screensaver: a random handful of movies that have artwork, picked from later.
+    @Query("SELECT * FROM vod_streams WHERE streamIcon IS NOT NULL AND streamIcon != '' ORDER BY RANDOM() LIMIT :limit")
+    suspend fun randomWithArt(limit: Int): List<VodEntity>
     // Handoff's accent-tolerant fallback (AppHandoffCatalog.likePattern): a bounded LIKE, used only when FTS finds nothing.
     @Query("SELECT * FROM vod_streams WHERE name LIKE :pattern LIMIT 200")
     suspend fun findByNameLike(pattern: String): List<VodEntity>
@@ -410,6 +413,9 @@ data class VodUserData(val streamId: Int, val isFavorite: Boolean, val watchedMs
 
 @Dao
 interface SeriesDao {
+    // Interactive Screensaver: a random handful of shown series that have a cover.
+    @Query("SELECT * FROM series WHERE isHidden = 0 AND cover IS NOT NULL AND cover != '' ORDER BY RANDOM() LIMIT :limit")
+    suspend fun randomWithArt(limit: Int): List<SeriesEntity>
     @Query("SELECT s.* FROM series s INNER JOIN (SELECT seriesId, MAX(rowid) AS recent FROM episode_watched GROUP BY seriesId) w ON s.seriesId = w.seriesId WHERE s.isHidden = 0 AND s.dismissedFromContinueWatching = 0 ORDER BY s.lastWatchedAt DESC, w.recent DESC LIMIT 200")
     suspend fun launcherRecent(): List<SeriesEntity>
 

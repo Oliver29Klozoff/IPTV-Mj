@@ -53,7 +53,7 @@ import java.util.Date
  * screen doesn't end it; the bar on every other screen shows it's on.
  */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.ShowsSupport {
+class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.ShowsSupport, com.iptvapp.screensaver.ScreensaverGate.Never {
 
     private lateinit var column: LinearLayout
     private lateinit var scroll: ScrollView

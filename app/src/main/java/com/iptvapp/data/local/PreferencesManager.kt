@@ -166,6 +166,10 @@ class PreferencesManager @Inject constructor(
     fun dataSaverEnabledNow() = PrefsSnapshot.read(context, readDataSaverEnabled)
     fun pipEnabledNow() = PrefsSnapshot.read(context, readPipEnabled)
     fun silentSelfUpdateEnabledNow() = PrefsSnapshot.read(context, readSilentSelfUpdateEnabled)
+    fun screensaverSettingsNow() = PrefsSnapshot.read(context, readScreensaverSettings)
+    private val readScreensaverSettings = { p: Preferences ->
+        com.iptvapp.screensaver.ScreensaverSettings.fromJson(p[Keys.INTERACTIVE_SCREENSAVER])
+    }
 
     private val readSilentSelfUpdateEnabled = { p: Preferences -> p[Keys.SILENT_SELF_UPDATE_ENABLED] ?: false }
     private val readTunneledPlaybackEnabled = { p: Preferences -> p[Keys.TUNNELED_PLAYBACK_ENABLED] ?: false }
@@ -369,6 +373,8 @@ class PreferencesManager @Inject constructor(
         val SHOW_ALERT_KEYWORDS = stringPreferencesKey("show_alert_keywords")
         val CHANNEL_ZAP_DEBOUNCE_MS = intPreferencesKey("channel_zap_debounce_ms")
         val LIVE_RECONNECT_SPEED = stringPreferencesKey("live_reconnect_speed")
+        // Settings → Interactive Screensaver, one JSON value (ScreensaverSettings).
+        val INTERACTIVE_SCREENSAVER = stringPreferencesKey("interactive_screensaver")
         val SILENT_SELF_UPDATE_ENABLED = booleanPreferencesKey("silent_self_update_enabled")
         val EXTRA_BUFFERING_ENABLED = booleanPreferencesKey("extra_buffering_enabled")
         // Move a live channel that keeps stalling to another provider's copy of it. On by default.
@@ -480,6 +486,13 @@ class PreferencesManager @Inject constructor(
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { it[Keys.FAVORITE_NUMBERS_BACKFILLED] ?: false }
     suspend fun setFavoriteNumbersBackfilled(v: Boolean) = context.dataStore.edit { it[Keys.FAVORITE_NUMBERS_BACKFILLED] = v }
+
+    val screensaverSettings: Flow<com.iptvapp.screensaver.ScreensaverSettings> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map(readScreensaverSettings)
+        .distinctUntilChanged()
+    suspend fun setScreensaverSettings(v: com.iptvapp.screensaver.ScreensaverSettings) =
+        context.dataStore.edit { it[Keys.INTERACTIVE_SCREENSAVER] = v.toJson().toString() }
 
     val silentSelfUpdateEnabled: Flow<Boolean> = context.dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

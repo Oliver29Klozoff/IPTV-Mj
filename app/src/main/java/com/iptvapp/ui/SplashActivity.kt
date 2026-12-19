@@ -23,7 +23,7 @@ import javax.inject.Inject
 
 @SuppressLint("CustomSplashScreen")
 @AndroidEntryPoint
-class SplashActivity : com.iptvapp.ui.MktvActivity() {
+class SplashActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.ScreensaverGate.Never {
 
     @Inject
     lateinit var prefs: PreferencesManager

@@ -33,7 +33,7 @@ import javax.inject.Inject
 
 @AndroidEntryPoint
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-class MultiViewActivity : com.iptvapp.ui.MktvActivity() {
+class MultiViewActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.ScreensaverGate.Never {
     // Playing: a new text size waits for the next time this screen opens (MktvActivity).
     override val rebuildsForTextSize: Boolean get() = false
 

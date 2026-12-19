@@ -99,7 +99,7 @@ private const val ONE_STREAM_STALL_MS = 8_000L
 
 @AndroidEntryPoint
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner,
+class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.ScreensaverGate.Never, com.iptvapp.remote.RemoteControlHooks.Tuner,
     com.iptvapp.support.SupportPlayer.Control {
     // Playing: a new text size waits for the next time this screen opens (MktvActivity).
     override val rebuildsForTextSize: Boolean get() = false

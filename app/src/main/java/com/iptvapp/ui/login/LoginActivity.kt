@@ -61,7 +61,7 @@ import javax.inject.Inject
  * signed in never sees this screen: it goes straight to Home.
  */
 @AndroidEntryPoint
-class LoginActivity : com.iptvapp.ui.MktvActivity() {
+class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.ScreensaverGate.Never {
     private lateinit var binding: ActivityLoginBinding
     private val viewModel: LoginViewModel by viewModels()
 
