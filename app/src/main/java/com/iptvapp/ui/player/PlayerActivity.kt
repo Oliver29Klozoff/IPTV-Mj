@@ -4971,6 +4971,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     override fun supportReconnect(): Boolean {
         if (player == null || castSession != null) return false
+        // The cases scheduleRetry() skips: say so rather than claim a reconnect that won't happen.
+        if (channelSwitchJob?.isActive == true || audioOnly || timeshiftStarting) return false
         com.iptvapp.IptvApplication.logPlaybackEvent(applicationContext, "SUPPORT RECONNECT: streamId=$streamId")
         retryJob?.cancel()
         retryCount = 0

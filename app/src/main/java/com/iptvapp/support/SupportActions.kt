@@ -15,7 +15,9 @@ import com.iptvapp.handoff.Handoff
 import com.iptvapp.util.Resource
 import com.iptvapp.worker.EpgRefreshWorker
 import kotlinx.coroutines.Dispatchers
+import androidx.work.await
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
@@ -116,14 +118,23 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
             .setInputData(workDataOf(EpgRefreshWorker.KEY_MISSING_ONLY to false))
             .build()
         // KEEP: a refresh already running is the one to wait for.
-        wm.enqueueUniqueWork(EpgRefreshWorker.UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
+        wm.enqueueUniqueWork(EpgRefreshWorker.UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request).await()
+        // The run to wait for: one already running (KEEP kept it) or this one, never an older
+        // finished run the same name still lists.
+        var tracked: java.util.UUID? = null
         val finished = withTimeoutOrNull(GUIDE_WAIT_MS) {
             wm.getWorkInfosForUniqueWorkFlow(EpgRefreshWorker.UNIQUE_WORK_NAME)
-                .first { list -> list.isNotEmpty() && list.none { !it.state.isFinished } }
+                .mapNotNull { list ->
+                    if (tracked == null) {
+                        tracked = list.firstOrNull { !it.state.isFinished }?.id ?: list.firstOrNull { it.id == request.id }?.id
+                    }
+                    list.firstOrNull { it.id == tracked }
+                }
+                .first { it.state.isFinished }
         }
         return when {
             finished == null -> true to "The guide is still refreshing. It will finish by itself."
-            finished.any { it.state == androidx.work.WorkInfo.State.SUCCEEDED } -> true to "The TV guide was refreshed."
+            finished.state == androidx.work.WorkInfo.State.SUCCEEDED -> true to "The TV guide was refreshed."
             else -> false to "The guide refresh didn't finish. Their TV service may not be answering."
         }
     }
