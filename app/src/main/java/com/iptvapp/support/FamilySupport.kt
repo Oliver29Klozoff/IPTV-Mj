@@ -274,8 +274,8 @@ object FamilySupport {
                     holdFired = false
                     return true
                 }
-                if (heldBack == null) return deliver(event)
-                if (event.repeatCount >= HOLD_REPEATS && !holdFired) {
+                val down = heldBack ?: return deliver(event)
+                if (!holdFired && (event.repeatCount >= HOLD_REPEATS || event.eventTime - down.downTime >= HOLD_MS)) {
                     holdFired = true
                     _session.value?.end()
                 }
@@ -285,6 +285,11 @@ object FamilySupport {
                 val down = heldBack ?: return deliver(event)
                 heldBack = null
                 if (holdFired || event.isCanceled) return true
+                // Some remotes send few or no repeats while held: the time it was held counts too.
+                if (event.eventTime - down.downTime >= HOLD_MS) {
+                    _session.value?.end()
+                    return true
+                }
                 deliver(down)
                 return deliver(event)
             }
@@ -293,6 +298,7 @@ object FamilySupport {
     }
 
     private const val HOLD_REPEATS = 12
+    private const val HOLD_MS = 1_500L
 
     /** Opens the Family Support screen. */
     fun open(context: Context) {

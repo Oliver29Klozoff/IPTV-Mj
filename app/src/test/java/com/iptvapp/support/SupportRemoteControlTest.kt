@@ -84,7 +84,22 @@ class SupportRemoteControlTest {
         assertEquals(before + 5, h.screen.value!!.id)
     }
 
-    private fun back(action: Int, repeat: Int) = KeyEvent(0L, 0L, action, KeyEvent.KEYCODE_BACK, repeat)
+    private fun back(action: Int, repeat: Int, at: Long = 0L) = KeyEvent(0L, at, action, KeyEvent.KEYCODE_BACK, repeat)
+
+    @Test
+    fun holdingBackOnARemoteWithoutRepeatsStillEndsHelp() = runTest {
+        val w = World(this)
+        val (r, _) = connected(w, withControl = true)
+        FamilySupport.useSessionForTest(r)
+        try {
+            val got = mutableListOf<Int>()
+            FamilySupport.filterKey(back(KeyEvent.ACTION_DOWN, 0)) { got += it.action; true }
+            FamilySupport.filterKey(back(KeyEvent.ACTION_UP, 0, at = 2_000L)) { got += it.action; true }
+            runCurrent()
+            assertTrue(got.isEmpty())
+            assertTrue(r.state.value is SupportState.Ended)
+        } finally { FamilySupport.useSessionForTest(null) }
+    }
 
     @Test
     fun whileHelpedAShortBackStillReachesTheScreen() = runTest {
