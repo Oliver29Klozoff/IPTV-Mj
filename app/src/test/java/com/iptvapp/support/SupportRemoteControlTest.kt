@@ -73,6 +73,17 @@ class SupportRemoteControlTest {
     }
 
     @Test
+    fun aRebuiltScreenWithTheSameWordsIsSentAtOnce() = runTest {
+        val w = World(this)
+        val (_, h) = connected(w, withControl = true)
+        val before = h.screen.value!!.id
+        w.exec.screenId += 5
+        advanceTimeBy(SupportSession.SCREEN_MS * 2)
+        runCurrent()
+        assertEquals(before + 5, h.screen.value!!.id)
+    }
+
+    @Test
     fun allowWithControlSendsTheScreenAndKeysWork() = runTest {
         val w = World(this)
         val (r, h) = connected(w, withControl = true)

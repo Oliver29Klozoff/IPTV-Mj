@@ -572,7 +572,7 @@ class SupportSession private constructor(
                     null
                 }
                 val now = clock()
-                if (sc != null && (!sc.sameAs(lastScreen) || now - lastScreenSentMs > SCREEN_REFRESH_MS)) {
+                if (sc != null && (!sc.sameAs(lastScreen) || sc.id != lastScreen?.id || now - lastScreenSentMs > SCREEN_REFRESH_MS)) {
                     if (send(SupportMessage.Screen(sc))) { lastScreen = sc; lastScreenSentMs = now }
                 }
                 delay(SCREEN_MS)
