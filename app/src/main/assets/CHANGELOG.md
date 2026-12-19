@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.41 - 2026-12-19
+- **Changed**: Family Support now always calls the person helping "MKTV rep", so you'll see "MKTV
+  rep would like to help you fix MKTV" and "MKTV rep is helping you". The helper no longer types a
+  name.
+
 ## v8.40 - 2026-12-19
 - **New**: Remote Control in Family Support. When someone helps you, you can choose Allow Help and
   Remote Control, or turn it on later. They see MKTV's screens as text on their device and can move

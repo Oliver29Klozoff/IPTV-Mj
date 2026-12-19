@@ -282,23 +282,18 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private fun helperForm() {
         title("Help Someone")
         body("Ask the person you're helping to open MKTV, go to Settings → Family Support and choose Get Help. They will read you a 9-number code.")
-        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val name = field("Your name (they will see it)", prefs.getString(KEY_NAME, "").orEmpty(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS, 24)
         val code = field("Their code", lastCode, InputType.TYPE_CLASS_NUMBER, 11)
         codeField = code
         formError = small("").apply { setTextColor(WARN) }
         button("Connect", primary = true) {
-            val n = com.iptvapp.support.SupportText.name(name.text.toString())
-            if (n.isEmpty()) { formError?.text = "Please type your name, so they know who is helping."; return@button }
             if (SupportCrypto.normalizeCode(code.text.toString()) == null) {
                 formError?.text = SupportSession.Join.BAD_CODE.message; return@button
             }
-            prefs.edit().putString(KEY_NAME, n).apply()
             lastCode = code.text.toString()
             connecting = true
             render()
             lifecycleScope.launch {
-                val join = FamilySupport.helpSomeone(this@FamilySupportActivity, code.text.toString(), n)
+                val join = FamilySupport.helpSomeone(this@FamilySupportActivity, code.text.toString(), SupportSession.HELPER_NAME)
                 connecting = false
                 if (join != SupportSession.Join.OK) showForm(join.message) else { lastCode = ""; render() }
             }
@@ -593,8 +588,6 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     }
 
     companion object {
-        private const val PREFS = "family_support"
-        private const val KEY_NAME = "helper_name"
         private val BG = Color.parseColor("#0F1317")
         private val CARD = Color.parseColor("#1C232B")
         private val ACCENT = Color.parseColor("#8FC1FF")

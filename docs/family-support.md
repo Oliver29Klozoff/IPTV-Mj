@@ -4,10 +4,10 @@
 
 - **Get Help** (Settings → Devices → Family Support, or the Quick bar's Family Support button)
   makes a 9-digit code and a QR code. The code works for 10 minutes.
-- **Help Someone**: the helper types the code (or scans the QR on a phone) and their name.
-- The person being helped sees "Mike would like to help you fix MKTV. [Allow Help] [Decline]",
+- **Help Someone**: the helper types the code (or scans the QR on a phone). Since v8.41 there's no name box: every helper shows as "MKTV rep".
+- The person being helped sees "MKTV rep would like to help you fix MKTV. [Allow Help] [Decline]",
   plus a 4-digit check number that the helper also sees, so the two can compare on the phone.
-- While help is on, every MKTV screen has a bar: "● Mike is helping you". On phones the bar has an
+- While help is on, every MKTV screen has a bar: "● MKTV rep is helping you". On phones the bar has an
   End Support button. On a TV the bar never takes focus, so you end it on the Family Support screen.
 - The helper sees a report: MKTV version, device, Android version, internet, each provider by
   position ("Main provider", "Extra provider 1") and whether it answers, when channels were last
@@ -61,8 +61,8 @@ on. The helper's "on" message is ignored.
   - Typing is refused.
   - Back can't close MKTV's last screen.
   - Selecting anything labelled or named like log out, delete, remove, clear, reset, restore,
-    forget, login or password shows the person "Mike wants to select 'Log out'. Yes / No".
-- **Indicators and stopping:** the bar says "Mike is controlling MKTV". On a TV, holding BACK
+    forget, login or password shows the person "MKTV rep wants to select 'Log out'. Yes / No".
+- **Indicators and stopping:** the bar says "MKTV rep is controlling MKTV". On a TV, holding BACK
   ends help at once on screens that pass keys up to the base screen. The Family Support screen
   always has Turn off remote control and End Support.
 - **Why no screen pictures:** MediaProjection needs the system's consent dialog every session,
