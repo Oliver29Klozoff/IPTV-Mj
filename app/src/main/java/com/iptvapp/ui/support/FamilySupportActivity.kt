@@ -31,6 +31,7 @@ import com.iptvapp.support.FamilySupport
 import com.iptvapp.support.SupportAction
 import com.iptvapp.support.SupportCopy
 import com.iptvapp.support.SupportCrypto
+import com.iptvapp.support.SupportKey
 import com.iptvapp.support.SupportRole
 import com.iptvapp.support.SupportSession
 import com.iptvapp.support.SupportState
@@ -68,6 +69,10 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private var logBox: LinearLayout? = null
     private var askBox: LinearLayout? = null
     private var actionButtons = listOf<Button>()
+    private var controlBox: LinearLayout? = null
+    private var controlKey: String? = null
+    private var screenBox: LinearLayout? = null
+    private var screenKey: Int? = null
     private var formError: TextView? = null
     private var codeField: EditText? = null
     private var askKey: String? = null
@@ -103,7 +108,8 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         lifecycleScope.launch {
             FamilySupport.session.flatMapLatest { s ->
                 if (s == null) flowOf(Unit)
-                else combine(s.state, s.pendingAsk, s.notes, s.report, s.log, s.awaiting, s.offline, s.peerQuiet) { Unit }
+                else combine(s.state, s.pendingAsk, s.notes, s.report, s.log, s.awaiting, s.offline, s.peerQuiet,
+                    s.control, s.screen, s.pendingPress) { Unit }
             }.collectLatest { render() }
         }
         tickJob = lifecycleScope.launch {
@@ -146,6 +152,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private fun clearRefs() {
         countdown = null; statusLine = null; reportBox = null; logBox = null; askBox = null
         actionButtons = emptyList(); formError = null; codeField = null; askKey = null
+        controlBox = null; controlKey = null; screenBox = null; screenKey = null
     }
 
     private fun homePage() {
@@ -197,6 +204,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         title("${st.helperName} would like to help you fix MKTV.")
         body(SupportCopy.allowQuestion(st.helperName, st.checkNumber))
         button("Allow Help", primary = true) { s.allow() }
+        button("Allow Help and Remote Control", primary = true) { s.allow(withControl = true) }
+        small("Remote Control lets ${st.helperName} move around MKTV for you from their device: menus, channels and playback. " +
+            "Login screens and passwords stay hidden, and anything like logging out or deleting still asks you first. You can turn it off at any time.")
         button("Decline", danger = true) { s.decline() }
         countdown = small("")
     }
@@ -206,8 +216,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         countdown = body("")
         statusLine = small("")
         askBox = section()
+        controlBox = section()
         small("You can keep using MKTV. A bar at the top of the screen shows while help is on.")
-        if (isTv) small("To stop at any time, come back here: Settings → Family Support.")
+        if (isTv) small("To stop at any time, hold BACK on your remote, or come back here: Settings → Family Support.")
         button("End Support", danger = true) { s.end() }
     }
 
@@ -233,6 +244,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         heading("Their MKTV")
         reportBox = section()
         button("Refresh info") { s.requestReport() }
+        heading("Remote control")
+        controlBox = section()
+        screenBox = section()
         heading("Ask them to")
         small("They see each request on their screen and choose yes or no.")
         actionButtons = SupportAction.entries.map { action -> button(action.button) { s.ask(action) } }
@@ -324,11 +338,18 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             val st = s.state.value as? SupportState.Live
             val ask = s.pendingAsk.value
             val note = s.notes.value.firstOrNull()
-            val key = "${ask?.id}|${s.notes.value.size}|$note|${st?.peerName}"
+            val press = s.pendingPress.value
+            val key = "${ask?.id}|${s.notes.value.size}|$note|${st?.peerName}|${press?.id}"
             if (key == askKey) return@let
             askKey = key
             box.removeAllViews()
-            if (st != null && ask != null) {
+            if (st != null && press != null) {
+                boxText(box, "${st.peerName} wants to select \u201c${press.label}\u201d.", 20f, true)
+                boxText(box, "This could change or remove something, so only you can say yes.", 16f, false)
+                box.addView(makeButton("Yes, select it", primary = true) { s.answerPress(press, true) }, buttonParams())
+                box.addView(makeButton("No") { s.answerPress(press, false) }, buttonParams())
+                box.getChildAt(2).requestFocus()
+            } else if (st != null && ask != null) {
                 boxText(box, "${st.peerName} would like to: ${ask.action.question}.", 20f, true)
                 boxText(box, ask.action.detail, 16f, false)
                 box.addView(makeButton("Yes, do it", primary = true) { s.answer(ask, true) }, buttonParams())
@@ -365,8 +386,70 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
                 }
             }
         }
+        controlBox?.let { box ->
+            val on = s.control.value
+            val key = "${s.role}|$on"
+            if (key == controlKey) return@let
+            controlKey = key
+            box.removeAllViews()
+            val peer = (s.state.value as? SupportState.Live)?.peerName ?: "They"
+            if (s.role == SupportRole.RECIPIENT) {
+                if (on) {
+                    boxText(box, "Remote control is on: $peer can move around MKTV for you.", 18f, true)
+                    boxText(box, "Login screens and passwords stay hidden, and anything like logging out or deleting asks you first.", 16f, false)
+                    box.addView(makeButton("Turn off remote control", danger = true) { s.setControl(false) }, buttonParams())
+                } else {
+                    boxText(box, "Remote control is off. $peer can only ask you to do things.", 16f, false)
+                    box.addView(makeButton("Let $peer control MKTV") { s.setControl(true) }, buttonParams())
+                }
+            } else if (on) {
+                boxText(box, "Their MKTV follows these keys. Typing, logins and passwords stay with them.", 16f, false)
+                fun row(vararg keys: com.iptvapp.support.SupportKey?) = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    keys.forEach { k ->
+                        val v: View = if (k == null) View(context) else makeButton(k.label) { s.key(k) }.apply { minHeight = dp(52) }
+                        addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            marginStart = dp(4); marginEnd = dp(4); topMargin = dp(6)
+                        })
+                    }
+                    box.addView(this, matchWrap())
+                }
+                row(SupportKey.BACK, SupportKey.UP, SupportKey.MENU)
+                row(SupportKey.LEFT, SupportKey.OK, SupportKey.RIGHT)
+                row(SupportKey.CH_DOWN, SupportKey.DOWN, SupportKey.CH_UP)
+                row(SupportKey.PLAY_PAUSE)
+                row(SupportKey.D1, SupportKey.D2, SupportKey.D3, SupportKey.D4, SupportKey.D5)
+                row(SupportKey.D6, SupportKey.D7, SupportKey.D8, SupportKey.D9, SupportKey.D0)
+                box.addView(makeButton("Stop remote control") { s.stopControl() }, buttonParams())
+            } else {
+                boxText(box, "Remote control is off. Ask for it below, or ask them to choose \u201cLet you control MKTV\u201d.", 16f, false)
+            }
+        }
+        screenBox?.let { box ->
+            val sc = if (s.control.value) s.screen.value else null
+            val key = sc?.id ?: -1
+            if (key == screenKey) return@let
+            screenKey = key
+            box.removeAllViews()
+            box.visibility = if (s.control.value) View.VISIBLE else View.GONE
+            if (sc == null) { boxText(box, "Waiting for their screen…", 16f, false); return@let }
+            boxText(box, "Their screen: ${sc.name}", 18f, true)
+            if (sc.lock != null) { boxText(box, sc.lock, 16f, false).setTextColor(WARN); return@let }
+            if (sc.items.isEmpty()) boxText(box, "Nothing to select on this screen. Try the arrow keys or Back.", 16f, false)
+            sc.items.forEachIndexed { i, item ->
+                box.addView(makeButton((if (item.focused) "▶ " else "    ") + item.label) { s.tap(i) }.apply {
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    textSize = 16f
+                    minHeight = dp(44)
+                    if (item.focused) setTextColor(ACCENT)
+                }, matchWrap().apply { topMargin = dp(4) })
+            }
+        }
         val waiting = s.awaiting.value.isNotEmpty()
-        actionButtons.forEach { it.isEnabled = !waiting; it.alpha = if (waiting) 0.45f else 1f }
+        actionButtons.forEachIndexed { i, b ->
+            val off = waiting || (SupportAction.entries[i] == SupportAction.REMOTE_CONTROL && s.control.value)
+            b.isEnabled = !off; b.alpha = if (off) 0.45f else 1f
+        }
         logBox?.let { box ->
             box.removeAllViews()
             val entries = s.log.value

@@ -32,6 +32,21 @@ abstract class MktvActivity : AppCompatActivity() {
         super.attachBaseContext(AccessibilityContextWrapper.wrap(newBase, settings?.textSize?.scale ?: 1.0f))
     }
 
+    /**
+     * Holding BACK ends Family Support at once. It's checked in the window's own key callback,
+     * ahead of any screen's dispatchKeyEvent, so no screen can swallow it.
+     */
+    override fun onPostCreate(savedInstanceState: android.os.Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        val inner = window.callback
+        if (inner != null && inner !is SupportKeyCallback) window.callback = SupportKeyCallback(inner)
+    }
+
+    private class SupportKeyCallback(private val inner: android.view.Window.Callback) : android.view.Window.Callback by inner {
+        override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+            com.iptvapp.support.FamilySupport.filterKey(event, inner::dispatchKeyEvent)
+    }
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         // My Channels a paired phone left online while it couldn't reach this TV on Wi-Fi: checked

@@ -17,6 +17,7 @@ import com.iptvapp.worker.EpgRefreshWorker
 import kotlinx.coroutines.Dispatchers
 import androidx.work.await
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -56,6 +57,7 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         val now = System.currentTimeMillis()
         val (internet, internetOk) = internetStatus()
         // Labels by position only: a provider's nickname can be its login or server name.
+        loadPrivateWords()
         val providers = if (!internetOk) emptyList() else try {
             withTimeoutOrNull(25_000L) { repo.providerDashboard() }.orEmpty()
         } catch (e: Exception) {
@@ -101,6 +103,38 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         ).cleaned()
     }
 
+    /** The words to hide, read again; if that fails nothing of the screen is shared (null). */
+    private suspend fun loadPrivateWords() {
+        SupportRemoteAndroid.privateWords = try {
+            deps.repository().privateWords()
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }
+    }
+
+    /** Keeps the words to hide current while the screen is shared: a login changed mid-session is hidden too. */
+    private fun watchPrivateWords() = synchronized(Companion) {
+        if (wordsWatch?.isActive == true) return
+        wordsWatch = wordsScope.launch {
+            try {
+                deps.repository().privateWordsUpdates().collect { SupportRemoteAndroid.privateWords = it }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            } finally {
+                SupportRemoteAndroid.privateWords = null
+            }
+        }
+    }
+
+    override fun screen(): SupportScreen {
+        watchPrivateWords()
+        return SupportRemoteAndroid.screen()
+    }
+    override fun press(key: SupportKey): PressResult = SupportRemoteAndroid.press(key)
+    override fun tap(screenId: Int, index: Int): PressResult = SupportRemoteAndroid.tap(screenId, index)
+    override fun confirm(token: String): String? = SupportRemoteAndroid.confirm(token)
+
     override suspend fun run(action: SupportAction): Pair<Boolean, String> = when (action) {
         SupportAction.REFRESH_GUIDE -> refreshGuide()
         SupportAction.REFRESH_CHANNELS -> refreshChannels()
@@ -110,6 +144,8 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         SupportAction.OPEN_GUIDE_HELP -> open(Intent(app, com.iptvapp.ui.epg.EpgHealthActivity::class.java), "Guide Health is open on their screen.")
         SupportAction.OPEN_PROVIDER_SETTINGS -> open(settings(PANEL_PROVIDERS), "Their provider settings are open.")
         SupportAction.OPEN_PLAYBACK_SETTINGS -> open(settings(PANEL_PLAYBACK), "Their playback settings are open.")
+        // Turned on by SupportSession itself; never reaches here.
+        SupportAction.REMOTE_CONTROL -> false to ""
     }
 
     private suspend fun refreshGuide(): Pair<Boolean, String> {
@@ -197,6 +233,9 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
     }
 
     companion object {
+        private val wordsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+        @Volatile private var wordsWatch: kotlinx.coroutines.Job? = null
+
         const val GUIDE_WAIT_MS = 4 * 60_000L
         /** SettingsActivity panel order: Personalize, Playback, Providers, Devices, Backup. */
         const val PANEL_PLAYBACK = 1

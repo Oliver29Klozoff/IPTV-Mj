@@ -57,7 +57,26 @@ interface SupportExecutor {
     suspend fun report(): SupportReport
     /** Does [action]; true and a short result, or false and why not. */
     suspend fun run(action: SupportAction): Pair<Boolean, String>
+
+    // Remote Control. Called on the main thread; null / Refused when not supported.
+    /** What MKTV is showing now. */
+    fun screen(): SupportScreen? = null
+    fun press(key: SupportKey): PressResult = PressResult.Refused("Remote control isn't available on this device.")
+    fun tap(screenId: Int, index: Int): PressResult = PressResult.Refused("Remote control isn't available on this device.")
+    /** Does what [PressResult.Confirm.token] stood for, after the person said yes; null when done, else why not. */
+    fun confirm(token: String): String? = "That's no longer on their screen."
 }
+
+/** What happened to a helper's key or tap on the person's device. */
+sealed class PressResult {
+    data object Done : PressResult()
+    data class Refused(val reason: String) : PressResult()
+    /** Something like Log out or Delete: only after the person says yes. */
+    data class Confirm(val label: String, val token: String) : PressResult()
+}
+
+/** A helper's press the person must allow first. */
+data class SupportPress(val id: String, val label: String, val token: String)
 
 enum class SupportRole { RECIPIENT, HELPER }
 
@@ -122,6 +141,19 @@ class SupportSession private constructor(
     val report: StateFlow<SupportReport?> = _report.asStateFlow()
     private val _log = MutableStateFlow<List<SupportLogEntry>>(emptyList())
     val log: StateFlow<List<SupportLogEntry>> = _log.asStateFlow()
+    /** Remote Control is on (both sides). Only the person being helped turns it on. */
+    private val _control = MutableStateFlow(false)
+    val control: StateFlow<Boolean> = _control.asStateFlow()
+    /** Helper: the person's screen, as text. */
+    private val _screen = MutableStateFlow<SupportScreen?>(null)
+    val screen: StateFlow<SupportScreen?> = _screen.asStateFlow()
+    /** Person: a press that needs their yes (Log out, Delete and the like). */
+    private val _pendingPress = MutableStateFlow<SupportPress?>(null)
+    val pendingPress: StateFlow<SupportPress?> = _pendingPress.asStateFlow()
+    private var screenJob: Job? = null
+    private var lastScreen: SupportScreen? = null
+    private var lastScreenSentMs = 0L
+    private val keyTimes = ArrayDeque<Long>()
     private val _awaiting = MutableStateFlow<Set<String>>(emptySet())
     /** Asks sent and not yet answered (ids). */
     val awaiting: StateFlow<Set<String>> = _awaiting.asStateFlow()
@@ -211,8 +243,8 @@ class SupportSession private constructor(
 
     // ── the person being helped ──────────────────────────────────────────────
 
-    /** Allow Help. */
-    fun allow() {
+    /** Allow Help; [withControl] also turns Remote Control on. */
+    fun allow(withControl: Boolean = false) {
         val s = _state.value as? SupportState.Asked ?: return
         scope.launch {
             val exp = clock() + LIVE_MS
@@ -222,6 +254,35 @@ class SupportSession private constructor(
             _state.value = SupportState.Live(s.helperName, s.checkNumber, exp)
             startLive()
             sendReport(force = true)
+            if (withControl) setControl(true)
+        }
+    }
+
+    /** Remote Control on or off, from the person's own screen. */
+    fun setControl(on: Boolean) {
+        if (role != SupportRole.RECIPIENT || !isLive || _control.value == on) return
+        _control.value = on
+        if (!on) {
+            screenJob?.cancel()
+            screenJob = null
+            _pendingPress.value = null
+        }
+        scope.launch {
+            send(SupportMessage.Control(on))
+            if (on) startScreen()
+        }
+    }
+
+    /** The person's answer to a press that needed it. */
+    fun answerPress(press: SupportPress, yes: Boolean) {
+        if (_pendingPress.value?.id != press.id) return
+        _pendingPress.value = null
+        scope.launch {
+            if (!yes) { send(SupportMessage.Refused("They said no to \u201c${press.label}\u201d.")); return@launch }
+            if (!_control.value) return@launch
+            val why = executor?.confirm(press.token)
+            if (why != null) send(SupportMessage.Refused(why))
+            lastScreenSentMs = 0L
         }
     }
 
@@ -238,6 +299,11 @@ class SupportSession private constructor(
         scope.launch {
             if (!yes) {
                 send(SupportMessage.Result(ask.id, SupportMessage.Outcome.DECLINED, "They said no."))
+                return@launch
+            }
+            if (ask.action == SupportAction.REMOTE_CONTROL) {
+                setControl(true)
+                send(SupportMessage.Result(ask.id, SupportMessage.Outcome.DONE, "Remote control is on. You can move around MKTV for them."))
                 return@launch
             }
             val ex = executor ?: return@launch
@@ -286,6 +352,28 @@ class SupportSession private constructor(
         return true
     }
 
+    /** Remote Control: press [key] on the person's MKTV. False when it's off. */
+    fun key(key: SupportKey): Boolean {
+        if (!isLive || !_control.value) return false
+        scope.launch { if (!send(SupportMessage.Key(key))) addLog("Couldn't send that. Check the internet.", ok = false) }
+        return true
+    }
+
+    /** Remote Control: select item [index] of the screen last seen. */
+    fun tap(index: Int): Boolean {
+        val sc = _screen.value ?: return false
+        if (!isLive || !_control.value || index !in sc.items.indices) return false
+        scope.launch { if (!send(SupportMessage.Tap(sc.id, index))) addLog("Couldn't send that. Check the internet.", ok = false) }
+        return true
+    }
+
+    /** The helper hands control back. */
+    fun stopControl() {
+        if (role != SupportRole.HELPER || !_control.value) return
+        _control.value = false
+        scope.launch { send(SupportMessage.Control(false)) }
+    }
+
     fun note(text: String): Boolean {
         val clean = SupportText.clean(text, SupportMessage.MAX_NOTE)
         if (!isLive || clean.isEmpty()) return false
@@ -317,6 +405,9 @@ class SupportSession private constructor(
         jobs.forEach { it.cancel() }
         jobs.clear()
         _pendingAsk.value = null
+        _pendingPress.value = null
+        _control.value = false
+        screenJob = null
         _awaiting.value = emptySet()
         _peerQuiet.value = false
         _state.value = SupportState.Ended(reason)
@@ -417,10 +508,21 @@ class SupportSession private constructor(
                         pendingSinceMs = clock()
                     }
                 is SupportMessage.Note -> if (_notes.value.size < MAX_NOTES) _notes.value = _notes.value + msg.text
+                is SupportMessage.Key -> onPress { it.press(msg.key) }
+                is SupportMessage.Tap -> onPress { it.tap(msg.screenId, msg.index) }
+                is SupportMessage.Control -> if (!msg.on) setControl(false)
                 else -> Unit
             }
             SupportRole.HELPER -> when (msg) {
                 is SupportMessage.Diag -> _report.value = msg.report
+                is SupportMessage.Screen -> _screen.value = msg.screen
+                is SupportMessage.Control -> if (_control.value != msg.on) {
+                    _control.value = msg.on
+                    if (!msg.on) _screen.value = null
+                    addLog(if (msg.on) "Remote control is on. Use the keys below to move around their MKTV."
+                        else "Remote control is off.", ok = msg.on)
+                }
+                is SupportMessage.Refused -> addLog(msg.text, ok = false)
                 is SupportMessage.Result -> {
                     val action = asked[msg.id] ?: return
                     val what = action.button
@@ -436,6 +538,47 @@ class SupportSession private constructor(
                 else -> Unit
             }
         }
+    }
+
+    /** A helper's key or tap: only with Remote Control on, at most [MAX_KEYS_PER_SECOND] a second. */
+    private suspend fun onPress(block: (SupportExecutor) -> PressResult) {
+        val ex = executor ?: return
+        if (!_control.value) { send(SupportMessage.Refused("Remote control is off.")); return }
+        val now = clock()
+        while (keyTimes.isNotEmpty() && now - keyTimes.first() > 1_000L) keyTimes.removeFirst()
+        if (keyTimes.size >= MAX_KEYS_PER_SECOND) return
+        keyTimes.addLast(now)
+        if (_pendingPress.value != null) { send(SupportMessage.Refused("They're answering a question on their screen.")); return }
+        when (val r = try { block(ex) } catch (e: Exception) { PressResult.Refused("That didn't work.") }) {
+            PressResult.Done -> lastScreenSentMs = 0L
+            is PressResult.Refused -> send(SupportMessage.Refused(r.reason))
+            is PressResult.Confirm -> {
+                _pendingPress.value = SupportPress(com.iptvapp.handoff.HandoffCrypto.randomHex(8), SupportText.clean(r.label, SupportScreen.MAX_LABEL), r.token)
+                send(SupportMessage.Refused("\u201c${SupportText.clean(r.label, SupportScreen.MAX_LABEL)}\u201d needs their yes. They're being asked now."))
+            }
+        }
+    }
+
+    /** While Remote Control is on, sends the screen whenever it changes (and now and then anyway). */
+    private fun startScreen() {
+        screenJob?.cancel()
+        val ex = executor ?: return
+        lastScreen = null
+        lastScreenSentMs = 0L
+        screenJob = scope.launch {
+            while (isActive && _control.value && !isOver) {
+                val sc = try { ex.screen() } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    null
+                }
+                val now = clock()
+                if (sc != null && (!sc.sameAs(lastScreen) || sc.id != lastScreen?.id || now - lastScreenSentMs > SCREEN_REFRESH_MS)) {
+                    if (send(SupportMessage.Screen(sc))) { lastScreen = sc; lastScreenSentMs = now }
+                }
+                delay(SCREEN_MS)
+            }
+        }
+        jobs += screenJob!!
     }
 
     private fun done(id: String) {
@@ -524,6 +667,9 @@ class SupportSession private constructor(
         const val CLOCK_GRACE_MS = 60_000L
         const val MAX_NOTES = 3
         const val MAX_LOG = 60
+        const val MAX_KEYS_PER_SECOND = 8
+        const val SCREEN_MS = 700L
+        const val SCREEN_REFRESH_MS = 15_000L
 
         /** Get Help. The session is in [SupportSession.state] (Ended(FAILED) when no code could be made). */
         suspend fun getHelp(store: SupportStore, scope: CoroutineScope, clock: () -> Long, executor: SupportExecutor): SupportSession =

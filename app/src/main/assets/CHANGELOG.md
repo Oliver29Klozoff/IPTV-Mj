@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.40 - 2026-12-19
+- **New**: Remote Control in Family Support. When someone helps you, you can choose Allow Help and
+  Remote Control, or turn it on later. They see MKTV's screens as text on their device and can move
+  around MKTV for you: menus, settings, channels and playback.
+- Login screens and passwords stay hidden, and anything like logging out or deleting still asks you
+  first. Turn it off at any time on the Family Support screen. On a TV, hold BACK to end help at
+  once. Both devices need MKTV 8.40.
+
 ## v8.39 - 2026-12-19
 - **New**: Family Support. Get help with MKTV from someone you trust, even if they are in another
   house. In Settings, choose Family Support → Get Help, and read the 9-number code to your helper.

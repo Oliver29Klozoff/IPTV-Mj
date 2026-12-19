@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -2446,6 +2447,36 @@ class XtreamRepository @Inject constructor(
 
     // serverIndex -1 = primary, 0..N-1 = extraServers[i] — same convention as
     // PreferencesManager.activeServerIndex.
+    /**
+     * Every provider's login name, password, server address and host, for Family Support to take
+     * out of anything it shows a helper. Only words of 3+ characters.
+     */
+    suspend fun privateWords(): List<String> {
+        // Every saved provider, disabled ones too: Settings still shows those.
+        // Server, login, password, nickname (often a login or server name), guide URL and M3U
+        // playlist URL of each; not the on/off flag or the type.
+        val c = creds()
+        val saved = listOf(c.serverUrl, c.username, c.password, prefs.serverNickname.first(), prefs.epgUrl.first()) +
+            prefs.getExtraServersWithNick().flatMap { s -> listOf(0, 1, 2, 3, 4, 7).map { s.getOrElse(it) { "" } } }
+        return saved.flatMap { v -> listOf(v.trim()) + urlParts(v.trim()) }
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
+    }
+
+    /** A URL's host, login part and query/path values: each can be shown on its own. */
+    private fun urlParts(v: String): List<String> {
+        val u = try { java.net.URI(v) } catch (_: Exception) { return emptyList() }
+        if (u.host == null) return emptyList()
+        val query = u.rawQuery.orEmpty().split('&').mapNotNull { p ->
+            p.substringAfter('=', "").takeIf { it.length >= 3 }?.let { try { java.net.URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { it } }
+        }
+        val path = u.path.orEmpty().split("/").filter { it.length >= 6 && it.any(Char::isDigit) }
+        return listOfNotNull(u.host, u.rawUserInfo, u.userInfo, u.userInfo?.substringBefore(':'), u.userInfo?.substringAfter(':', "")) + query + path
+    }
+
+    /** [privateWords], again each time anything saved changes. */
+    fun privateWordsUpdates(): Flow<List<String>> =
+        prefs.anyChange.map { privateWords() }.distinctUntilChanged()
+
     private suspend fun allConfiguredServers(): List<ConfiguredServer> {
         val primary = creds()
         val primaryNick = prefs.serverNickname.first().ifBlank { primary.username }
