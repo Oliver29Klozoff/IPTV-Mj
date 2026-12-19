@@ -2446,6 +2446,15 @@ class XtreamRepository @Inject constructor(
 
     // serverIndex -1 = primary, 0..N-1 = extraServers[i] — same convention as
     // PreferencesManager.activeServerIndex.
+    /**
+     * Every provider's login name, password, server address and host, for Family Support to take
+     * out of anything it shows a helper. Only words of 3+ characters.
+     */
+    suspend fun privateWords(): List<String> = allConfiguredServers().flatMap { s ->
+        val host = try { java.net.URI(s.serverUrl.trim()).host.orEmpty() } catch (_: Exception) { "" }
+        listOf(s.username, s.password, s.serverUrl.trim(), host)
+    }.map { it.trim() }.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
+
     private suspend fun allConfiguredServers(): List<ConfiguredServer> {
         val primary = creds()
         val primaryNick = prefs.serverNickname.first().ifBlank { primary.username }

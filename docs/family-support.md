@@ -39,49 +39,36 @@ The rules are in `firestore.rules` (Family Support section). Tests: 55 in
 **Deploying the rules is a separate step that needs the owner's OK.** Until they are deployed,
 Get Help fails with "Something went wrong with the connection."
 
-## Remote Control: evaluated, proposed as a follow-up release
+## Remote Control (v8.40)
 
-The request: the helper sees MKTV's screen and navigates it live, changes channels, adjusts
-playback, without approving each step.
+The person chooses **Allow Help and Remote Control** on the Allow question, or turns it on later.
+They can also say yes when the helper uses **Ask for remote control**, or press **Let them control
+MKTV** on the Family Support screen. Either side can turn it off, and only the person can turn it
+on. The helper's "on" message is ignored.
 
-### Why it's not in v8.39
-
-1. **Seeing the screen means capturing it.** That needs MediaProjection, and Android shows its own
-   consent dialog every session.
-   - **Phone:** works on Android 5+. Android 14+ asks again for each capture, and video in a
-     secure surface shows black.
-   - **NVIDIA Shield (Android TV 11):** the API exists, but the consent dialog needs a remote, and
-     Shield builds differ.
-   - **Fire TV (Fire OS 7, API 28, and the Fire OS 6 / API 25 sticks):** Amazon limits or removes
-     the consent UI on many models. Not reliable.
-
-   The v8.39 brief also said "do not capture the device screen".
-2. **Moving pictures across networks needs a relay.** Firestore isn't built for video frames:
-   writes are billed and limited to about one per second per document. Real screen sharing would
-   need WebRTC with a TURN relay, which is a new, possibly paid service and needs owner approval.
-
-### Proposed design (no screen capture, no new service)
-
-- **"Allow Help and Remote Control"**: a second button on the Allow question, so the person chooses
-  the mode. Nothing changes the mode later except a new question on the device.
-- **What the helper sees:** a live description of MKTV's screen, not pixels. It shows the screen
-  name, the focused item's label, the visible rows of a list, what's playing (only if the person
-  opts in), and the playback settings. Each MKTV screen provides it through a small interface, as
-  `SupportPlayer.Control` does today. It works the same on phone, Shield and Fire TV.
-- **What the helper can do:** a D-pad, OK, Back, Home, channel up/down and number keys, sent as
-  locked messages. They are applied with the code path the phone remote already uses
-  (`RemoteControlHooks.pressKey`), so they only reach MKTV's own screens. When MKTV isn't in front,
-  nothing happens.
-- **Protected screens and actions:** keys are refused while any of these is in front:
-  - provider login or edit
-  - password fields
-  - Log out, delete provider, clear favorites, restore backup, reset
-  - Settings → Providers' edit rows
-
-  These views get a `supportSensitive` tag. Activating one asks the person on the device.
-- **Indicators:** a stronger bar ("Mike is controlling MKTV") with End Support. On TV, a long press
-  of BACK ends it.
-- **Rules:** a mode field set only by the owner, and a higher message limit for key events. The
-  same membership and expiry rules apply.
-- Expected size: 2–3 days, plus testing on all three devices. Suggested as v8.40 after v8.39 has
-  been tested on devices.
+- **What the helper sees:** MKTV's front screen as text, not pixels. That's the screen name and the
+  items that can be selected, in reading order, with the focused one marked. It updates when the
+  screen changes, checked every 0.7 s. Labels go through `SupportText.clean`, and each configured
+  provider's login name, password, server address and host are replaced with "[hidden]"
+  (`XtreamRepository.privateWords`). Text in fields is never read out.
+- **What the helper can do:** press D-pad, OK, Back, Menu/Guide, Channel +/−, Play/Pause and
+  0–9. On phones they can also select an item from the list. Keys go to the MKTV screen in front
+  (`Activity.dispatchKeyEvent`), never to a dialog or another app, at most 8 a second.
+- **Blocked or asked first:**
+  - No keys or screen text on the login screen, the Family Support screen, any screen showing a
+    password field, or while a pop-up is open. Pop-ups include our own questions and every
+    confirmation dialog, so the person always answers those with their own remote.
+  - Typing is refused.
+  - Back can't close MKTV's last screen.
+  - Selecting anything labelled or named like log out, delete, remove, clear, reset, restore,
+    forget, login or password shows the person "Mike wants to select 'Log out'. Yes / No".
+- **Indicators and stopping:** the bar says "Mike is controlling MKTV". On a TV, holding BACK
+  ends help at once on screens that pass keys up to the base screen. The Family Support screen
+  always has Turn off remote control and End Support.
+- **Why no screen pictures:** MediaProjection needs the system's consent dialog every session,
+  isn't reliable on Fire TV and varies on Shield. Sending frames across networks would need a relay
+  service such as WebRTC/TURN, which is new and possibly paid. The text view works the same on
+  phone, Shield and Fire TV.
+- **Rules:** unchanged. Keys and screens are ordinary locked messages, and the person's device
+  enforces the mode. A busy session writes about one message a second, well within the free
+  Firestore quota.

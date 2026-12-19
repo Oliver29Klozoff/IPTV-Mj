@@ -1,0 +1,119 @@
+package com.iptvapp.support
+
+import android.app.Activity
+import android.app.Application
+import android.text.InputType
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Remote Control's screen reader and key/tap handling on real views. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SupportRemoteAndroidTest {
+
+    private var clicks = mutableListOf<String>()
+
+    private fun screen(withPassword: Boolean = false): Pair<Activity, LinearLayout> {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        fun button(t: String) = Button(activity).apply { text = t; isFocusable = true; isFocusableInTouchMode = true; setOnClickListener { clicks += t }; root.addView(this) }
+        button("Playback")
+        button("Log out")
+        button("Account: joe")
+        if (withPassword) root.addView(EditText(activity).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText("hunter2")
+        })
+        activity.setContentView(root)
+        controller.visible().windowFocusChanged(true)
+        FamilySupport.useFrontForTest(activity)
+        return activity to root
+    }
+
+    @After
+    fun tearDown() {
+        FamilySupport.useFrontForTest(null)
+        SupportRemoteAndroid.privateWords = emptyList()
+    }
+
+    @Test
+    fun readsTheScreenWithoutLogins() {
+        SupportRemoteAndroid.privateWords = listOf("joe")
+        screen()
+        val sc = SupportRemoteAndroid.screen()
+        assertNull(sc.lock)
+        val labels = sc.items.map { it.label }
+        assertTrue(labels.toString(), labels.contains("Playback"))
+        assertTrue(labels.contains("Log out"))
+        assertFalse(labels.toString(), labels.any { it.contains("joe") })
+    }
+
+    @Test
+    fun aPasswordFieldLocksTheScreen() {
+        screen(withPassword = true)
+        val sc = SupportRemoteAndroid.screen()
+        assertNotNull(sc.lock)
+        assertTrue(sc.items.isEmpty())
+        assertTrue(SupportRemoteAndroid.press(SupportKey.DOWN) is PressResult.Refused)
+    }
+
+    @Test
+    fun logOutNeedsTheirYesAndOrdinaryItemsJustWork() {
+        screen()
+        val sc = SupportRemoteAndroid.screen()
+        val playback = sc.items.indexOfFirst { it.label == "Playback" }
+        val logout = sc.items.indexOfFirst { it.label == "Log out" }
+        assertEquals(PressResult.Done, SupportRemoteAndroid.tap(sc.id, playback))
+        assertEquals(listOf("Playback"), clicks)
+        val r = SupportRemoteAndroid.tap(sc.id, logout)
+        assertTrue(r is PressResult.Confirm)
+        assertEquals(listOf("Playback"), clicks)
+        assertNull(SupportRemoteAndroid.confirm((r as PressResult.Confirm).token))
+        assertEquals(listOf("Playback", "Log out"), clicks)
+        assertNotNull("a token works once", SupportRemoteAndroid.confirm(r.token))
+    }
+
+    @Test
+    fun okOnAFocusedLogOutAlsoAsks() {
+        val (activity, root) = screen()
+        val got = root.getChildAt(1).requestFocus()
+        val r = SupportRemoteAndroid.press(SupportKey.OK)
+        assertTrue("focus=$got current=${activity.currentFocus} result=$r clicks=$clicks", r is PressResult.Confirm)
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
+    fun anOldScreenCantBeTapped() {
+        val (_, root) = screen()
+        val sc = SupportRemoteAndroid.screen()
+        root.removeViewAt(0)
+        SupportRemoteAndroid.screen()
+        assertTrue(SupportRemoteAndroid.tap(sc.id, 0) is PressResult.Refused)
+    }
+
+    @Test
+    fun backCantCloseMktvsLastScreen() {
+        val (activity, _) = screen()
+        if (activity.isTaskRoot) assertTrue(SupportRemoteAndroid.press(SupportKey.BACK) is PressResult.Refused)
+    }
+
+    @Test
+    fun nothingWorksWithoutMktvInFront() {
+        FamilySupport.useFrontForTest(null)
+        assertNotNull(SupportRemoteAndroid.screen().lock)
+        assertTrue(SupportRemoteAndroid.press(SupportKey.OK) is PressResult.Refused)
+    }
+}

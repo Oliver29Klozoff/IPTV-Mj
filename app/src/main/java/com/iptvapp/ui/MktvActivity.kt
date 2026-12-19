@@ -32,6 +32,12 @@ abstract class MktvActivity : AppCompatActivity() {
         super.attachBaseContext(AccessibilityContextWrapper.wrap(newBase, settings?.textSize?.scale ?: 1.0f))
     }
 
+    /** Holding BACK ends Family Support at once, on any screen that passes keys up to here. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.iptvapp.support.FamilySupport.onHardKey(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         // My Channels a paired phone left online while it couldn't reach this TV on Wi-Fi: checked

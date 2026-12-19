@@ -1,0 +1,192 @@
+package com.iptvapp.support
+
+import android.app.Application
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Remote Control: only the person turns it on, risky presses need their yes, and it stops at once. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SupportRemoteControlTest {
+
+    private class Screen : SupportExecutor {
+        val pressed = mutableListOf<SupportKey>()
+        val tapped = mutableListOf<Int>()
+        val confirmed = mutableListOf<String>()
+        val ran = mutableListOf<SupportAction>()
+        var screenId = 1
+        override suspend fun report() = SupportSecurityTest.sampleReport()
+        override suspend fun run(action: SupportAction): Pair<Boolean, String> { ran += action; return true to "ok" }
+        override fun screen() = SupportScreen(screenId, "Settings",
+            listOf(SupportScreen.Item("Playback", true), SupportScreen.Item("Log out", false)), null)
+        override fun press(key: SupportKey): PressResult { pressed += key; screenId++; return PressResult.Done }
+        override fun tap(screenId: Int, index: Int): PressResult {
+            tapped += index
+            return if (index == 1) PressResult.Confirm("Log out", "tok1") else PressResult.Done
+        }
+        override fun confirm(token: String): String? { confirmed += token; return null }
+    }
+
+    private class World(val scope: TestScope) {
+        val clock = { 1_800_000_000_000L + scope.testScheduler.currentTime }
+        val db = MemorySupportDb(clock)
+        val exec = Screen()
+    }
+
+    private suspend fun TestScope.connected(w: World, withControl: Boolean): Pair<SupportSession, SupportSession> {
+        val r = SupportSession.getHelp(w.db.device("granny"), backgroundScope, w.clock, w.exec)
+        val code = (r.state.value as SupportState.ShowingCode).code
+        val h = SupportSession.helpSomeone(w.db.device("mike"), backgroundScope, w.clock, code, "Mike").first!!
+        runCurrent()
+        r.allow(withControl)
+        runCurrent()
+        return r to h
+    }
+
+    @Test
+    fun offUntilThePersonTurnsItOn() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = false)
+        assertFalse(r.control.value)
+        assertFalse(h.control.value)
+        assertFalse(h.key(SupportKey.UP))
+        assertFalse(h.tap(0))
+        assertNull(h.screen.value)
+        r.setControl(true)
+        runCurrent()
+        assertTrue(h.control.value)
+        assertEquals("Settings", h.screen.value?.name)
+    }
+
+    @Test
+    fun allowWithControlSendsTheScreenAndKeysWork() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = true)
+        assertTrue(r.control.value && h.control.value)
+        assertEquals(2, h.screen.value!!.items.size)
+        assertTrue(h.key(SupportKey.DOWN))
+        runCurrent()
+        assertEquals(listOf(SupportKey.DOWN), w.exec.pressed)
+        advanceTimeBy(SupportSession.SCREEN_MS + 10)
+        runCurrent()
+        assertEquals(w.exec.screenId, h.screen.value!!.id)
+        assertTrue(w.exec.ran.isEmpty())
+    }
+
+    @Test
+    fun askingForRemoteControlNeedsTheirYes() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = false)
+        h.ask(SupportAction.REMOTE_CONTROL)
+        runCurrent()
+        assertFalse(h.control.value)
+        r.answer(r.pendingAsk.value!!, yes = true)
+        runCurrent()
+        assertTrue(h.control.value)
+        assertTrue("not run as an ordinary action", w.exec.ran.isEmpty())
+    }
+
+    @Test
+    fun aRiskyItemNeedsTheirYes() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = true)
+        assertTrue(h.tap(1))
+        runCurrent()
+        val press = r.pendingPress.value!!
+        assertEquals("Log out", press.label)
+        assertTrue(w.exec.confirmed.isEmpty())
+        assertTrue(h.log.value.any { it.text.contains("needs their yes") })
+        r.answerPress(press, yes = false)
+        runCurrent()
+        assertTrue(w.exec.confirmed.isEmpty())
+        assertTrue(h.log.value.any { it.text.contains("said no") })
+        h.tap(1)
+        runCurrent()
+        r.answerPress(r.pendingPress.value!!, yes = true)
+        runCurrent()
+        assertEquals(listOf("tok1"), w.exec.confirmed)
+    }
+
+    @Test
+    fun turningItOffStopsKeysAtOnce() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = true)
+        r.setControl(false)
+        // The helper hasn't heard yet and presses anyway: the person's device refuses it.
+        assertTrue(h.key(SupportKey.OK))
+        runCurrent()
+        assertTrue(w.exec.pressed.isEmpty())
+        assertFalse(h.control.value)
+        assertFalse(h.key(SupportKey.OK))
+        assertTrue(h.log.value.any { it.text.contains("Remote control is off") })
+    }
+
+    @Test
+    fun theHelperCanHandControlBackButNotTakeIt() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = true)
+        h.stopControl()
+        runCurrent()
+        assertFalse(r.control.value)
+        assertNull(SupportMessage.parse("""{"t":"control","on":true}""", 'h'))
+        assertNotNull(SupportMessage.parse("""{"t":"control","on":false}""", 'h'))
+    }
+
+    @Test
+    fun keysAreRateLimited() = runTest {
+        val w = World(this)
+        val (_, h) = connected(w, withControl = true)
+        repeat(20) { h.key(SupportKey.DOWN) }
+        runCurrent()
+        assertTrue(w.exec.pressed.size <= SupportSession.MAX_KEYS_PER_SECOND)
+    }
+
+    @Test
+    fun endingStopsControl() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = true)
+        r.end()
+        runCurrent()
+        assertFalse(r.control.value)
+        assertFalse(h.control.value)
+        assertFalse(h.key(SupportKey.UP))
+    }
+
+    @Test
+    fun remoteMessagesOnlyFromTheRightSide() {
+        assertNotNull(SupportMessage.parse("""{"t":"key","k":"up"}""", 'h'))
+        assertNull(SupportMessage.parse("""{"t":"key","k":"up"}""", 'r'))
+        assertNull(SupportMessage.parse("""{"t":"key","k":"text:hunter2"}""", 'h'))
+        assertNull(SupportMessage.parse("""{"t":"key","k":"home"}""", 'h'))
+        assertNull(SupportMessage.parse("""{"t":"tap","s":1,"i":999}""", 'h'))
+        assertNull(SupportMessage.parse("""{"t":"tap","s":1,"i":0}""", 'r'))
+        assertNull(SupportMessage.parse("""{"t":"screen","screen":{}}""", 'h'))
+        assertNull(SupportMessage.parse("""{"t":"refused","text":"x"}""", 'h'))
+    }
+
+    @Test
+    fun aLockedScreenCarriesNoItemsAndLabelsAreCleaned() {
+        val o = JSONObject("""{"id":3,"name":"Login","lock":"Their login screen is open.","items":[{"l":"joe","f":true}]}""")
+        val locked = SupportScreen.fromJson(o)
+        assertTrue(locked.items.isEmpty())
+        val open = SupportScreen.fromJson(JSONObject(
+            """{"id":4,"name":"Settings","lock":null,"items":[{"l":"Server http://line.example:8080/get.php?username=joe","f":false}]}"""))
+        assertFalse(open.items.single().label.contains("line.example"))
+        assertFalse(open.items.single().label.contains("joe"))
+        assertNull(open.lock)
+    }
+}

@@ -45,6 +45,10 @@ object FamilySupport {
     private var dialogKey: String? = null
     private var watchJob: Job? = null
 
+    /** Tests: the screen Remote Control reads and presses. */
+    @androidx.annotation.VisibleForTesting
+    internal fun useFrontForTest(activity: Activity?) { front = activity?.let { WeakReference(it) } }
+
     fun frontActivity(): Activity? = front?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
 
     private fun install(app: Application) {
@@ -107,7 +111,7 @@ object FamilySupport {
         _session.value = s
         watchJob?.cancel()
         watchJob = scope.launch {
-            combine(s.state, s.pendingAsk, s.notes, s.offline, s.peerQuiet) { st, _, _, _, _ -> st }.collect { st ->
+            kotlinx.coroutines.flow.combine(s.state, s.pendingAsk, s.notes, s.offline, s.peerQuiet, s.control, s.pendingPress) { it[0] as SupportState }.collect { st ->
                 render()
                 if (st is SupportState.Ended) {
                     val a = frontActivity()
@@ -136,7 +140,17 @@ object FamilySupport {
                 setTitle("${st.helperName} would like to help you fix MKTV.")
                 setMessage(SupportCopy.allowQuestion(st.helperName, st.checkNumber))
                 setPositiveButton("Allow Help") { _, _ -> s.allow() }
+                setNeutralButton("Allow Help and Remote Control") { _, _ -> s.allow(withControl = true) }
                 setNegativeButton("Decline") { _, _ -> s.decline() }
+            }
+            st is SupportState.Live && s.pendingPress.value != null -> {
+                val press = s.pendingPress.value!!
+                showDialog(activity, "press:${press.id}") {
+                    setTitle("${st.peerName} wants to select \u201c${press.label}\u201d.")
+                    setMessage("This could change or remove something, so only you can say yes.")
+                    setPositiveButton("Yes, select it") { _, _ -> s.answerPress(press, true) }
+                    setNegativeButton("No") { _, _ -> s.answerPress(press, false) }
+                }
             }
             st is SupportState.Live && ask != null -> showDialog(activity, "ask:${ask.id}") {
                 setTitle("${st.peerName} would like to:")
@@ -186,11 +200,16 @@ object FamilySupport {
         }
         val tv = activity.isLargeScreenDevice()
         val trouble = s.offline.value || s.peerQuiet.value
-        val who = if (s.role == SupportRole.RECIPIENT) "${st.peerName} is helping you" else "You're helping someone"
+        val who = when {
+            s.role == SupportRole.RECIPIENT && s.control.value -> "${st.peerName} is controlling MKTV"
+            s.role == SupportRole.RECIPIENT -> "${st.peerName} is helping you"
+            s.control.value -> "You're controlling their MKTV"
+            else -> "You're helping someone"
+        }
         val label = buildString {
             append("● ").append(who)
             if (trouble) append(" · connection lost, trying again")
-            if (tv) append(" · to stop, open Settings → Family Support")
+            if (tv && s.role == SupportRole.RECIPIENT) append(" · hold BACK to end")
         }
         val bar = (old as? LinearLayout) ?: LinearLayout(activity).apply {
             tag = BAR_TAG
@@ -224,6 +243,21 @@ object FamilySupport {
         bar.contentDescription = label
         bar.bringToFront()
     }
+
+    /**
+     * The person's own remote: holding BACK ends help at once (a helper's keys are never held, so
+     * they can't do this). True when the key was used.
+     */
+    fun onHardKey(event: android.view.KeyEvent): Boolean {
+        val s = _session.value ?: return false
+        if (s.role != SupportRole.RECIPIENT || s.state.value !is SupportState.Live) return false
+        if (event.keyCode != android.view.KeyEvent.KEYCODE_BACK || event.action != android.view.KeyEvent.ACTION_DOWN) return false
+        if (event.repeatCount < HOLD_REPEATS) return false
+        if (event.repeatCount == HOLD_REPEATS) s.end()
+        return true
+    }
+
+    private const val HOLD_REPEATS = 12
 
     /** Opens the Family Support screen. */
     fun open(context: Context) {

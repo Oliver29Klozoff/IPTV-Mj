@@ -56,6 +56,9 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         val now = System.currentTimeMillis()
         val (internet, internetOk) = internetStatus()
         // Labels by position only: a provider's nickname can be its login or server name.
+        try { SupportRemoteAndroid.privateWords = repo.privateWords() } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
         val providers = if (!internetOk) emptyList() else try {
             withTimeoutOrNull(25_000L) { repo.providerDashboard() }.orEmpty()
         } catch (e: Exception) {
@@ -101,6 +104,11 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         ).cleaned()
     }
 
+    override fun screen(): SupportScreen = SupportRemoteAndroid.screen()
+    override fun press(key: SupportKey): PressResult = SupportRemoteAndroid.press(key)
+    override fun tap(screenId: Int, index: Int): PressResult = SupportRemoteAndroid.tap(screenId, index)
+    override fun confirm(token: String): String? = SupportRemoteAndroid.confirm(token)
+
     override suspend fun run(action: SupportAction): Pair<Boolean, String> = when (action) {
         SupportAction.REFRESH_GUIDE -> refreshGuide()
         SupportAction.REFRESH_CHANNELS -> refreshChannels()
@@ -110,6 +118,8 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         SupportAction.OPEN_GUIDE_HELP -> open(Intent(app, com.iptvapp.ui.epg.EpgHealthActivity::class.java), "Guide Health is open on their screen.")
         SupportAction.OPEN_PROVIDER_SETTINGS -> open(settings(PANEL_PROVIDERS), "Their provider settings are open.")
         SupportAction.OPEN_PLAYBACK_SETTINGS -> open(settings(PANEL_PLAYBACK), "Their playback settings are open.")
+        // Turned on by SupportSession itself; never reaches here.
+        SupportAction.REMOTE_CONTROL -> false to ""
     }
 
     private suspend fun refreshGuide(): Pair<Boolean, String> {

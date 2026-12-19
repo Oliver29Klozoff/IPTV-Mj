@@ -32,7 +32,11 @@ enum class SupportAction(
     OPEN_PROVIDER_SETTINGS("open_provider_settings", "Open provider settings", "Open your TV service settings",
         "Opens Settings at your TV service. Nothing is changed."),
     OPEN_PLAYBACK_SETTINGS("open_playback_settings", "Open playback settings", "Open your playback settings",
-        "Opens Settings at Playback. Nothing is changed.");
+        "Opens Settings at Playback. Nothing is changed."),
+    /** Not run by the executor: a yes turns Remote Control on (SupportSession). */
+    REMOTE_CONTROL("remote_control", "Ask for remote control", "Move around MKTV for you",
+        "They can go through MKTV's menus, change channels and adjust playback from their device until you turn it off. " +
+            "They see MKTV's screens as text, never passwords, and anything like logging out or deleting still needs your yes.");
 
     companion object {
         fun fromWire(s: String?): SupportAction? = entries.firstOrNull { it.wire == s }
@@ -53,6 +57,16 @@ sealed class SupportMessage {
     data class Result(val id: String, val outcome: Outcome, val text: String) : SupportMessage()
     /** Either way: still here. */
     data object Ping : SupportMessage()
+    /** Helper → person: press a key (Remote Control only). */
+    data class Key(val key: SupportKey) : SupportMessage()
+    /** Helper → person: select item [index] of screen [screenId] (Remote Control only). */
+    data class Tap(val screenId: Int, val index: Int) : SupportMessage()
+    /** Person → helper: what MKTV is showing, as text. */
+    data class Screen(val screen: SupportScreen) : SupportMessage()
+    /** Person → helper: Remote Control on or off. Helper → person: off only. */
+    data class Control(val on: Boolean) : SupportMessage()
+    /** Person → helper: why a key or tap wasn't used. */
+    data class Refused(val text: String) : SupportMessage()
 
     enum class Outcome(val wire: String) {
         DONE("done"), FAILED("failed"), DECLINED("declined"), BUSY("busy"), WORKING("working"), UNANSWERED("unanswered");
@@ -67,6 +81,11 @@ sealed class SupportMessage {
             is Note -> put("t", "note").put("text", m.text)
             is Result -> put("t", "result").put("id", m.id).put("o", m.outcome.wire).put("text", m.text)
             Ping -> put("t", "ping")
+            is Key -> put("t", "key").put("k", m.key.wire)
+            is Tap -> put("t", "tap").put("s", m.screenId).put("i", m.index)
+            is Screen -> put("t", "screen").put("screen", m.screen.toJson())
+            is Control -> put("t", "control").put("on", m.on)
+            is Refused -> put("t", "refused").put("text", m.text)
         }
     }.toString()
 
@@ -97,6 +116,21 @@ sealed class SupportMessage {
                     if (ID.matches(id) && outcome != null) Result(id, outcome, SupportText.clean(o.optString("text"), MAX_RESULT)) else null
                 }
                 "ping" -> Ping
+                "key" -> if (from != 'h') null else SupportKey.fromWire(o.optString("k"))?.let { Key(it) }
+                "tap" -> if (from != 'h') null else {
+                    val sId = o.optInt("s", -1)
+                    val i = o.optInt("i", -1)
+                    if (sId >= 0 && i in 0 until SupportScreen.MAX_ITEMS) Tap(sId, i) else null
+                }
+                "screen" -> if (from != 'r') null else o.optJSONObject("screen")?.let { Screen(SupportScreen.fromJson(it)) }
+                // A helper can only turn it off; only the person can turn it on.
+                "control" -> when {
+                    !o.has("on") -> null
+                    from == 'r' -> Control(o.optBoolean("on"))
+                    !o.optBoolean("on", true) -> Control(false)
+                    else -> null
+                }
+                "refused" -> if (from != 'r') null else Refused(SupportText.clean(o.optString("text"), MAX_RESULT))
                 else -> null
             }
         } catch (_: Exception) {
@@ -241,6 +275,48 @@ data class SupportReport(
                 stalls24h = o.optInt("stalls24h"), retries24h = o.optInt("retries24h"),
                 storageFree = o.optString("storageFree"), collectedAt = o.optLong("collectedAt"),
             ).cleaned()
+        }
+    }
+}
+
+/** The keys a helper can press in Remote Control. Nothing types text, and Home leaves no app. */
+enum class SupportKey(val wire: String, val label: String) {
+    UP("up", "▲"), DOWN("down", "▼"), LEFT("left", "◀"), RIGHT("right", "▶"), OK("ok", "OK"),
+    BACK("back", "Back"), MENU("menu", "Menu / Guide"), CH_UP("ch_up", "Channel +"), CH_DOWN("ch_down", "Channel −"),
+    PLAY_PAUSE("play_pause", "Play / Pause"),
+    D0("0", "0"), D1("1", "1"), D2("2", "2"), D3("3", "3"), D4("4", "4"),
+    D5("5", "5"), D6("6", "6"), D7("7", "7"), D8("8", "8"), D9("9", "9");
+
+    companion object {
+        fun fromWire(s: String?): SupportKey? = entries.firstOrNull { it.wire == s }
+    }
+}
+
+/**
+ * What MKTV is showing on the person's device, as text: the screen's name and the items on it
+ * that can be selected, in reading order. [lock] says why the helper can't use this screen
+ * (a login, a password, a question only the person may answer); then [items] is empty.
+ */
+data class SupportScreen(val id: Int, val name: String, val items: List<Item>, val lock: String?) {
+    data class Item(val label: String, val focused: Boolean)
+
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("lock", lock ?: JSONObject.NULL)
+        .put("items", JSONArray().apply { items.forEach { put(JSONObject().put("l", it.label).put("f", it.focused)) } })
+
+    /** The same screen, ignoring the id (for "has it changed?"). */
+    fun sameAs(other: SupportScreen?): Boolean = other != null && name == other.name && items == other.items && lock == other.lock
+
+    companion object {
+        const val MAX_ITEMS = 40
+        const val MAX_LABEL = 80
+
+        fun fromJson(o: JSONObject): SupportScreen {
+            val list = o.optJSONArray("items") ?: JSONArray()
+            val items = (0 until minOf(list.length(), MAX_ITEMS)).mapNotNull { i ->
+                list.optJSONObject(i)?.let { Item(SupportText.clean(it.optString("l"), MAX_LABEL), it.optBoolean("f")) }
+            }
+            val lock = if (o.isNull("lock")) null else SupportText.clean(o.optString("lock"), 160).ifEmpty { null }
+            return SupportScreen(o.optInt("id"), SupportText.clean(o.optString("name"), 40), if (lock != null) emptyList() else items, lock)
         }
     }
 }
