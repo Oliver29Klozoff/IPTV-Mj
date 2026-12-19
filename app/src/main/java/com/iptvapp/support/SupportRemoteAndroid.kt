@@ -100,6 +100,17 @@ object SupportRemoteAndroid {
 
     /** What a view says: its text, its description, or the first texts inside it. Never a field's contents. */
     private fun label(v: View): String {
+        var t = rawLabel(v)
+        for (w in privateWords.orEmpty()) {
+            // A login of one or two letters is hidden where it stands alone, not inside other words.
+            t = if (w.length >= 3) t.replace(w, "[hidden]", ignoreCase = true)
+            else t.replace(Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE), "[hidden]")
+        }
+        return SupportText.clean(t, SupportScreen.MAX_LABEL)
+    }
+
+    /** The words as on screen, before logins are hidden: only checked here, never sent. */
+    private fun rawLabel(v: View): String {
         val raw = when {
             v is EditText -> "Text box" + (v.hint?.let { ": $it" } ?: "")
             v is TextView && !v.text.isNullOrBlank() -> v.text.toString()
@@ -107,13 +118,7 @@ object SupportRemoteAndroid {
             v is ViewGroup -> texts(v).take(3).joinToString(" · ")
             else -> ""
         }
-        var t = raw.replace('\n', ' ')
-        for (w in privateWords.orEmpty()) {
-            // A login of one or two letters is hidden where it stands alone, not inside other words.
-            t = if (w.length >= 3) t.replace(w, "[hidden]", ignoreCase = true)
-            else t.replace(Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE), "[hidden]")
-        }
-        return SupportText.clean(t, SupportScreen.MAX_LABEL)
+        return raw.replace('\n', ' ')
     }
 
     private fun texts(g: ViewGroup): List<String> {
@@ -147,7 +152,9 @@ object SupportRemoteAndroid {
         val label = label(v)
         val id = try { if (v.id != View.NO_ID) v.resources.getResourceEntryName(v.id) else "" } catch (_: Exception) { "" }
         val idWords = id.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace('_', ' ')
-        return if (SENSITIVE.containsMatchIn(label) || SENSITIVE.containsMatchIn(idWords)) label.ifEmpty { "that" } else null
+        // The unhidden words: a login that happens to be "delete" mustn't hide a Delete button.
+        val words = rawLabel(v)
+        return if (SENSITIVE.containsMatchIn(words) || SENSITIVE.containsMatchIn(idWords)) label.ifEmpty { "that" } else null
     }
 
     private fun confirmFor(v: View, label: String): PressResult {

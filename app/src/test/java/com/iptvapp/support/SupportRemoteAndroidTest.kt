@@ -225,6 +225,17 @@ class SupportRemoteAndroidTest {
     }
 
     @Test
+    fun aLoginThatSpellsLogOutStillNeedsTheirYes() {
+        screen()
+        SupportRemoteAndroid.privateWords = listOf("log out")
+        val sc = SupportRemoteAndroid.screen()
+        val i = sc.items.indexOfFirst { it.label == "[hidden]" }
+        assertTrue(sc.items.toString(), i >= 0)
+        assertTrue(SupportRemoteAndroid.tap(sc.id, i) is PressResult.Confirm)
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
     fun backCantCloseMktvsLastScreen() {
         val (activity, _) = screen()
         if (activity.isTaskRoot) assertTrue(SupportRemoteAndroid.press(SupportKey.BACK) is PressResult.Refused)
