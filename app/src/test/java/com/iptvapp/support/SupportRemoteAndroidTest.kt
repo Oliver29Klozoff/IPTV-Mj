@@ -163,6 +163,25 @@ class SupportRemoteAndroidTest {
     }
 
     @Test
+    fun aConfirmedItemThatChangedMeanwhileIsntPressed() {
+        val (_, root) = screen()
+        val sc = SupportRemoteAndroid.screen()
+        val r = SupportRemoteAndroid.tap(sc.id, sc.items.indexOfFirst { it.label == "Log out" }) as PressResult.Confirm
+        (root.getChildAt(1) as Button).text = "Delete all recordings"
+        assertNotNull(SupportRemoteAndroid.confirm(r.token))
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
+    fun aConfirmedItemThatsUnchangedIsPressed() {
+        screen()
+        val sc = SupportRemoteAndroid.screen()
+        val r = SupportRemoteAndroid.tap(sc.id, sc.items.indexOfFirst { it.label == "Log out" }) as PressResult.Confirm
+        assertNull(SupportRemoteAndroid.confirm(r.token))
+        assertEquals(listOf("Log out"), clicks)
+    }
+
+    @Test
     fun backCantCloseMktvsLastScreen() {
         val (activity, _) = screen()
         if (activity.isTaskRoot) assertTrue(SupportRemoteAndroid.press(SupportKey.BACK) is PressResult.Refused)

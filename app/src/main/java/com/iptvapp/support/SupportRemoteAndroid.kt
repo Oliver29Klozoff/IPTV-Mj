@@ -26,7 +26,8 @@ object SupportRemoteAndroid {
     private var screenId = 0
     private var last: SupportScreen? = null
     private var views: List<WeakReference<View>> = emptyList()
-    private val pending = HashMap<String, WeakReference<View>>()
+    /** Asked-about presses: the view and the words it showed when they were asked. */
+    private val pending = HashMap<String, Pair<WeakReference<View>, String>>()
     /** Provider logins, passwords and servers on this device (AndroidSupportExecutor fills it in). */
     /** Logins, passwords and server addresses to hide; null until loaded (nothing is shared then). */
     @Volatile var privateWords: List<String>? = null
@@ -145,7 +146,7 @@ object SupportRemoteAndroid {
     private fun confirmFor(v: View, label: String): PressResult {
         val token = com.iptvapp.handoff.HandoffCrypto.randomHex(8)
         if (pending.size > 8) pending.clear()
-        pending[token] = WeakReference(v)
+        pending[token] = WeakReference(v) to label(v)
         return PressResult.Confirm(label, token)
     }
 
@@ -208,7 +209,10 @@ object SupportRemoteAndroid {
     }
 
     fun confirm(token: String): String? {
-        val v = pending.remove(token)?.get() ?: return "That's no longer on their screen."
+        val (ref, shown) = pending.remove(token) ?: return "That's no longer on their screen."
+        val v = ref.get() ?: return "That's no longer on their screen."
+        // They said yes to what it said then; if it says something else now, that's not it.
+        if (label(v) != shown) return "That changed on their screen. Try again."
         val activity = FamilySupport.frontActivity()
         if (activity == null || v.rootView !== activity.window.decorView || !v.isShown || !v.isEnabled) return "That's no longer on their screen."
         // The screen may have changed while they were asked (a password field, a login). Their own
