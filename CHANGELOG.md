@@ -1,5 +1,17 @@
 # IPTV App - Changelog
 
+## v8.39 - 2026-12-19
+- **New**: Family Support. Get help with MKTV from someone you trust, even if they are in another
+  house. In Settings, choose Family Support → Get Help, and read the 9-number code to your helper.
+  They choose Help Someone and type it in. MKTV asks you first: "Mike would like to help you fix
+  MKTV." Allow Help or Decline. You both see the same check number.
+- **New**: your helper sees how MKTV is doing (internet, TV service, guide, playback problems) and
+  can ask to refresh the guide, retry or reconnect the channel, refresh channels, test the
+  connection or open the right settings. Nothing happens unless you say yes on your screen. They
+  never see your passwords, your TV service address or what you watch.
+- A bar at the top shows while someone is helping you. Either of you can end it at any time, and it
+  ends by itself after an hour. Both devices need MKTV 8.39.
+
 ## v8.38 - 2026-12-17
 - **New**: SELECT ALL and DESELECT ALL in the Smart Channel preview. DESELECT ALL unticks every
   movie so you can tick just the ones you want; then only those play, and new matching movies wait
