@@ -200,11 +200,14 @@ object SupportRemoteAndroid {
         // Read it again now: the item must still be the one the helper picked.
         // Only where the focus sits may differ; the same screen with the same items, or no tap.
         val seenActivity = lastActivity?.get()
+        val seenView = views.getOrNull(index)?.get()
         val now = screen()
         val same = now.id == seen.id || (lastActivity?.get() === seenActivity && now.name == seen.name &&
             now.items.map { it.label } == seen.items.map { it.label })
         if (!same) return PressResult.Refused("Their screen changed. Try again.")
         val v = views.getOrNull(index)?.get()
+        // A rebuilt list can show the same words on other items: it must be the very view they saw.
+        if (v !== seenView) return PressResult.Refused("Their screen changed. Try again.")
         if (v == null || !v.isShown || !v.isEnabled) return PressResult.Refused("That's no longer on their screen.")
         if (v is EditText) return PressResult.Refused("Typing is something they need to do themselves.")
         sensitive(v)?.let { return confirmFor(v, it) }

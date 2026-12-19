@@ -201,6 +201,17 @@ class SupportRemoteAndroidTest {
     }
 
     @Test
+    fun aRebuiltListWithTheSameWordsIsntTapped() {
+        val (activity, root) = screen()
+        val sc = SupportRemoteAndroid.screen()
+        val playback = sc.items.indexOfFirst { it.label == "Playback" }
+        root.removeViewAt(0)
+        root.addView(Button(activity).apply { text = "Playback"; isFocusable = true; setOnClickListener { clicks += "new" } }, 0)
+        assertTrue(SupportRemoteAndroid.tap(sc.id, playback) is PressResult.Refused)
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
     fun backCantCloseMktvsLastScreen() {
         val (activity, _) = screen()
         if (activity.isTaskRoot) assertTrue(SupportRemoteAndroid.press(SupportKey.BACK) is PressResult.Refused)
