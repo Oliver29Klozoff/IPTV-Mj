@@ -139,6 +139,7 @@ class SupportSession private constructor(
     private var peerName = ""
     private val asked = HashMap<String, SupportAction>()
     private var askedAtMs = 0L
+    private var pendingSinceMs = 0L
     private var running = false
     private val jobs = mutableListOf<Job>()
 
@@ -413,6 +414,7 @@ class SupportSession private constructor(
                         send(SupportMessage.Result(msg.id, SupportMessage.Outcome.BUSY, "They're still answering your last request."))
                     } else {
                         _pendingAsk.value = msg
+                        pendingSinceMs = clock()
                     }
                 is SupportMessage.Note -> if (_notes.value.size < MAX_NOTES) _notes.value = _notes.value + msg.text
                 else -> Unit
@@ -427,6 +429,7 @@ class SupportSession private constructor(
                         SupportMessage.Outcome.DONE -> { done(msg.id); addLog("$what: ${msg.text.ifEmpty { "Done." }}", ok = true) }
                         SupportMessage.Outcome.FAILED -> { done(msg.id); addLog("$what: ${msg.text.ifEmpty { "It didn't work." }}", ok = false) }
                         SupportMessage.Outcome.DECLINED -> { done(msg.id); addLog("$what: they said no.", ok = false) }
+                        SupportMessage.Outcome.UNANSWERED -> { done(msg.id); addLog("$what: no answer in time. You can ask again.", ok = false) }
                         SupportMessage.Outcome.BUSY -> { done(msg.id); addLog("$what: ${msg.text}", ok = false) }
                     }
                 }
@@ -473,8 +476,14 @@ class SupportSession private constructor(
                     is SupportState.Asked -> if (now >= st.expiresAtMs) end(EndReason.CODE_EXPIRED)
                     is SupportState.Waiting -> if (now >= expiresAtMs + CLOCK_GRACE_MS) end(EndReason.NO_ANSWER)
                     is SupportState.Live -> {
-                        if (now >= st.endsAtMs) end(EndReason.EXPIRED)
-                        else _peerQuiet.value = now - lastHeardMs > QUIET_MS
+                        if (now >= st.endsAtMs) { end(EndReason.EXPIRED); return@launch }
+                        // A question left unanswered goes away here a little before the helper may ask again.
+                        val waiting = _pendingAsk.value
+                        if (waiting != null && now - pendingSinceMs > ANSWER_MS - ANSWER_MARGIN_MS) {
+                            _pendingAsk.value = null
+                            send(SupportMessage.Result(waiting.id, SupportMessage.Outcome.UNANSWERED, "No answer in time."))
+                        }
+                        _peerQuiet.value = now - lastHeardMs > QUIET_MS
                         if (_awaiting.value.isNotEmpty() && now - askedAtMs > ANSWER_MS) {
                             _awaiting.value.forEach { asked.remove(it) }
                             _awaiting.value = emptySet()
@@ -511,6 +520,7 @@ class SupportSession private constructor(
         const val REPORT_GAP_MS = 5_000L
         /** A helper may ask again when a question has had no answer for this long. */
         const val ANSWER_MS = 3 * 60_000L
+        const val ANSWER_MARGIN_MS = 20_000L
         const val CLOCK_GRACE_MS = 60_000L
         const val MAX_NOTES = 3
         const val MAX_LOG = 60

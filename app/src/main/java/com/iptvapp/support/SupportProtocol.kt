@@ -55,7 +55,7 @@ sealed class SupportMessage {
     data object Ping : SupportMessage()
 
     enum class Outcome(val wire: String) {
-        DONE("done"), FAILED("failed"), DECLINED("declined"), BUSY("busy"), WORKING("working");
+        DONE("done"), FAILED("failed"), DECLINED("declined"), BUSY("busy"), WORKING("working"), UNANSWERED("unanswered");
         companion object { fun fromWire(s: String?) = entries.firstOrNull { it.wire == s } }
     }
 

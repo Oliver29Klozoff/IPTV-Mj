@@ -109,13 +109,17 @@ class SupportSessionTest {
     @Test
     fun anUnansweredQuestionCanBeAskedAgainLater() = runTest {
         val w = World(this)
-        val (_, h) = connected(w)
+        val (r, h) = connected(w)
         h.ask(SupportAction.REFRESH_GUIDE)
         runCurrent()
         advanceTimeBy(SupportSession.ANSWER_MS + 2_000)
         runCurrent()
         assertTrue(h.awaiting.value.isEmpty())
-        assertTrue(h.ask(SupportAction.REFRESH_GUIDE))
+        // The person's screen dropped the old question too, so the new one reaches them.
+        assertTrue(h.ask(SupportAction.REFRESH_CHANNELS))
+        runCurrent()
+        assertEquals(SupportAction.REFRESH_CHANNELS, r.pendingAsk.value?.action)
+        assertTrue(h.log.value.any { it.text.contains("no answer in time") })
     }
 
     @Test
