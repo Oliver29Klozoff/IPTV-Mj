@@ -104,6 +104,35 @@ class ScreensaverAndroidTest {
         assertTrue(startedScreensaver(a))
     }
 
+    /** A player that reports what we tell it, standing in for a muted mini player. */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    class FakePlayer(var playing: Boolean) : androidx.media3.common.SimpleBasePlayer(android.os.Looper.getMainLooper()) {
+        override fun getState(): State = State.Builder()
+            .setAvailableCommands(androidx.media3.common.Player.Commands.Builder().addAllCommands().build())
+            .setPlaylist(listOf(MediaItemData.Builder("clip").build()))
+            .setPlayWhenReady(playing, androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .setPlaybackState(androidx.media3.common.Player.STATE_READY)
+            .build()
+        override fun handleSetVideoOutput(videoOutput: Any) = com.google.common.util.concurrent.Futures.immediateVoidFuture()
+        override fun handleClearVideoOutput(videoOutput: Any?) = com.google.common.util.concurrent.Futures.immediateVoidFuture()
+        fun set(on: Boolean) { playing = on; invalidateState() }
+    }
+
+    @Test
+    fun neverOverASilentVideoOnAnOrdinaryScreen() {
+        val a = front(PlainScreen::class.java).get()
+        val fake = FakePlayer(true)
+        a.setContentView(androidx.media3.ui.PlayerView(a).apply { player = fake })
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        idleFor(10)
+        ScreensaverGate.runCheckForTest()
+        assertFalse(startedScreensaver(a))
+        fake.set(false)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        ScreensaverGate.runCheckForTest()
+        assertTrue(startedScreensaver(a))
+    }
+
     @Test
     fun neverOverPlaybackScreensOrAPlayingMiniPlayer() {
         val p = front(PlayerLikeScreen::class.java).get()

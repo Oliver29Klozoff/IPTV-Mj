@@ -72,7 +72,7 @@ object ScreensaverGate {
             lastInputMs = lastInputMs,
             inFront = a != null,
             screenAllows = a != null && a !is Never && (a as? Guard)?.allowsScreensaver() != false,
-            playing = a != null && isPlaying(a),
+            playing = a != null && (isPlaying(a) || videoShowing(a.window?.decorView)),
             support = com.iptvapp.support.FamilySupport.busy,
             windowFocused = a?.hasWindowFocus() == true,
             car = a != null && isCar(a),
@@ -95,6 +95,21 @@ object ScreensaverGate {
     private fun isPlaying(context: Context): Boolean = try {
         (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).isMusicActive
     } catch (_: Exception) { false }
+
+    /**
+     * True when a video on this screen is playing or about to (buffering with play pressed): Home's
+     * and Sports' mini players and the tile previews, which may be muted so the audio check misses
+     * them.
+     */
+    fun videoShowing(root: android.view.View?): Boolean {
+        if (root == null || !root.isShown) return false
+        if (root is androidx.media3.ui.PlayerView) {
+            val p = root.player ?: return false
+            return p.isPlaying || (p.playWhenReady && p.playbackState == androidx.media3.common.Player.STATE_BUFFERING)
+        }
+        if (root is android.view.ViewGroup) for (i in 0 until root.childCount) if (videoShowing(root.getChildAt(i))) return true
+        return false
+    }
 
     fun isCar(context: Context): Boolean = try {
         (context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_CAR
