@@ -157,6 +157,29 @@ object SupportCrypto {
         return Wire(id, from, seq, s.nonceHex, s.cipherHex, nowMs)
     }
 
+    /**
+     * A picture of the screen as stored: only the person being helped sends them, one document
+     * written over each time. The locked body is the screen id (4 bytes) and the JPEG.
+     */
+    class PictureWire(val seq: Long, val nonceHex: String, val cipher: ByteArray, val sentAtMs: Long)
+
+    private fun pictureAad(sessionId: String, seq: Long, sentAtMs: Long) =
+        listOf(LABEL, "pic", sessionId, seq.toString(), sentAtMs.toString()).joinToString("\n").toByteArray(Charsets.UTF_8)
+
+    fun sealPicture(key: ByteArray, sessionId: String, seq: Long, screenId: Int, jpeg: ByteArray, nowMs: Long): PictureWire {
+        val body = java.nio.ByteBuffer.allocate(4 + jpeg.size).putInt(screenId).put(jpeg).array()
+        val s = HandoffCrypto.seal(key, body, pictureAad(sessionId, seq, nowMs))
+        return PictureWire(seq, s.nonceHex, HandoffCrypto.hexToBytes(s.cipherHex), nowMs)
+    }
+
+    /** The screen id and JPEG, or null when it was changed, moved, or isn't for this key. */
+    fun openPicture(key: ByteArray, sessionId: String, wire: PictureWire): Pair<Int, ByteArray>? {
+        val plain = HandoffCrypto.open(key, HandoffCrypto.Sealed(wire.nonceHex, HandoffCrypto.bytesToHex(wire.cipher)),
+            pictureAad(sessionId, wire.seq, wire.sentAtMs)) ?: return null
+        if (plain.size < 5) return null
+        return java.nio.ByteBuffer.wrap(plain, 0, 4).int to plain.copyOfRange(4, plain.size)
+    }
+
     /** The body, or null when it was changed, moved, or isn't for this key. */
     fun open(key: ByteArray, sessionId: String, wire: Wire): String? {
         val plain = HandoffCrypto.open(key, HandoffCrypto.Sealed(wire.nonceHex, wire.cipherHex),

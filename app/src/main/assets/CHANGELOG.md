@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.43 - 2026-12-19
+- **New**: Remote Control now shows a picture. When you help someone with Remote Control, you see a
+  picture of their MKTV screen, about once a second, and can tap a button or row on it to select
+  it. The keys and the list still work too.
+- Only MKTV is shown, never their other apps, and the video itself shows black. Text boxes, logins,
+  passwords and server addresses are covered, and nothing is shown while a login screen or a
+  question is open on their screen. Both devices need MKTV 8.43 to see the picture.
+
 ## v8.42 - 2026-12-19
 - **New**: Interactive Screensaver. When MKTV sits idle it can show a living screen instead of a
   frozen menu: a Smart Dashboard (clock, weather, what's on your favorites, picks for you, Continue

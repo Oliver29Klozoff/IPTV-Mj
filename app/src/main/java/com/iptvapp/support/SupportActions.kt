@@ -131,6 +131,7 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         watchPrivateWords()
         return SupportRemoteAndroid.screen()
     }
+    override suspend fun picture(screen: SupportScreen): ByteArray? = SupportRemoteAndroid.picture(screen)
     override fun press(key: SupportKey): PressResult = SupportRemoteAndroid.press(key)
     override fun tap(screenId: Int, index: Int): PressResult = SupportRemoteAndroid.tap(screenId, index)
     override fun confirm(token: String): String? = SupportRemoteAndroid.confirm(token)

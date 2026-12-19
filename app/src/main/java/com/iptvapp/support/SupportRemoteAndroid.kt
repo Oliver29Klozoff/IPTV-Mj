@@ -12,8 +12,12 @@ import android.widget.TextView
 import java.lang.ref.WeakReference
 
 /**
- * Remote Control on the person's device: MKTV's front screen read out as text, and a helper's keys
- * and taps applied to that screen only.
+ * Remote Control on the person's device: MKTV's front screen read out as text and as a picture of
+ * MKTV's own window (never other apps; video draws black), and a helper's keys and taps applied to
+ * that screen only.
+ *
+ * - The picture covers every text box, and any text with a login, password, address or key in it.
+ *   Dialogs are separate windows and never in it; while one is open nothing is sent at all.
  *
  * - Keys go to the activity itself, never to a dialog or another app. A question on screen (our own
  *   Yes/No, a Log out confirmation) can only be answered with the person's own remote or finger.
@@ -69,7 +73,8 @@ object SupportRemoteAndroid {
         if (why == null) collect(activity!!.window.decorView, found)
         val focused = activity?.window?.decorView?.findFocus()
         val sorted = found.sortedWith(compareBy({ top(it.first) }, { left(it.first) })).take(SupportScreen.MAX_ITEMS)
-        val items = sorted.map { (v, label) -> SupportScreen.Item(label, v === focused || v.hasFocus()) }
+        val root = activity?.window?.decorView
+        val items = sorted.map { (v, label) -> SupportScreen.Item(label, v === focused || v.hasFocus(), root?.let { boxOf(v, it) }) }
         val candidate = SupportScreen(screenId, name, items, why)
         // Same words on new views (a new copy of the screen, a rebuilt list) is a new screen too.
         val sameViews = views.size == sorted.size && sorted.indices.all { views[it].get() === sorted[it].first }
@@ -80,6 +85,115 @@ object SupportRemoteAndroid {
             views = sorted.map { WeakReference(it.first) }
         }
         return last!!
+    }
+
+    /** Where [v] shows on the picture of [root], in ten-thousandths. */
+    private fun boxOf(v: View, root: View): SupportScreen.Box? {
+        val r = Rect()
+        val o = Rect()
+        if (!v.getGlobalVisibleRect(r) || !root.getGlobalVisibleRect(o) || o.width() <= 0 || o.height() <= 0) return null
+        val s = SupportScreen.Box.SCALE
+        fun x(px: Int) = ((px - o.left).toLong() * s / o.width()).toInt().coerceIn(0, s)
+        fun y(px: Int) = ((px - o.top).toLong() * s / o.height()).toInt().coerceIn(0, s)
+        return SupportScreen.Box.of(x(r.left), y(r.top), x(r.right), y(r.bottom))
+    }
+
+    // ── the picture ──────────────────────────────────────────────────────────
+
+    /** The longest side of the picture, in pixels. */
+    const val PICTURE_SIDE = 720
+    /** A view with this tag is always covered on the picture. */
+    const val PRIVATE_TAG = "support_private"
+
+    /**
+     * A JPEG of the front screen as it looks now, if it's still [screen] and nothing locks it;
+     * text boxes and anything private covered. Main thread.
+     */
+    suspend fun picture(screen: SupportScreen): ByteArray? {
+        val activity = FamilySupport.frontActivity() ?: return null
+        if (screen.lock != null || lock(activity) != null) return null
+        if (screen.id != last?.id || lastActivity?.get() !== activity) return null
+        val root = activity.window.decorView
+        if (root.width <= 0 || root.height <= 0) return null
+        val scale = minOf(1f, PICTURE_SIDE / maxOf(root.width, root.height).toFloat())
+        val w = (root.width * scale).toInt().coerceAtLeast(1)
+        val h = (root.height * scale).toInt().coerceAtLeast(1)
+        val covers = covers(root)
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            val copied = (android.os.Build.VERSION.SDK_INT >= 26 && pixelCopy(activity, bmp)) || draw(root, bmp, scale)
+            // Taking it may take a frame: the screen must still be the same one, unlocked.
+            if (!copied || FamilySupport.frontActivity() !== activity || lock(activity) != null || screen.id != last?.id) return null
+            covers += covers(root)
+            val paint = android.graphics.Paint().apply { color = 0xFF2A2F36.toInt() }
+            val canvas = android.graphics.Canvas(bmp)
+            for (r in covers) canvas.drawRect(r.left * scale, r.top * scale, r.right * scale, r.bottom * scale, paint)
+            var quality = 62
+            while (true) {
+                val out = java.io.ByteArrayOutputStream()
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, out)
+                if (out.size() <= 200_000 || quality <= 30) return out.toByteArray().takeIf { it.size <= 280_000 }
+                quality -= 16
+            }
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    /** The parts of [root] to cover, in its own pixels: text boxes, private text, tagged views. */
+    private fun covers(root: View): MutableList<Rect> {
+        val out = mutableListOf<Rect>()
+        val o = Rect()
+        if (!root.getGlobalVisibleRect(o)) return out
+        fun walk(v: View) {
+            if (!v.isShown) return
+            val cover = v.tag == PRIVATE_TAG || v is EditText ||
+                (v is TextView && (v.text?.toString().orEmpty().let { isPrivate(it) } || v.hint?.toString().orEmpty().let { isPrivate(it) }))
+            if (cover) {
+                val r = Rect()
+                if (v.getGlobalVisibleRect(r)) { r.offset(-o.left, -o.top); r.inset(-2, -2); out += r }
+                return
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return out
+    }
+
+    /** Text that mustn't show on the picture: a login, password, address, key, or one of the private words. */
+    private fun isPrivate(text: String): Boolean {
+        if (text.isBlank()) return false
+        if (SupportText.hasPrivate(text)) return true
+        val words = privateWords ?: return true
+        return words.any { w ->
+            if (w.length >= 3) text.contains(w, ignoreCase = true)
+            else Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(w) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        }
+    }
+
+    @androidx.annotation.RequiresApi(26)
+    private suspend fun pixelCopy(activity: Activity, bmp: android.graphics.Bitmap): Boolean =
+        kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+            kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                try {
+                    android.view.PixelCopy.request(activity.window, bmp, { result ->
+                        if (cont.isActive) cont.resumeWith(Result.success(result == android.view.PixelCopy.SUCCESS))
+                    }, android.os.Handler(android.os.Looper.getMainLooper()))
+                } catch (_: Exception) {
+                    if (cont.isActive) cont.resumeWith(Result.success(false))
+                }
+            }
+        } ?: false
+
+    /** Older Android (Fire TV is 7.1): the views draw themselves. */
+    private fun draw(root: View, bmp: android.graphics.Bitmap, scale: Float): Boolean = try {
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(android.graphics.Color.BLACK)
+        canvas.scale(scale, scale)
+        root.draw(canvas)
+        true
+    } catch (_: Exception) {
+        false
     }
 
     private fun top(v: View): Int { val r = IntArray(2); v.getLocationOnScreen(r); return r[1] }

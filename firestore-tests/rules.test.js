@@ -45,6 +45,7 @@ async function readJson(path, uid) {
 function value(v) {
     if (v === null) return { nullValue: null };
     if (v instanceof Date) return { timestampValue: v.toISOString() };
+    if (Buffer.isBuffer(v)) return { bytesValue: v.toString('base64') };
     if (typeof v === 'boolean') return { booleanValue: v };
     if (typeof v === 'number') return Number.isInteger(v)
         ? { integerValue: String(v) } : { doubleValue: v };
@@ -358,8 +359,28 @@ function check(name, got, want) {
     check('an outsider cannot end the session', await call('PATCH', S(sid) + smask('st'), 'mallory', doc({ st: 'closed' })), 403);
     check('the helper cannot extend the session', await call('PATCH', S(sid) + smask('exp'), 'mike', doc({ exp: mins(60) })), 403);
     check('the person reads and deletes a message', await call('DELETE', M(sid, mid1), 'granny'), 200);
+
+    const P = (id, pid = 'r') => S(id) + '/p/' + pid;
+    const pic = (extra = {}) => doc({ q: 1, n: 'a1'.repeat(12), c: Buffer.alloc(5000, 7), at: Date.now(), exp: mins(3), ...extra });
+    check('the person sends a locked picture of their screen', await call('PATCH', P(sid), 'granny', pic()), 200);
+    check('the person writes the next picture over it', await call('PATCH', P(sid), 'granny', pic({ q: 2 })), 200);
+    check('the helper cannot send a picture', await call('PATCH', P(sid), 'mike', pic({ q: 3 })), 403);
+    check('an outsider cannot send a picture', await call('PATCH', P(sid), 'mallory', pic({ q: 3 })), 403);
+    check('only the one picture document exists', await call('PATCH', P(sid, 'h'), 'granny', pic()), 403);
+    check('a picture must be bytes', await call('PATCH', P(sid), 'granny', pic({ c: 'b2'.repeat(40) })), 403);
+    check('a picture over 300,000 bytes is refused', await call('PATCH', P(sid), 'granny', pic({ c: Buffer.alloc(300001, 7) })), 403);
+    check('a picture with an extra field is refused', await call('PATCH', P(sid), 'granny', pic({ w: 640 })), 403);
+    check('a picture cannot outlive its session', await call('PATCH', P(sid), 'granny', pic({ exp: mins(120) })), 403);
+    check('the helper reads the picture', await call('GET', P(sid), 'mike'), 200);
+    check('an outsider cannot read the picture', await call('GET', P(sid), 'mallory'), 403);
+    check('pictures cannot be listed', await call('GET', S(sid) + '/p?pageSize=5', 'mike'), 403);
+    check('no listing of pictures across sessions', await call('POST', ':runQuery', 'mallory',
+        { structuredQuery: { from: [{ collectionId: 'p', allDescendants: true }], limit: 20 } }), 403);
+    check('an outsider cannot delete the picture', await call('DELETE', P(sid), 'mallory'), 403);
     check('the helper ends the session', await call('PATCH', S(sid) + smask('st'), 'mike', doc({ st: 'closed' })), 200);
     check('no messages after it ends', await call('PATCH', M(sid, mid3), 'granny', msg('r')), 403);
+    check('no pictures after it ends', await call('PATCH', P(sid), 'granny', pic({ q: 5 })), 403);
+    check('the person deletes the picture', await call('DELETE', P(sid), 'granny'), 200);
     check('an ended session cannot be reopened', await call('PATCH', S(sid) + smask('st', 'exp'), 'granny', doc({ st: 'live', exp: mins(60) })), 403);
     check('the helper cannot delete the session', await call('DELETE', S(sid), 'mike'), 403);
     check('the person deletes the session', await call('DELETE', S(sid), 'granny'), 200);

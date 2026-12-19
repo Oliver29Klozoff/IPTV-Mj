@@ -204,7 +204,7 @@ object FamilySupport {
         val tv = activity.isLargeScreenDevice()
         val trouble = s.offline.value || s.peerQuiet.value
         val who = when {
-            s.role == SupportRole.RECIPIENT && s.control.value -> "${st.peerName} is controlling MKTV"
+            s.role == SupportRole.RECIPIENT && s.control.value -> "${st.peerName} can see and control MKTV"
             s.role == SupportRole.RECIPIENT -> "${st.peerName} is helping you"
             s.control.value -> "You're controlling their MKTV"
             else -> "You're helping someone"

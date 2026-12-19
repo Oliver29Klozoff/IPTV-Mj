@@ -15,6 +15,10 @@ class MemorySupportDb(private val clock: () -> Long) {
 
     val docs = MutableStateFlow<Map<String, SupportDoc>>(emptyMap())
     val msgs = MutableStateFlow<Map<String, Map<String, Msg>>>(emptyMap())
+    /** support_sessions/{sid}/p/r: the latest picture of each session. */
+    val pictures = MutableStateFlow<Map<String, SupportCrypto.PictureWire>>(emptyMap())
+    /** Every picture ever accepted. */
+    val sentPictures = mutableListOf<SupportCrypto.PictureWire>()
     /** Every write refused by the rules, for assertions. */
     val refused = mutableListOf<String>()
     /** Every message ever accepted, for the replay tests. */
@@ -85,6 +89,7 @@ class MemorySupportDb(private val clock: () -> Long) {
             val d = docs.value[sid] ?: return
             if (d.owner != tag && d.expiresAtMs >= clock()) deny("remove")
             msgs.value = msgs.value - sid
+            pictures.value = pictures.value - sid
             docs.value = docs.value - sid
         }
 
@@ -117,6 +122,22 @@ class MemorySupportDb(private val clock: () -> Long) {
             if (!isMember(d)) deny("delete")
             msgs.value = msgs.value + (sid to (msgs.value[sid].orEmpty() - messageId))
         }
+
+        override suspend fun sendPicture(sid: String, wire: SupportCrypto.PictureWire, expiresAtMs: Long) {
+            online()
+            val d = docs.value[sid] ?: deny("picture missing")
+            // As firestore.rules: only the person being helped, while live, a locked body up to 300,000 bytes.
+            if (d.state != SupportDoc.LIVE || clock() >= d.expiresAtMs || d.owner != tag || expiresAtMs > d.expiresAtMs ||
+                wire.seq !in 1..1_000_000 || !wire.nonceHex.matches(Regex("^[0-9a-f]{24}$")) || wire.cipher.size !in 32..300_000) deny("picture")
+            sentPictures += wire
+            pictures.value = pictures.value + (sid to wire)
+        }
+
+        override fun pictures(sid: String): Flow<SupportCrypto.PictureWire?> =
+            combine(pictures, docs) { all, d ->
+                val doc = d[sid]
+                if (doc != null && isMember(doc)) all[sid] else null
+            }.distinctUntilChanged()
 
         /** An outsider's raw view, for the "can't read it" tests. */
         fun rawMessages(sid: String): List<SupportCrypto.Wire> = msgs.value[sid].orEmpty().values.map { it.wire }
