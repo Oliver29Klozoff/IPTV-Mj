@@ -104,6 +104,14 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             minOf(resources.displayMetrics.widthPixels, dp(760)), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         scroll.addView(frame)
         setContentView(scroll)
+        // Android 15 draws under the status and navigation bars: keep the page clear of them.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+            val bars = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
         lifecycleScope.launch {
             FamilySupport.session.flatMapLatest { s ->
@@ -251,7 +259,17 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         controlBox = section()
         small("You can keep using MKTV. A bar at the top of the screen shows while help is on.")
         if (isTv) small("To stop at any time, hold BACK on your remote, or come back here: Settings → Family Support.")
+        // Car boxes and some phones have no Back key on screen: this leaves the page, help stays on.
+        button("Back to MKTV (help stays on)", primary = true) { backToMktv() }
         button("End Support", danger = true) { s.end() }
+    }
+
+    /** Leaves this screen without ending help; opens MKTV's home when this was the only screen. */
+    private fun backToMktv() {
+        if (isTaskRoot) packageManager.getLaunchIntentForPackage(packageName)?.let {
+            startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        finish()
     }
 
     private fun waitingPage(st: SupportState.Waiting) {

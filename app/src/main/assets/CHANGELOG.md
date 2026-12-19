@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.44 - 2026-12-19
+- **Fixed**: On some car boxes and TV boxes, pressing Back while being helped ended Family Support.
+  Back now just goes back; holding it down still ends help on a TV remote.
+- **New**: A "Back to MKTV (help stays on)" button on the Family Support screen, for devices with
+  no Back key on screen.
+- **Fixed**: The helper saw "Guide runs until Jan 21, 1970" for some providers, and the Family
+  Support page could slide under the phone's status bar.
+
 ## v8.43 - 2026-12-19
 - **New**: Remote Control now shows a picture. When you help someone with Remote Control, you see a
   picture of their MKTV screen, about once a second, and can tap a button or row on it to select

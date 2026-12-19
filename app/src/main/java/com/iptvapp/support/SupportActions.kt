@@ -68,10 +68,11 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         val providerRows = providers.take(SupportReport.MAX_PROVIDERS).map { p ->
             val label = if (p.serverIndex == -1) "Main provider" else "Extra provider ${++extra}"
             SupportReport.Provider(label, providerStatus(p.reachable, p.responseMs, p.error), p.reachable,
-                p.catalogRefreshedAt, p.guideEndsAt ?: 0L)
+                p.catalogRefreshedAt, epochMs(p.guideEndsAt ?: 0L))
         }
         val channels = try { db.channelDao().getCount() } catch (_: Exception) { -1 }
-        val guideUntil = try { db.epgDao().guideEndsAt(-1) ?: 0L } catch (_: Exception) { 0L }
+        // Panels store guide times in seconds or milliseconds; the report is always milliseconds.
+        val guideUntil = try { epochMs(db.epgDao().guideEndsAt(-1) ?: 0L) } catch (_: Exception) { 0L }
         val autoHours = try { prefs.epgAutoRefreshHours.first() } catch (_: Exception) { 0 }
         val health = try {
             com.iptvapp.util.ProviderHealth.build(app, db, prefs)
@@ -234,6 +235,9 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
     }
 
     companion object {
+        /** A guide time in milliseconds, whether it was stored in seconds or milliseconds. */
+        internal fun epochMs(t: Long): Long = if (t in 1 until 100_000_000_000L) t * 1000 else t
+
         private val wordsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
         @Volatile private var wordsWatch: kotlinx.coroutines.Job? = null
 
