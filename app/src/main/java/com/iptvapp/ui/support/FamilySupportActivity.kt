@@ -69,6 +69,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private var logBox: LinearLayout? = null
     private var askBox: LinearLayout? = null
     private var actionButtons = listOf<Button>()
+    /** "Ask them to" / "Fixes" and the line under it: Remote Control on means fixes run at once. */
+    private var askHeading: TextView? = null
+    private var askHint: TextView? = null
     private var controlBox: LinearLayout? = null
     private var controlKey: String? = null
     private var screenBox: LinearLayout? = null
@@ -190,7 +193,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
 
     private fun clearRefs() {
         countdown = null; statusLine = null; reportBox = null; logBox = null; askBox = null
-        actionButtons = emptyList(); formError = null; codeField = null; askKey = null
+        actionButtons = emptyList(); askHeading = null; askHint = null; formError = null; codeField = null; askKey = null
         controlBox = null; controlKey = null; screenBox = null; screenKey = null
     }
 
@@ -245,9 +248,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         button("Allow Help", primary = true) { s.allow() }
         button("Allow Help and Remote Control", primary = true) { s.allow(withControl = true) }
         small("Remote Control lets ${st.helperName} move around MKTV for you from their device: menus, channels and playback. " +
-            "Simple fixes like refreshing the guide happen without asking you. They see a picture of MKTV's screen, only MKTV and never " +
-            "your other apps. Text boxes, logins and passwords stay covered, and anything like logging out, deleting or your TV service " +
-            "settings still asks you first. You can turn it off at any time.")
+            "Fixes like refreshing the guide or opening settings happen without asking you. They see a picture of MKTV's screen, only MKTV " +
+            "and never your other apps. Text boxes, logins and passwords stay covered, and logging out, deleting and MKTV's pop-up " +
+            "questions still ask you first. You can turn it off at any time.")
         button("Decline", danger = true) { s.decline() }
         countdown = small("")
     }
@@ -298,8 +301,8 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         heading("Remote control")
         controlBox = section()
         screenBox = section()
-        heading("Ask them to")
-        small("They see each request on their screen and choose yes or no.")
+        askHeading = heading("Ask them to")
+        askHint = small("They see each request on their screen and choose yes or no.")
         actionButtons = SupportAction.entries.map { action -> button(action.button) { s.ask(action) } }
         heading("Send them a message")
         val note = EditText(this).apply {
@@ -442,16 +445,16 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             if (s.role == SupportRole.RECIPIENT) {
                 if (on) {
                     boxText(box, "Remote control is on: $peer can see MKTV's screen and move around it for you.", 18f, true)
-                    boxText(box, "Simple fixes happen without asking you. Only MKTV is shown, never your other apps. Text boxes, logins " +
-                        "and passwords stay covered, and anything like logging out, deleting or your TV service settings asks you first.", 16f, false)
+                    boxText(box, "Their fixes happen without asking you. Only MKTV is shown, never your other apps. Text boxes, logins " +
+                        "and passwords stay covered, and logging out, deleting and MKTV's pop-up questions ask you first.", 16f, false)
                     box.addView(makeButton("Turn off remote control", danger = true) { s.setControl(false) }, buttonParams())
                 } else {
                     boxText(box, "Remote control is off. $peer can only ask you to do things.", 16f, false)
                     box.addView(makeButton("Let $peer control MKTV") { s.setControl(true) }, buttonParams())
                 }
             } else if (on) {
-                boxText(box, "Their MKTV follows these keys, and the simple fixes under \u201cAsk them to\u201d run straight away. " +
-                    "Typing, logins, logging out, deleting, TV service settings and pop-up questions stay with them.", 16f, false)
+                boxText(box, "Their MKTV follows these keys, and every fix under \u201cFixes\u201d runs straight away. " +
+                    "Typing, logins, logging out, deleting and pop-up questions stay with them.", 16f, false)
                 fun row(vararg keys: com.iptvapp.support.SupportKey?) = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     keys.forEach { k ->
@@ -497,6 +500,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             }
         }
         val waiting = s.awaiting.value.isNotEmpty()
+        askHeading?.text = if (s.control.value) "Fixes" else "Ask them to"
+        askHint?.text = if (s.control.value) "Remote control is on, so these run on their MKTV straight away."
+            else "They see each request on their screen and choose yes or no."
         actionButtons.forEachIndexed { i, b ->
             val off = waiting || (SupportAction.entries[i] == SupportAction.REMOTE_CONTROL && s.control.value)
             b.isEnabled = !off; b.alpha = if (off) 0.45f else 1f

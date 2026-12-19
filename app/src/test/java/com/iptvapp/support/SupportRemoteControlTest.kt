@@ -211,13 +211,16 @@ class SupportRemoteControlTest {
     }
 
     @Test
-    fun providerSettingsStillAskEvenWithRemoteControl() = runTest {
+    fun withRemoteControlEveryFixRunsWithoutAQuestion() = runTest {
         val w = World(this)
         val (r, h) = connected(w, withControl = true)
-        h.ask(SupportAction.OPEN_PROVIDER_SETTINGS)
-        runCurrent()
-        assertEquals(SupportAction.OPEN_PROVIDER_SETTINGS, r.pendingAsk.value?.action)
-        assertTrue(w.exec.ran.isEmpty())
+        val fixes = SupportAction.entries.filter { it != SupportAction.REMOTE_CONTROL }
+        for (a in fixes) {
+            assertTrue(h.ask(a))
+            runCurrent()
+            assertNull(r.pendingAsk.value)
+        }
+        assertEquals(fixes, w.exec.ran)
     }
 
     @Test

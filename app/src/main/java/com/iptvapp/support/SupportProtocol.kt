@@ -17,8 +17,8 @@ enum class SupportAction(
     /** One line under the question saying what it does. */
     val detail: String,
     /**
-     * With Remote Control on, this runs at once without asking (a simple fix). Anything near the
-     * person's login or that could lose something always asks.
+     * With Remote Control on, this runs at once without asking. Logins stay hidden on every
+     * screen it opens; only turning Remote Control on is always asked.
      */
     val simpleFix: Boolean = true,
 ) {
@@ -35,14 +35,14 @@ enum class SupportAction(
     OPEN_GUIDE_HELP("open_guide_help", "Open Guide Health", "Open the Guide Health screen",
         "Shows which channels are missing guide information."),
     OPEN_PROVIDER_SETTINGS("open_provider_settings", "Open provider settings", "Open your TV service settings",
-        "Opens Settings at your TV service. Nothing is changed.", simpleFix = false),
+        "Opens Settings at your TV service. Nothing is changed."),
     OPEN_PLAYBACK_SETTINGS("open_playback_settings", "Open playback settings", "Open your playback settings",
         "Opens Settings at Playback. Nothing is changed."),
     /** Not run by the executor: a yes turns Remote Control on (SupportSession). */
     REMOTE_CONTROL("remote_control", "Ask for remote control", "Move around MKTV for you",
-        "They can go through MKTV's menus, change channels, adjust playback and do simple fixes like refreshing the guide " +
-            "without asking you, until you turn it off. They see a picture of MKTV's screen (only MKTV, never other apps or the video itself) " +
-            "with text boxes, logins and passwords covered. Anything like logging out, deleting or your TV service settings still needs your yes.", simpleFix = false);
+        "They can go through MKTV's menus, change channels, adjust playback and run fixes like refreshing the guide or opening " +
+            "settings without asking you, until you turn it off. They see a picture of MKTV's screen (only MKTV, never other apps or the " +
+            "video itself) with text boxes, logins and passwords covered. Logging out, deleting and MKTV's pop-up questions still need your yes.", simpleFix = false);
 
     companion object {
         fun fromWire(s: String?): SupportAction? = entries.firstOrNull { it.wire == s }
