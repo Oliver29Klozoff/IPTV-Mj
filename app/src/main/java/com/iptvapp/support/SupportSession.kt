@@ -23,6 +23,7 @@ data class SupportDoc(
     val helperName: String? = null,
 ) {
     companion object {
+
         const val OPEN = "open"
         const val ASKED = "asked"
         const val LIVE = "live"
@@ -229,7 +230,8 @@ class SupportSession private constructor(
         myPublic = SupportCrypto.publicHex(pair)
         val k = SupportCrypto.keys(pair, d.recipientKey, c, id, d.recipientKey, myPublic)
             ?: return Join.NOT_FOUND.also { _state.value = SupportState.Idle }
-        val cleanName = SupportText.name(name).ifEmpty { "Your helper" }
+        // Every helper shows as the MKTV rep; the name passed in isn't used.
+        val cleanName = HELPER_NAME
         val exp = clock() + ASK_MS
         val claimed = call { store.claim(id, tag, myPublic, SupportCrypto.sealName(k, id, cleanName), exp) }
             ?: return Join.OFFLINE.also { _state.value = SupportState.Idle }
@@ -448,9 +450,10 @@ class SupportSession private constructor(
                 val name = k?.let { SupportCrypto.openName(it, sid, hn!!) }?.let { SupportText.name(it) }
                 if (k == null || name.isNullOrEmpty()) { end(EndReason.FAILED); return }
                 keys = k
-                peerName = name
+                // Shown as the MKTV rep whatever name an older helper typed.
+                peerName = HELPER_NAME
                 expiresAtMs = doc.expiresAtMs
-                _state.value = SupportState.Asked(name, k.checkNumber, doc.expiresAtMs)
+                _state.value = SupportState.Asked(HELPER_NAME, k.checkNumber, doc.expiresAtMs)
             }
             SupportRole.HELPER -> if (st is SupportState.Waiting && doc.state == SupportDoc.LIVE) {
                 expiresAtMs = doc.expiresAtMs
@@ -652,6 +655,8 @@ class SupportSession private constructor(
     }
 
     companion object {
+        /** What the person being helped sees the helper called. */
+        const val HELPER_NAME = "MKTV rep"
         const val CODE_MS = 10 * 60_000L
         const val ASK_MS = 4 * 60_000L
         const val LIVE_MS = 60 * 60_000L

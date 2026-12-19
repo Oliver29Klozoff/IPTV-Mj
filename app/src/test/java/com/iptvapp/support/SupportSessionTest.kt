@@ -50,7 +50,7 @@ class SupportSessionTest {
         assertEquals(SupportSession.Join.OK, join)
         runCurrent()
         val asked = r.state.value as SupportState.Asked
-        assertEquals("Mike", asked.helperName)
+        assertEquals("MKTV rep", asked.helperName) // whatever name the helper's app sent
         assertEquals((h!!.state.value as SupportState.Waiting).checkNumber, asked.checkNumber)
         r.allow()
         runCurrent()
