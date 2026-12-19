@@ -176,7 +176,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             }
         }
         box.addView(img, matchWrap().apply { topMargin = dp(8) })
-        boxText(box, if (pic.screenId == sc.id) "Tap the picture to select something, or use the keys above. Video shows black."
+        boxText(box, if (pic.screenId == sc.id) "Tap the picture to select something, or use the keys above. Video is never shown."
             else "Their screen is changing…", 14f, false)
     }
 

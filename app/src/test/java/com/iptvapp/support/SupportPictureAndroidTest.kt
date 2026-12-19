@@ -34,6 +34,7 @@ class SupportPictureAndroidTest {
     private lateinit var address: TextView
     private lateinit var account: TextView
     private lateinit var playback: Button
+    private lateinit var video: android.view.TextureView
 
     private fun screen() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
@@ -46,6 +47,7 @@ class SupportPictureAndroidTest {
         address = text("Server http://tv.example.com:8080")
         account = text("Account: joe")
         field = EditText(activity).apply { hint = "Search"; setText("my search"); setBackgroundColor(Color.WHITE); root.addView(this, LinearLayout.LayoutParams(-1, 60)) }
+        video = android.view.TextureView(activity).also { root.addView(it, LinearLayout.LayoutParams(-1, 60)) }
         activity.setContentView(root)
         controller.visible().windowFocusChanged(true)
         FamilySupport.useFrontForTest(activity)
@@ -82,6 +84,7 @@ class SupportPictureAndroidTest {
         assertTrue("text box", isCover(colourAt(jpeg!!, field)))
         assertTrue("server address", isCover(colourAt(jpeg, address)))
         assertTrue("login", isCover(colourAt(jpeg, account)))
+        assertTrue("video", isCover(colourAt(jpeg, video)))
         assertTrue("an ordinary button shows", !isCover(colourAt(jpeg, playback)))
     }
 

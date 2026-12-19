@@ -81,7 +81,7 @@ on. The helper's "on" message is ignored.
   Family Support, a dialog, words to hide not loaded) send none.
 - Covered on the picture: every EditText, any TextView whose text or hint has a private word or
   something SupportText.clean would remove (addresses, e-mails, keys, logins), and views tagged
-  `support_private`. Dialogs are separate windows and never captured. Video surfaces show black.
+  `support_private`. Video surfaces (SurfaceView, TextureView) are covered too. Dialogs are separate windows and never captured.
 - Stored at support_sessions/{sid}/p/r: one document, written over by the owner only while live,
   AES-GCM under the r>h key with AAD binding the session, picture number and send time (bytes
   `c` ≤ 300,000). Members read it, nobody lists it, and the owner deletes it when help ends.

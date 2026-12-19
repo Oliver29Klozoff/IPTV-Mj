@@ -13,7 +13,7 @@ import java.lang.ref.WeakReference
 
 /**
  * Remote Control on the person's device: MKTV's front screen read out as text and as a picture of
- * MKTV's own window (never other apps; video draws black), and a helper's keys and taps applied to
+ * MKTV's own window (never other apps or video), and a helper's keys and taps applied to
  * that screen only.
  *
  * - The picture covers every text box, and any text with a login, password, address or key in it.
@@ -140,14 +140,15 @@ object SupportRemoteAndroid {
         }
     }
 
-    /** The parts of [root] to cover, in its own pixels: text boxes, private text, tagged views. */
+    /** The parts of [root] to cover, in its own pixels: video, text boxes, private text, tagged views. */
     private fun covers(root: View): MutableList<Rect> {
         val out = mutableListOf<Rect>()
         val o = Rect()
         if (!root.getGlobalVisibleRect(o)) return out
         fun walk(v: View) {
             if (!v.isShown) return
-            val cover = v.tag == PRIVATE_TAG || v is EditText ||
+            // Video is never shown: a TextureView is part of the window and would be copied with it.
+            val cover = v.tag == PRIVATE_TAG || v is EditText || v is android.view.SurfaceView || v is android.view.TextureView ||
                 (v is TextView && (v.text?.toString().orEmpty().let { isPrivate(it) } || v.hint?.toString().orEmpty().let { isPrivate(it) }))
             if (cover) {
                 val r = Rect()

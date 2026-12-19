@@ -4,7 +4,7 @@
 - **New**: Remote Control now shows a picture. When you help someone with Remote Control, you see a
   picture of their MKTV screen, about once a second, and can tap a button or row on it to select
   it. The keys and the list still work too.
-- Only MKTV is shown, never their other apps, and the video itself shows black. Text boxes, logins,
+- Only MKTV is shown, never their other apps, and the video itself is covered. Text boxes, logins,
   passwords and server addresses are covered, and nothing is shown while a login screen or a
   question is open on their screen. Both devices need MKTV 8.43 to see the picture.
 
