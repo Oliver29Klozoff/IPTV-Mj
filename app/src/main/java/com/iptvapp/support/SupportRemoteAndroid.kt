@@ -28,7 +28,8 @@ object SupportRemoteAndroid {
     private var views: List<WeakReference<View>> = emptyList()
     private val pending = HashMap<String, WeakReference<View>>()
     /** Provider logins, passwords and servers on this device (AndroidSupportExecutor fills it in). */
-    @Volatile var privateWords: List<String> = emptyList()
+    /** Logins, passwords and server addresses to hide; null until loaded (nothing is shared then). */
+    @Volatile var privateWords: List<String>? = null
 
     private val SENSITIVE = Regex(
         """(?i)\b(log ?out|sign ?out|delete|remove|clear|reset|restore|forget|uninstall|wipe|erase|factory|""" +
@@ -38,6 +39,7 @@ object SupportRemoteAndroid {
     /** Why the front screen can't be used now, or null when it can. */
     private fun lock(activity: Activity?, ignoreFocus: Boolean = false): String? {
         if (activity == null) return "MKTV isn't on their screen right now."
+        if (privateWords == null) return "MKTV is still getting ready to share their screen. Try again in a moment."
         if (activity is FamilySupport.ShowsSupport) return "They're on the Family Support screen. They need to leave it for you to move around."
         if (activity is com.iptvapp.ui.login.LoginActivity) return "Their login screen is open. They need to do this themselves."
         if (!ignoreFocus && !activity.hasWindowFocus()) return "Something is open on their screen that only they can answer."
@@ -102,7 +104,7 @@ object SupportRemoteAndroid {
             else -> ""
         }
         var t = raw.replace('\n', ' ')
-        for (w in privateWords) t = t.replace(w, "[hidden]", ignoreCase = true)
+        for (w in privateWords.orEmpty()) t = t.replace(w, "[hidden]", ignoreCase = true)
         return SupportText.clean(t, SupportScreen.MAX_LABEL)
     }
 

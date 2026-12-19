@@ -17,6 +17,7 @@ import com.iptvapp.worker.EpgRefreshWorker
 import kotlinx.coroutines.Dispatchers
 import androidx.work.await
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -56,9 +57,7 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         val now = System.currentTimeMillis()
         val (internet, internetOk) = internetStatus()
         // Labels by position only: a provider's nickname can be its login or server name.
-        try { SupportRemoteAndroid.privateWords = repo.privateWords() } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-        }
+        loadPrivateWords()
         val providers = if (!internetOk) emptyList() else try {
             withTimeoutOrNull(25_000L) { repo.providerDashboard() }.orEmpty()
         } catch (e: Exception) {
@@ -104,7 +103,25 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         ).cleaned()
     }
 
-    override fun screen(): SupportScreen = SupportRemoteAndroid.screen()
+    private val wordsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val loadingWords = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** The words to hide, read again; if that fails nothing of the screen is shared (null). */
+    private suspend fun loadPrivateWords() {
+        SupportRemoteAndroid.privateWords = try {
+            deps.repository().privateWords()
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }
+    }
+
+    override fun screen(): SupportScreen {
+        if (SupportRemoteAndroid.privateWords == null && loadingWords.compareAndSet(false, true)) {
+            wordsScope.launch { try { loadPrivateWords() } finally { loadingWords.set(false) } }
+        }
+        return SupportRemoteAndroid.screen()
+    }
     override fun press(key: SupportKey): PressResult = SupportRemoteAndroid.press(key)
     override fun tap(screenId: Int, index: Int): PressResult = SupportRemoteAndroid.tap(screenId, index)
     override fun confirm(token: String): String? = SupportRemoteAndroid.confirm(token)

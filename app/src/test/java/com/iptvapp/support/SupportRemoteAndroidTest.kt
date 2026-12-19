@@ -40,13 +40,14 @@ class SupportRemoteAndroidTest {
         activity.setContentView(root)
         controller.visible().windowFocusChanged(true)
         FamilySupport.useFrontForTest(activity)
+        if (SupportRemoteAndroid.privateWords == null) SupportRemoteAndroid.privateWords = emptyList()
         return activity to root
     }
 
     @After
     fun tearDown() {
         FamilySupport.useFrontForTest(null)
-        SupportRemoteAndroid.privateWords = emptyList()
+        SupportRemoteAndroid.privateWords = null
     }
 
     @Test
@@ -150,6 +151,15 @@ class SupportRemoteAndroidTest {
         val sc = SupportRemoteAndroid.screen()
         assertEquals(PressResult.Done, SupportRemoteAndroid.tap(sc.id, sc.items.indexOfFirst { it.label == "Playback" }))
         assertEquals(listOf("Playback"), clicks)
+    }
+
+    @Test
+    fun nothingIsSharedUntilTheWordsToHideAreLoaded() {
+        screen()
+        SupportRemoteAndroid.privateWords = null
+        assertNotNull(SupportRemoteAndroid.screen().lock)
+        assertTrue(SupportRemoteAndroid.screen().items.isEmpty())
+        assertTrue(SupportRemoteAndroid.press(SupportKey.OK) is PressResult.Refused)
     }
 
     @Test
