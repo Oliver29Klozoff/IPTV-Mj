@@ -72,7 +72,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private var controlBox: LinearLayout? = null
     private var controlKey: String? = null
     private var screenBox: LinearLayout? = null
-    private var screenKey: Int? = null
+    private var screenKey: String? = null
     private var formError: TextView? = null
     private var codeField: EditText? = null
     private var askKey: String? = null
@@ -109,7 +109,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             FamilySupport.session.flatMapLatest { s ->
                 if (s == null) flowOf(Unit)
                 else combine(s.state, s.pendingAsk, s.notes, s.report, s.log, s.awaiting, s.offline, s.peerQuiet,
-                    s.control, s.screen, s.pendingPress) { Unit }
+                    s.control, s.screen, s.pendingPress, s.picture) { Unit }
             }.collectLatest { render() }
         }
         tickJob = lifecycleScope.launch {
@@ -147,6 +147,37 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             focusFirst()
         }
         if (s != null && !s.isOver) refreshLive(s)
+    }
+
+    /** The picture of their screen. A tap on it selects what's under the finger, like the list does. */
+    private fun picture(box: LinearLayout, s: SupportSession, pic: com.iptvapp.support.SupportPicture, sc: com.iptvapp.support.SupportScreen) {
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(pic.jpeg, 0, pic.jpeg.size) ?: return
+        val img = android.widget.ImageView(this).apply {
+            setImageBitmap(bmp)
+            adjustViewBounds = true
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Picture of their MKTV screen. Tap something on it to select it."
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.BLACK); setStroke(dp(1), MUTED) }
+            setPadding(dp(1), dp(1), dp(1), dp(1))
+            setOnTouchListener { v, e ->
+                if (e.action == android.view.MotionEvent.ACTION_UP) {
+                    // Where the finger is on the picture itself, whatever its size on this screen.
+                    val inverse = android.graphics.Matrix()
+                    (v as android.widget.ImageView).imageMatrix.invert(inverse)
+                    val pt = floatArrayOf(e.x - v.paddingLeft, e.y - v.paddingTop)
+                    inverse.mapPoints(pt)
+                    val fx = pt[0] / bmp.width
+                    val fy = pt[1] / bmp.height
+                    val why = if (fx in 0f..1f && fy in 0f..1f) s.tapAt(fx, fy) else null
+                    if (why != null) android.widget.Toast.makeText(this@FamilySupportActivity, why, android.widget.Toast.LENGTH_SHORT).show()
+                    v.performClick()
+                }
+                true
+            }
+        }
+        box.addView(img, matchWrap().apply { topMargin = dp(8) })
+        boxText(box, if (pic.screenId == sc.id) "Tap the picture to select something, or use the keys above. Video is never shown."
+            else "Their screen is changing…", 14f, false)
     }
 
     private fun clearRefs() {
@@ -206,7 +237,8 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         button("Allow Help", primary = true) { s.allow() }
         button("Allow Help and Remote Control", primary = true) { s.allow(withControl = true) }
         small("Remote Control lets ${st.helperName} move around MKTV for you from their device: menus, channels and playback. " +
-            "Login screens and passwords stay hidden, and anything like logging out or deleting still asks you first. You can turn it off at any time.")
+            "They see a picture of MKTV's screen, only MKTV and never your other apps. Text boxes, logins and passwords stay covered, " +
+            "and anything like logging out or deleting still asks you first. You can turn it off at any time.")
         button("Decline", danger = true) { s.decline() }
         countdown = small("")
     }
@@ -390,8 +422,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             val peer = (s.state.value as? SupportState.Live)?.peerName ?: "They"
             if (s.role == SupportRole.RECIPIENT) {
                 if (on) {
-                    boxText(box, "Remote control is on: $peer can move around MKTV for you.", 18f, true)
-                    boxText(box, "Login screens and passwords stay hidden, and anything like logging out or deleting asks you first.", 16f, false)
+                    boxText(box, "Remote control is on: $peer can see MKTV's screen and move around it for you.", 18f, true)
+                    boxText(box, "Only MKTV is shown, never your other apps. Text boxes, logins and passwords stay covered, " +
+                        "and anything like logging out or deleting asks you first.", 16f, false)
                     box.addView(makeButton("Turn off remote control", danger = true) { s.setControl(false) }, buttonParams())
                 } else {
                     boxText(box, "Remote control is off. $peer can only ask you to do things.", 16f, false)
@@ -422,7 +455,8 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         }
         screenBox?.let { box ->
             val sc = if (s.control.value) s.screen.value else null
-            val key = sc?.id ?: -1
+            val pic = if (sc != null && sc.lock == null) s.picture.value else null
+            val key = "${sc?.id ?: -1}|${pic?.seq ?: 0}"
             if (key == screenKey) return@let
             screenKey = key
             box.removeAllViews()
@@ -430,7 +464,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             if (sc == null) { boxText(box, "Waiting for their screen…", 16f, false); return@let }
             boxText(box, "Their screen: ${sc.name}", 18f, true)
             if (sc.lock != null) { boxText(box, sc.lock, 16f, false).setTextColor(WARN); return@let }
+            pic?.let { picture(box, s, it, sc) }
             if (sc.items.isEmpty()) boxText(box, "Nothing to select on this screen. Try the arrow keys or Back.", 16f, false)
+            else if (pic != null) boxText(box, "Or pick from the list:", 14f, false)
             sc.items.forEachIndexed { i, item ->
                 box.addView(makeButton((if (item.focused) "▶ " else "    ") + item.label) { s.tap(i) }.apply {
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL

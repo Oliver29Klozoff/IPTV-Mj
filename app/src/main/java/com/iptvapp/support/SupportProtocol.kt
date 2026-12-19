@@ -36,7 +36,8 @@ enum class SupportAction(
     /** Not run by the executor: a yes turns Remote Control on (SupportSession). */
     REMOTE_CONTROL("remote_control", "Ask for remote control", "Move around MKTV for you",
         "They can go through MKTV's menus, change channels and adjust playback from their device until you turn it off. " +
-            "They see MKTV's screens as text, never passwords, and anything like logging out or deleting still needs your yes.");
+            "They see a picture of MKTV's screen (only MKTV, never other apps or the video itself) with text boxes, logins and passwords covered, " +
+            "and anything like logging out or deleting still needs your yes.");
 
     companion object {
         fun fromWire(s: String?): SupportAction? = entries.firstOrNull { it.wire == s }
@@ -165,6 +166,14 @@ object SupportText {
         t = t.replace(Regex("""[ \t]+"""), " ").replace(Regex("""\n{3,}"""), "\n\n").trim()
         return if (t.length <= max) t else t.take(max - 1).trimEnd() + "…"
     }
+
+    /**
+     * True when [text] holds something [clean] would take out (an address, e-mail, login, key or
+     * long token): on a picture of the screen it's covered instead.
+     */
+    fun hasPrivate(text: String): Boolean =
+        com.iptvapp.util.LogSanitizer.redactCredentials(text) != text ||
+            listOf(url, email, secretPair, ipv4, hostPort, longToken).any { it.containsMatchIn(text) }
 
     /** A helper's name: letters, digits, spaces, ' - . only, at most 24 characters. */
     fun name(input: String): String {
@@ -298,10 +307,40 @@ enum class SupportKey(val wire: String, val label: String) {
  * (a login, a password, a question only the person may answer); then [items] is empty.
  */
 data class SupportScreen(val id: Int, val name: String, val items: List<Item>, val lock: String?) {
-    data class Item(val label: String, val focused: Boolean)
+    /**
+     * [box] is where the item sits on the picture of the screen, in ten-thousandths of its width
+     * and height (left, top, right, bottom); null from older versions, which send no picture.
+     */
+    data class Item(val label: String, val focused: Boolean, val box: Box? = null)
+
+    data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        fun contains(x: Int, y: Int) = x in left until right && y in top until bottom
+        val area: Long get() = (right - left).toLong() * (bottom - top)
+
+        companion object {
+            const val SCALE = 10_000
+
+            /** A box from the wire, or null when it isn't a real one inside the picture. */
+            fun of(l: Int, t: Int, r: Int, b: Int): Box? =
+                if (l in 0..SCALE && t in 0..SCALE && r in 0..SCALE && b in 0..SCALE && r > l && b > t) Box(l, t, r, b) else null
+        }
+    }
+
+    /**
+     * The item at ([x], [y]) on the picture (0..[Box.SCALE] each), the smallest box when several
+     * overlap; null when nothing selectable is there.
+     */
+    fun itemAt(x: Int, y: Int): Int? =
+        items.indices.filter { items[it].box?.contains(x, y) == true }.minByOrNull { items[it].box!!.area }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("lock", lock ?: JSONObject.NULL)
-        .put("items", JSONArray().apply { items.forEach { put(JSONObject().put("l", it.label).put("f", it.focused)) } })
+        .put("items", JSONArray().apply {
+            items.forEach { item ->
+                put(JSONObject().put("l", item.label).put("f", item.focused).apply {
+                    item.box?.let { b -> put("b", JSONArray().put(b.left).put(b.top).put(b.right).put(b.bottom)) }
+                })
+            }
+        })
 
     /** The same screen, ignoring the id (for "has it changed?"). */
     fun sameAs(other: SupportScreen?): Boolean = other != null && name == other.name && items == other.items && lock == other.lock
@@ -313,7 +352,11 @@ data class SupportScreen(val id: Int, val name: String, val items: List<Item>, v
         fun fromJson(o: JSONObject): SupportScreen {
             val list = o.optJSONArray("items") ?: JSONArray()
             val items = (0 until minOf(list.length(), MAX_ITEMS)).mapNotNull { i ->
-                list.optJSONObject(i)?.let { Item(SupportText.clean(it.optString("l"), MAX_LABEL), it.optBoolean("f")) }
+                list.optJSONObject(i)?.let {
+                    val b = it.optJSONArray("b")
+                    val box = if (b != null && b.length() == 4) Box.of(b.optInt(0, -1), b.optInt(1, -1), b.optInt(2, -1), b.optInt(3, -1)) else null
+                    Item(SupportText.clean(it.optString("l"), MAX_LABEL), it.optBoolean("f"), box)
+                }
             }
             val lock = if (o.isNull("lock")) null else SupportText.clean(o.optString("lock"), 160).ifEmpty { null }
             return SupportScreen(o.optInt("id"), SupportText.clean(o.optString("name"), 40), if (lock != null) emptyList() else items, lock)

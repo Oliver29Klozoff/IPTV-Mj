@@ -29,6 +29,7 @@ class FirestoreSupportStore : SupportStore {
 
     private fun session(sid: String) = db.collection(SESSIONS).document(sid)
     private fun messages(sid: String) = session(sid).collection(MESSAGES)
+    private fun picture(sid: String) = session(sid).collection(PICTURES).document(PICTURE)
 
     override suspend fun myTag(): String = SupportCrypto.memberTag(uid())
 
@@ -90,6 +91,7 @@ class FirestoreSupportStore : SupportStore {
         } catch (_: Exception) {
             // Locked leftovers are unreadable without the session's key; the session itself still goes.
         }
+        try { picture(sid).delete().await() } catch (_: Exception) { }
         session(sid).delete().await()
     }
 
@@ -131,6 +133,27 @@ class FirestoreSupportStore : SupportStore {
         awaitClose { reg.remove() }
     }
 
+    override suspend fun sendPicture(sid: String, wire: SupportCrypto.PictureWire, expiresAtMs: Long) {
+        uid()
+        picture(sid).set(mapOf(
+            "q" to wire.seq, "n" to wire.nonceHex, "c" to com.google.firebase.firestore.Blob.fromBytes(wire.cipher),
+            "at" to wire.sentAtMs, "exp" to Timestamp(Date(expiresAtMs)),
+        )).await()
+    }
+
+    override fun pictures(sid: String): Flow<SupportCrypto.PictureWire?> = callbackFlow {
+        uid()
+        val reg = picture(sid).addSnapshotListener { snap, error ->
+            if (error != null || snap == null) return@addSnapshotListener
+            val q = snap.getLong("q")
+            val n = snap.getString("n")
+            val c = snap.getBlob("c")?.toBytes()
+            val at = snap.getLong("at")
+            trySend(if (q != null && n != null && c != null && at != null) SupportCrypto.PictureWire(q, n, c, at) else null)
+        }
+        awaitClose { reg.remove() }
+    }
+
     override suspend fun delete(sid: String, messageId: String) {
         uid()
         messages(sid).document(messageId).delete().await()
@@ -152,5 +175,8 @@ class FirestoreSupportStore : SupportStore {
     companion object {
         const val SESSIONS = "support_sessions"
         const val MESSAGES = "m"
+        const val PICTURES = "p"
+        /** The one picture document, written by the person being helped ("r"). */
+        const val PICTURE = "r"
     }
 }

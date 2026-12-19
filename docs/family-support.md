@@ -72,3 +72,19 @@ on. The helper's "on" message is ignored.
 - **Rules:** unchanged. Keys and screens are ordinary locked messages, and the person's device
   enforces the mode. A busy session writes about one message a second, well within the free
   Firestore quota.
+
+## v8.43: a picture of the screen in Remote Control
+
+- While Remote Control is on, the person's MKTV takes a picture of its own window (PixelCopy on
+  Android 8+, the views drawing themselves on 7.1) at most once a second. It's at most 720 px on the
+  long side, sent only when it looks different or after a press. Locked screens (login, password,
+  Family Support, a dialog, words to hide not loaded) send none.
+- Covered on the picture: every EditText, any TextView whose text or hint has a private word or
+  something SupportText.clean would remove (addresses, e-mails, keys, logins), and views tagged
+  `support_private`. Video surfaces (SurfaceView, TextureView) are covered too. Dialogs are separate windows and never captured.
+- Stored at support_sessions/{sid}/p/r: one document, written over by the owner only while live,
+  AES-GCM under the r>h key with AAD binding the session, picture number and send time (bytes
+  `c` ≤ 300,000). Members read it, nobody lists it, and the owner deletes it when help ends.
+- Each screen item carries its box on the picture (ten-thousandths). A tap on the picture becomes
+  the usual Tap(screenId, index), so every Remote Control check still applies. A picture older
+  than the text screen selects nothing ("Their screen is changing").

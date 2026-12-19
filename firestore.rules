@@ -209,6 +209,34 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Remote Control's picture of the helped person's MKTV screen: one document ('r'), written
+    // over by that person only while help is live, locked like the messages (support/SupportCrypto.kt
+    // sealPicture). Only the two members can read it; the owner deletes it when help ends.
+    function supportPicture(sid, pid) {
+      let d = request.resource.data;
+      let s = supportSession(sid);
+      return request.auth != null
+        && sid.matches('^[0-9a-f]{64}$')
+        && pid == 'r'
+        && d.keys().hasOnly(['q', 'n', 'c', 'at', 'exp'])
+        && d.keys().hasAll(['q', 'n', 'c', 'at', 'exp'])
+        && s.st == 'live' && request.time < s.exp
+        && s.o == supportTag()
+        && d.q is int && d.q >= 1 && d.q <= 1000000
+        && d.n is string && d.n.matches('^[0-9a-f]{24}$')
+        && d.c is bytes && d.c.size() >= 32 && d.c.size() <= 300000
+        && d.at is int && d.at > 0 && d.at < 4102444800000
+        && d.exp is timestamp && d.exp <= s.exp;
+    }
+
+    match /support_sessions/{sid}/p/{pid} {
+      allow create, update: if supportPicture(sid, pid);
+      allow get, delete: if request.auth != null
+        && sid.matches('^[0-9a-f]{64}$')
+        && supportIsMember(supportSession(sid));
+      allow list: if false;
+    }
+
     // ─── sync library ────────────────────────────────────────────────────────
     function syncKeys() {
       return [

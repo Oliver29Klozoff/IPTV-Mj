@@ -31,6 +31,9 @@ data class SupportDoc(
     }
 }
 
+/** Helper: a picture of the person's screen. [screenId] is the [SupportScreen] it shows. */
+class SupportPicture(val screenId: Int, val jpeg: ByteArray, val seq: Long)
+
 /** A value from a live listener, and whether it came from the local cache (no connection). */
 data class Watched<T>(val value: T, val offline: Boolean)
 
@@ -51,6 +54,10 @@ interface SupportStore {
     suspend fun send(sid: String, wire: SupportCrypto.Wire, expiresAtMs: Long)
     fun inbox(sid: String): Flow<Watched<List<SupportCrypto.Wire>>>
     suspend fun delete(sid: String, messageId: String)
+    /** The person being helped: the latest picture of their screen, written over the last one. */
+    suspend fun sendPicture(sid: String, wire: SupportCrypto.PictureWire, expiresAtMs: Long)
+    /** The helper: the latest picture, as it changes. */
+    fun pictures(sid: String): Flow<SupportCrypto.PictureWire?>
 }
 
 /** What the person being helped runs when they say yes. Android: SupportActions. */
@@ -62,6 +69,8 @@ interface SupportExecutor {
     // Remote Control. Called on the main thread; null / Refused when not supported.
     /** What MKTV is showing now. */
     fun screen(): SupportScreen? = null
+    /** A JPEG of [screen] as it looks, with private parts covered; null when it can't be shown. */
+    suspend fun picture(screen: SupportScreen): ByteArray? = null
     fun press(key: SupportKey): PressResult = PressResult.Refused("Remote control isn't available on this device.")
     fun tap(screenId: Int, index: Int): PressResult = PressResult.Refused("Remote control isn't available on this device.")
     /** Does what [PressResult.Confirm.token] stood for, after the person said yes; null when done, else why not. */
@@ -148,6 +157,20 @@ class SupportSession private constructor(
     /** Helper: the person's screen, as text. */
     private val _screen = MutableStateFlow<SupportScreen?>(null)
     val screen: StateFlow<SupportScreen?> = _screen.asStateFlow()
+    /** Helper: the latest picture of the person's screen, while Remote Control is on. */
+    private val _picture = MutableStateFlow<SupportPicture?>(null)
+    val picture: StateFlow<SupportPicture?> = _picture.asStateFlow()
+    private var lastPictureSeq = 0L
+    // Person: what was last sent as a picture.
+    private var pictureSeq = 0L
+    private var lastPictureHash = ""
+    private var lastPictureScreen = -1
+    private var lastPictureTryMs = 0L
+    private var lastPictureSentMs = 0L
+    /** Person: Firestore refused or failed a picture; pictures stop, the text screen goes on. */
+    private var picturesBroken = 0
+    /** Person: a press was just used, so the next picture goes out at once. */
+    private var pictureNow = false
     /** Person: a press that needs their yes (Log out, Delete and the like). */
     private val _pendingPress = MutableStateFlow<SupportPress?>(null)
     val pendingPress: StateFlow<SupportPress?> = _pendingPress.asStateFlow()
@@ -369,10 +392,26 @@ class SupportSession private constructor(
         return true
     }
 
+    /**
+     * Remote Control: select what's at ([fx], [fy]) on the picture, as fractions of its width and
+     * height. Null when sent, else why not (the picture is behind the screen, or nothing is there).
+     */
+    fun tapAt(fx: Float, fy: Float): String? {
+        val sc = _screen.value ?: return "Waiting for their screen."
+        val pic = _picture.value ?: return "Waiting for their screen."
+        if (!isLive || !_control.value) return "Remote control is off."
+        if (pic.screenId != sc.id) return "Their screen is changing. Try again in a moment."
+        val s = SupportScreen.Box.SCALE
+        val i = sc.itemAt((fx * s).toInt().coerceIn(0, s - 1), (fy * s).toInt().coerceIn(0, s - 1))
+            ?: return "Nothing to select there. Tap a button or a row, or use the arrow keys."
+        return if (tap(i)) null else "Couldn't send that."
+    }
+
     /** The helper hands control back. */
     fun stopControl() {
         if (role != SupportRole.HELPER || !_control.value) return
         _control.value = false
+        _picture.value = null
         scope.launch { send(SupportMessage.Control(false)) }
     }
 
@@ -409,6 +448,7 @@ class SupportSession private constructor(
         _pendingAsk.value = null
         _pendingPress.value = null
         _control.value = false
+        _picture.value = null
         screenJob = null
         _awaiting.value = emptySet()
         _peerQuiet.value = false
@@ -472,6 +512,9 @@ class SupportSession private constructor(
                 if (!w.offline || w.value.isNotEmpty()) onInbox(w.value)
             }
         }
+        if (role == SupportRole.HELPER) jobs += scope.launch {
+            store.pictures(sid).collect { w -> if (w != null) onPicture(w) }
+        }
         jobs += scope.launch {
             while (isActive) {
                 delay(PING_MS)
@@ -499,6 +542,15 @@ class SupportSession private constructor(
         }
     }
 
+    /** Helper: a new picture. Old, repeated or unopenable ones are dropped. */
+    private fun onPicture(w: SupportCrypto.PictureWire) {
+        val k = keys ?: return
+        if (isOver || w.seq <= lastPictureSeq) return
+        val (screenId, jpeg) = SupportCrypto.openPicture(k.recipientToHelper, sid, w) ?: return
+        lastPictureSeq = w.seq
+        if (_control.value) _picture.value = SupportPicture(screenId, jpeg, w.seq)
+    }
+
     private suspend fun handle(msg: SupportMessage) {
         when (role) {
             SupportRole.RECIPIENT -> when (msg) {
@@ -521,7 +573,7 @@ class SupportSession private constructor(
                 is SupportMessage.Screen -> _screen.value = msg.screen
                 is SupportMessage.Control -> if (_control.value != msg.on) {
                     _control.value = msg.on
-                    if (!msg.on) _screen.value = null
+                    if (!msg.on) { _screen.value = null; _picture.value = null }
                     addLog(if (msg.on) "Remote control is on. Use the keys below to move around their MKTV."
                         else "Remote control is off.", ok = msg.on)
                 }
@@ -553,7 +605,7 @@ class SupportSession private constructor(
         keyTimes.addLast(now)
         if (_pendingPress.value != null) { send(SupportMessage.Refused("They're answering a question on their screen.")); return }
         when (val r = try { block(ex) } catch (e: Exception) { PressResult.Refused("That didn't work.") }) {
-            PressResult.Done -> lastScreenSentMs = 0L
+            PressResult.Done -> { lastScreenSentMs = 0L; pictureNow = true }
             is PressResult.Refused -> send(SupportMessage.Refused(r.reason))
             is PressResult.Confirm -> {
                 _pendingPress.value = SupportPress(com.iptvapp.handoff.HandoffCrypto.randomHex(8), SupportText.clean(r.label, SupportScreen.MAX_LABEL), r.token)
@@ -568,6 +620,8 @@ class SupportSession private constructor(
         val ex = executor ?: return
         lastScreen = null
         lastScreenSentMs = 0L
+        lastPictureHash = ""
+        pictureNow = true
         screenJob = scope.launch {
             while (isActive && _control.value && !isOver) {
                 val sc = try { ex.screen() } catch (e: Exception) {
@@ -578,10 +632,38 @@ class SupportSession private constructor(
                 if (sc != null && (!sc.sameAs(lastScreen) || sc.id != lastScreen?.id || now - lastScreenSentMs > SCREEN_REFRESH_MS)) {
                     if (send(SupportMessage.Screen(sc))) { lastScreen = sc; lastScreenSentMs = now }
                 }
+                if (sc != null && sc.lock == null && sc.id == lastScreen?.id) sendPicture(ex, sc)
                 delay(SCREEN_MS)
             }
         }
         jobs += screenJob!!
+    }
+
+    /**
+     * Person: a picture of [sc], at most one every [PICTURE_MS] (sooner after a press), and only
+     * when it looks different or the screen changed. A locked screen sends none.
+     */
+    private suspend fun sendPicture(ex: SupportExecutor, sc: SupportScreen) {
+        val k = keys ?: return
+        val now = clock()
+        if (picturesBroken >= MAX_PICTURE_FAILURES) return
+        if (!pictureNow && now - lastPictureTryMs < PICTURE_MS) return
+        if (now - lastPictureSentMs < PICTURE_MIN_GAP_MS) return
+        pictureNow = false
+        lastPictureTryMs = now
+        val jpeg = try { ex.picture(sc) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        } ?: return
+        if (jpeg.size > MAX_PICTURE_BYTES) return
+        val hash = SupportCrypto.sha256Hex(com.iptvapp.handoff.HandoffCrypto.bytesToHex(jpeg))
+        if (hash == lastPictureHash && sc.id == lastPictureScreen && now - lastPictureSentMs < PICTURE_REFRESH_MS) return
+        if (!isLive || !_control.value) return
+        pictureSeq++
+        val wire = SupportCrypto.sealPicture(k.recipientToHelper, sid, pictureSeq, sc.id, jpeg, now)
+        if (call { store.sendPicture(sid, wire, expiresAtMs) } != null) {
+            lastPictureHash = hash; lastPictureScreen = sc.id; lastPictureSentMs = now; picturesBroken = 0
+        } else picturesBroken++
     }
 
     private fun done(id: String) {
@@ -675,6 +757,15 @@ class SupportSession private constructor(
         const val MAX_KEYS_PER_SECOND = 8
         const val SCREEN_MS = 700L
         const val SCREEN_REFRESH_MS = 15_000L
+        /** A picture of the screen at most this often while it changes. */
+        const val PICTURE_MS = 1_000L
+        /** Never faster than this, even right after a press (one write a second per document). */
+        const val PICTURE_MIN_GAP_MS = 500L
+        /** The same picture again after this long, in case the helper missed it. */
+        const val PICTURE_REFRESH_MS = 30_000L
+        /** Under firestore.rules' limit for the locked picture (300,000 bytes) with room for the lock. */
+        const val MAX_PICTURE_BYTES = 290_000
+        const val MAX_PICTURE_FAILURES = 5
 
         /** Get Help. The session is in [SupportSession.state] (Ended(FAILED) when no code could be made). */
         suspend fun getHelp(store: SupportStore, scope: CoroutineScope, clock: () -> Long, executor: SupportExecutor): SupportSession =
