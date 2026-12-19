@@ -103,9 +103,6 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         ).cleaned()
     }
 
-    private val wordsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
-    private val loadingWords = java.util.concurrent.atomic.AtomicBoolean(false)
-
     /** The words to hide, read again; if that fails nothing of the screen is shared (null). */
     private suspend fun loadPrivateWords() {
         SupportRemoteAndroid.privateWords = try {
@@ -116,10 +113,22 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         }
     }
 
-    override fun screen(): SupportScreen {
-        if (SupportRemoteAndroid.privateWords == null && loadingWords.compareAndSet(false, true)) {
-            wordsScope.launch { try { loadPrivateWords() } finally { loadingWords.set(false) } }
+    /** Keeps the words to hide current while the screen is shared: a login changed mid-session is hidden too. */
+    private fun watchPrivateWords() = synchronized(Companion) {
+        if (wordsWatch?.isActive == true) return
+        wordsWatch = wordsScope.launch {
+            try {
+                deps.repository().privateWordsUpdates().collect { SupportRemoteAndroid.privateWords = it }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            } finally {
+                SupportRemoteAndroid.privateWords = null
+            }
         }
+    }
+
+    override fun screen(): SupportScreen {
+        watchPrivateWords()
         return SupportRemoteAndroid.screen()
     }
     override fun press(key: SupportKey): PressResult = SupportRemoteAndroid.press(key)
@@ -224,6 +233,9 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
     }
 
     companion object {
+        private val wordsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+        @Volatile private var wordsWatch: kotlinx.coroutines.Job? = null
+
         const val GUIDE_WAIT_MS = 4 * 60_000L
         /** SettingsActivity panel order: Personalize, Playback, Providers, Devices, Backup. */
         const val PANEL_PLAYBACK = 1

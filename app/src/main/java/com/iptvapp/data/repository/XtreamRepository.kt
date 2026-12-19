@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -2450,10 +2451,20 @@ class XtreamRepository @Inject constructor(
      * Every provider's login name, password, server address and host, for Family Support to take
      * out of anything it shows a helper. Only words of 3+ characters.
      */
-    suspend fun privateWords(): List<String> = allConfiguredServers().flatMap { s ->
-        val host = try { java.net.URI(s.serverUrl.trim()).host.orEmpty() } catch (_: Exception) { "" }
-        listOf(s.username, s.password, s.serverUrl.trim(), host)
-    }.map { it.trim() }.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
+    suspend fun privateWords(): List<String> {
+        // Every saved provider, disabled ones too: Settings still shows those.
+        val c = creds()
+        val logins = listOf(listOf(c.serverUrl, c.username, c.password)) +
+            prefs.getExtraServersWithNick().map { listOf(it.getOrElse(0) { "" }, it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
+        return logins.flatMap { (url, user, pass) ->
+            val host = try { java.net.URI(url.trim()).host.orEmpty() } catch (_: Exception) { "" }
+            listOf(user, pass, url.trim(), host)
+        }.map { it.trim() }.filter { it.length >= 3 }.distinct().sortedByDescending { it.length }
+    }
+
+    /** [privateWords], again each time anything saved changes. */
+    fun privateWordsUpdates(): Flow<List<String>> =
+        prefs.anyChange.map { privateWords() }.distinctUntilChanged()
 
     private suspend fun allConfiguredServers(): List<ConfiguredServer> {
         val primary = creds()

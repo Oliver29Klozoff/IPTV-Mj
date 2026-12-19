@@ -1024,6 +1024,9 @@ class PreferencesManager @Inject constructor(
         context.dataStore.edit { it[Keys.AMOLED_BLACK] = enabled }
     }
 
+    /** Fires on every saved change (Family Support re-reads the logins it hides). */
+    val anyChange: Flow<Unit> = context.dataStore.data.map { }
+
     val credentials: Flow<ServerCredentials> = context.dataStore.data
         .catch { e ->
             if (e is IOException) emit(emptyPreferences()) else throw e
