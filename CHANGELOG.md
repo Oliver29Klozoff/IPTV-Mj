@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.46 - 2026-12-19
+- **Changed**: With Remote Control on, every fix the MKTV rep picks runs straight away, opening your
+  TV service settings included. The rep's list is called "Fixes" while Remote Control is on.
+- Logins and passwords stay hidden, and logging out, deleting and MKTV's own pop-up questions
+  still ask you first.
+
 ## v8.45 - 2026-12-19
 - **Changed**: With Remote Control on, the MKTV rep's simple fixes happen without asking you:
   refreshing the guide or channels, retrying or reconnecting playback, the connection test, and
