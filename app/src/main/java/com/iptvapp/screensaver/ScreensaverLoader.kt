@@ -93,11 +93,15 @@ class ScreensaverLoader(context: Context) {
 
     private suspend fun resume(): List<SsResume> {
         val db = deps.database()
-        val movies = db.vodDao().getInProgressVodRecent(8).map { v ->
+        val repo = deps.repository()
+        // Same rule as the picks: only categories this profile can see (kids-safe on a Kids profile).
+        val vodCats = repo.getVodCategories().first().mapTo(HashSet()) { it.categoryId }
+        val seriesCats = repo.getSeriesCategories().first().mapTo(HashSet()) { it.categoryId }
+        val movies = db.vodDao().getInProgressVodRecent(8).filter { it.categoryId in vodCats }.map { v ->
             SsResume(SsKind.MOVIE, v.streamId, MoviePicker.cleanTitle(v.name), v.streamIcon,
                 (v.watchedMs.toFloat() / v.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f), v.watchedMs, v.containerExtension)
         }
-        val shows = db.seriesDao().getInProgressSeriesLimited(6, 0.95).map { r ->
+        val shows = db.seriesDao().getInProgressSeriesLimited(6, 0.95).filter { it.series.categoryId in seriesCats }.map { r ->
             SsResume(SsKind.SERIES, r.series.seriesId, r.series.name, r.series.cover,
                 (r.lastEpisodeWatchedMs.toFloat() / r.lastEpisodeDurationMs.coerceAtLeast(1)).coerceIn(0f, 1f),
                 r.lastEpisodeWatchedMs, season = r.lastSeason, episode = r.lastEpisode)
@@ -121,7 +125,10 @@ class ScreensaverLoader(context: Context) {
      */
     suspend fun details(feature: SsFeature): SsFeature {
         if (feature.kind != SsKind.MOVIE) return feature
-        synchronized(detailCache) { detailCache[feature.id] }?.let { return merge(feature, it) }
+        // Keyed by account too: another provider can reuse the same movie number.
+        val account = deps.preferences().credentials.first().let { "${it.serverUrl}|${it.username}" }
+        val key = "$account|${feature.id}"
+        synchronized(detailCache) { detailCache[key] }?.let { return merge(feature, it) }
         val now = System.currentTimeMillis()
         if (now - lastDetailAt < DETAILS_GAP_MS) return feature
         lastDetailAt = now
@@ -131,7 +138,7 @@ class ScreensaverLoader(context: Context) {
         val d = (info as? Resource.Success)?.data?.info ?: return feature
         synchronized(detailCache) {
             if (detailCache.size > 80) detailCache.clear()
-            detailCache[feature.id] = d
+            detailCache[key] = d
         }
         return merge(feature, d)
     }
@@ -155,7 +162,7 @@ class ScreensaverLoader(context: Context) {
     companion object {
         private const val POOL = 400
         const val DETAILS_GAP_MS = 40_000L
-        private val detailCache = HashMap<Int, com.iptvapp.data.api.VodInfoDetail>()
+        private val detailCache = HashMap<String, com.iptvapp.data.api.VodInfoDetail>()
         @Volatile private var lastDetailAt = 0L
 
         fun ms(t: Long) = if (t < 100_000_000_000L) t * 1000L else t
