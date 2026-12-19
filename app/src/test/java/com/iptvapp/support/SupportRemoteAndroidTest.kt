@@ -97,6 +97,17 @@ class SupportRemoteAndroidTest {
     }
 
     @Test
+    fun numbersCantTypeIntoAField() {
+        val (activity, root) = screen()
+        val field = EditText(activity).apply { isFocusableInTouchMode = true }
+        root.addView(field)
+        field.requestFocus()
+        assertTrue(SupportRemoteAndroid.press(SupportKey.D5) is PressResult.Refused)
+        assertTrue(SupportRemoteAndroid.press(SupportKey.OK) is PressResult.Refused)
+        assertEquals("", field.text.toString())
+    }
+
+    @Test
     fun okOnAFocusedLogOutAlsoAsks() {
         val (activity, root) = screen()
         val got = root.getChildAt(1).requestFocus()

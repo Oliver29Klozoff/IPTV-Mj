@@ -70,8 +70,9 @@ object SupportRemoteAndroid {
         if (!candidate.sameAs(last)) {
             screenId++
             last = candidate.copy(id = screenId)
-            views = sorted.map { WeakReference(it.first) }
         }
+        // Always the views on screen now: the same-looking screen may be a new copy of it.
+        views = sorted.map { WeakReference(it.first) }
         return last!!
     }
 
@@ -164,11 +165,10 @@ object SupportRemoteAndroid {
             else -> KeyEvent.KEYCODE_0 + key.wire.toInt()
         }
         if (key == SupportKey.BACK && activity.isTaskRoot) return PressResult.Refused("Back would close MKTV on their screen, so it wasn't pressed.")
-        if (key == SupportKey.OK) {
-            val focused = activity.window.decorView.findFocus()
-            if (focused is EditText) return PressResult.Refused("Typing is something they need to do themselves.")
-            if (focused != null) sensitive(focused)?.let { return confirmFor(focused, it) }
-        }
+        val focused = activity.window.decorView.findFocus()
+        val typing = key == SupportKey.OK || key.wire.length == 1 && key.wire[0].isDigit()
+        if (typing && focused is EditText) return PressResult.Refused("Typing is something they need to do themselves.")
+        if (key == SupportKey.OK && focused != null) sensitive(focused)?.let { return confirmFor(focused, it) }
         val t = SystemClock.uptimeMillis()
         val used = activity.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
         activity.dispatchKeyEvent(KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
