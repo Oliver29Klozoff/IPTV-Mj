@@ -93,13 +93,45 @@ class SupportRemoteControlTest {
         FamilySupport.useSessionForTest(r)
         try {
             val got = mutableListOf<Int>()
+            var now = 50_000L
+            FamilySupport.keyClock = { now }
             FamilySupport.filterKey(back(KeyEvent.ACTION_DOWN, 0)) { got += it.action; true }
-            FamilySupport.filterKey(back(KeyEvent.ACTION_UP, 0, at = 2_000L)) { got += it.action; true }
+            now += 2_000L
+            FamilySupport.filterKey(back(KeyEvent.ACTION_UP, 0)) { got += it.action; true }
             runCurrent()
             assertTrue(got.isEmpty())
             assertTrue(r.state.value is SupportState.Ended)
-        } finally { FamilySupport.useSessionForTest(null) }
+        } finally { FamilySupport.useSessionForTest(null); FamilySupport.keyClock = { android.os.SystemClock.uptimeMillis() } }
     }
+
+    /** The helper saw "Guide runs until Jan 21, 1970": guide times stored in seconds. */
+    @Test
+    fun guideTimesInSecondsBecomeMilliseconds() {
+        assertEquals(1_766_150_000_000L, AndroidSupportExecutor.epochMs(1_766_150_000L))
+        assertEquals(1_766_150_000_000L, AndroidSupportExecutor.epochMs(1_766_150_000_000L))
+        assertEquals(0L, AndroidSupportExecutor.epochMs(0L))
+    }
+
+    /** Car head units stamp their keys with time 0: a quick press must still only go back. */
+    @Test
+    fun aQuickBackStampedWithTimeZeroDoesNotEndHelp() = runTest {
+        val w = World(this)
+        val (r, _) = connected(w, withControl = true)
+        FamilySupport.useSessionForTest(r)
+        try {
+            var now = 90_000_000L
+            FamilySupport.keyClock = { now }
+            val got = mutableListOf<Int>()
+            // Down at time 0 and up stamped hours later, but really let go 120 ms after it arrived.
+            FamilySupport.filterKey(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0)) { got += it.action; true }
+            now += 120L
+            FamilySupport.filterKey(KeyEvent(0L, 90_000_000L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0)) { got += it.action; true }
+            runCurrent()
+            assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP), got)
+            assertTrue(r.state.value is SupportState.Live)
+        } finally { FamilySupport.useSessionForTest(null); FamilySupport.keyClock = { android.os.SystemClock.uptimeMillis() } }
+    }
+
 
     @Test
     fun whileHelpedAShortBackStillReachesTheScreen() = runTest {

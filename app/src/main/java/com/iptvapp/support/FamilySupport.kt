@@ -253,6 +253,10 @@ object FamilySupport {
      */
     private var heldBack: android.view.KeyEvent? = null
     private var holdFired = false
+    /** When the held BACK arrived, by our own clock: car head units send keys stamped with time 0. */
+    private var heldAtMs = 0L
+    /** The clock BACK is timed with (tests move it by hand). */
+    @Volatile internal var keyClock: () -> Long = { android.os.SystemClock.uptimeMillis() }
 
     private fun beingHelped(): Boolean {
         val s = _session.value ?: return false
@@ -271,11 +275,12 @@ object FamilySupport {
                 if (event.repeatCount == 0) {
                     if (!beingHelped()) { heldBack = null; return deliver(event) }
                     heldBack = event
+                    heldAtMs = keyClock()
                     holdFired = false
                     return true
                 }
-                val down = heldBack ?: return deliver(event)
-                if (!holdFired && (event.repeatCount >= HOLD_REPEATS || event.eventTime - down.downTime >= HOLD_MS)) {
+                if (heldBack == null) return deliver(event)
+                if (!holdFired && (event.repeatCount >= HOLD_REPEATS || keyClock() - heldAtMs >= HOLD_MS)) {
                     holdFired = true
                     _session.value?.end()
                 }
@@ -285,8 +290,9 @@ object FamilySupport {
                 val down = heldBack ?: return deliver(event)
                 heldBack = null
                 if (holdFired || event.isCanceled) return true
-                // Some remotes send few or no repeats while held: the time it was held counts too.
-                if (event.eventTime - down.downTime >= HOLD_MS) {
+                // Some remotes send few or no repeats while held: the time it was held counts too,
+                // measured here (the event's own times can't be trusted on every device).
+                if (keyClock() - heldAtMs >= HOLD_MS) {
                     _session.value?.end()
                     return true
                 }
