@@ -36,11 +36,11 @@ object SupportRemoteAndroid {
     )
 
     /** Why the front screen can't be used now, or null when it can. */
-    private fun lock(activity: Activity?): String? {
+    private fun lock(activity: Activity?, ignoreFocus: Boolean = false): String? {
         if (activity == null) return "MKTV isn't on their screen right now."
         if (activity is FamilySupport.ShowsSupport) return "They're on the Family Support screen. They need to leave it for you to move around."
         if (activity is com.iptvapp.ui.login.LoginActivity) return "Their login screen is open. They need to do this themselves."
-        if (!activity.hasWindowFocus()) return "Something is open on their screen that only they can answer."
+        if (!ignoreFocus && !activity.hasWindowFocus()) return "Something is open on their screen that only they can answer."
         if (hasPassword(activity.window.decorView)) return "A password field is open on their screen. They need to do this themselves."
         return null
     }
@@ -203,6 +203,9 @@ object SupportRemoteAndroid {
         val v = pending.remove(token)?.get() ?: return "That's no longer on their screen."
         val activity = FamilySupport.frontActivity()
         if (activity == null || v.rootView !== activity.window.decorView || !v.isShown) return "That's no longer on their screen."
+        // The screen may have changed while they were asked (a password field, a login). Their own
+        // Yes/No may still be closing, so window focus isn't checked here.
+        lock(activity, ignoreFocus = true)?.let { return it }
         select(v)
         return null
     }

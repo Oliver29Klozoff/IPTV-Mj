@@ -87,6 +87,16 @@ class SupportRemoteAndroidTest {
     }
 
     @Test
+    fun aConfirmedPressIsRefusedIfAPasswordFieldAppearedMeanwhile() {
+        val (activity, root) = screen()
+        val sc = SupportRemoteAndroid.screen()
+        val r = SupportRemoteAndroid.tap(sc.id, sc.items.indexOfFirst { it.label == "Log out" }) as PressResult.Confirm
+        root.addView(EditText(activity).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD })
+        assertNotNull(SupportRemoteAndroid.confirm(r.token))
+        assertTrue(clicks.isEmpty())
+    }
+
+    @Test
     fun okOnAFocusedLogOutAlsoAsks() {
         val (activity, root) = screen()
         val got = root.getChildAt(1).requestFocus()
