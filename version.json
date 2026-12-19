@@ -1,7 +1,7 @@
 {
-  "versionCode": 679,
-  "versionName": "8.41",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.41/MKTV.apk",
-  "apkSha256": "2f15fb7a96c476c3794ef3dca98c0fb7413533c67e447bf12b1fe5ce656c037b",
-  "changelog": "Family Support now always shows the person helping as \"MKTV rep\"."
+  "versionCode": 680,
+  "versionName": "8.42",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.42/MKTV.apk",
+  "apkSha256": "2d00bab115412a27b0781b84dfc219cb9cc4c89d6f21746aa51270eac8a9b0a6",
+  "changelog": "Interactive Screensaver: a living screen when MKTV sits idle (Smart Dashboard, Movie Showcase, Live TV, photos or a clock). Press any button to browse, BACK to return. Turn it on in Settings → Interactive Screensaver."
 }
