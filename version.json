@@ -1,7 +1,7 @@
 {
-  "versionCode": 681,
-  "versionName": "8.43",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.43/MKTV.apk",
-  "apkSha256": "b0c9f022f242b5a03a9adf4dd39cf4e46599b33a7f68a9603e29a71431f01561",
-  "changelog": "Remote Control now shows a picture of the MKTV screen you are helping with, and you can tap it to select things. Only MKTV is shown; text boxes, logins, passwords and video are covered."
+  "versionCode": 682,
+  "versionName": "8.44",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.44/MKTV.apk",
+  "apkSha256": "8b08d2f2a1825d8690bfb826ff4d609c8425269bf30b825b130d8bc3db5a3ac6",
+  "changelog": "Fixed: pressing Back while being helped no longer ends Family Support on car boxes. New Back to MKTV button on the Family Support screen."
 }
