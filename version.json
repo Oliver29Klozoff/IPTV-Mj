@@ -1,7 +1,7 @@
 {
-  "versionCode": 676,
-  "versionName": "8.38",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.38/MKTV.apk",
-  "apkSha256": "6ad7576bff2281fce86cacd3c68ce3777986a3aefd87ae0ef24dad8946f84564",
-  "changelog": "Select all or deselect all when making a Smart Channel, then tick just the movies you want."
+  "versionCode": 677,
+  "versionName": "8.39",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.39/MKTV.apk",
+  "apkSha256": "f74784a189dbab7e3e6b40f6012b5e40ded5c1be323d6118bde47c6190f2cabf",
+  "changelog": "Family Support: get help with MKTV from someone you trust, from anywhere. Nothing changes unless you say yes."
 }
