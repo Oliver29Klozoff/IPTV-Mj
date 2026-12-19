@@ -2453,10 +2453,11 @@ class XtreamRepository @Inject constructor(
      */
     suspend fun privateWords(): List<String> {
         // Every saved provider, disabled ones too: Settings still shows those.
-        // Server, login, password, guide URL and M3U playlist URL of each (not nickname/flags/type).
+        // Server, login, password, nickname (often a login or server name), guide URL and M3U
+        // playlist URL of each; not the on/off flag or the type.
         val c = creds()
-        val saved = listOf(c.serverUrl, c.username, c.password, prefs.epgUrl.first()) +
-            prefs.getExtraServersWithNick().flatMap { s -> listOf(0, 1, 2, 4, 7).map { s.getOrElse(it) { "" } } }
+        val saved = listOf(c.serverUrl, c.username, c.password, prefs.serverNickname.first(), prefs.epgUrl.first()) +
+            prefs.getExtraServersWithNick().flatMap { s -> listOf(0, 1, 2, 3, 4, 7).map { s.getOrElse(it) { "" } } }
         return saved.flatMap { v -> listOf(v.trim()) + urlParts(v.trim()) }
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
     }
