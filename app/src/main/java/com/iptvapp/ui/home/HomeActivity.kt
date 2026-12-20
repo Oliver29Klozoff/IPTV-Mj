@@ -1394,6 +1394,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
             if (currentMiniUrl.isEmpty() || miniListening) return@restart false
             miniPlayJob?.cancel()
             miniRetryCount = 0
+            // A finished video stays finished: nothing to restart, so say the player couldn't.
+            if (currentMiniIsVod && p.playbackState == Player.STATE_ENDED) return@restart false
             if (currentMiniIsVod && p.mediaItemCount > 0) {
                 // A video carries on where it was.
                 if (p.playbackState == Player.STATE_IDLE) p.prepare()

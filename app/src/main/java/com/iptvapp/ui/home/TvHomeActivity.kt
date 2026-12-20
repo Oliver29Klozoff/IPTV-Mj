@@ -141,6 +141,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (currentMiniUrl.isEmpty() || miniHiddenOnHome()) return@restart false
             miniPlayJob?.cancel()
             miniRetryCount = 0
+            // A finished video stays finished: nothing to restart, so say the player couldn't.
+            if (currentMiniIsVod && p.playbackState == Player.STATE_ENDED) return@restart false
             if (currentMiniIsVod && p.mediaItemCount > 0) {
                 // A video carries on where it was.
                 if (p.playbackState == Player.STATE_IDLE) p.prepare()
