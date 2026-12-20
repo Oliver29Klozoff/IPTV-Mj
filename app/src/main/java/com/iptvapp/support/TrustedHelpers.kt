@@ -163,6 +163,8 @@ object TrustedHelpers {
     private var personRegs: List<ListenerRegistration> = emptyList()
     private var restarted = false
     private var front: java.lang.ref.WeakReference<Activity>? = null
+    /** While MKTV is open on a sharing device: a local check every 30 minutes (sends only on a significant change). */
+    private var healthJob: kotlinx.coroutines.Job? = null
 
     /** The MKTV screen in front, for Device Center pop-ups on the person's device. */
     fun frontActivity(): Activity? = front?.get()
@@ -178,6 +180,13 @@ object TrustedHelpers {
                     TrustedDevices.checkMessagesSoon(app)
                     TrustedDevices.publishSoon(app)
                     TrustedDevices.scheduleSharing(app)
+                    healthJob?.cancel()
+                    healthJob = scope.launch {
+                        while (true) {
+                            kotlinx.coroutines.delay(TrustedDevices.PUBLISH_CHANGED_MS)
+                            TrustedDevices.publish(app)
+                        }
+                    }
                 }
                 if (helped(app).isEmpty()) return
                 if (!restarted) { restarted = true; startWatching(app) }
@@ -188,6 +197,7 @@ object TrustedHelpers {
                 if (started > 0 && --started == 0) {
                     openRegs.forEach { it.remove() }; openRegs = emptyList()
                     personRegs.forEach { it.remove() }; personRegs = emptyList()
+                    healthJob?.cancel(); healthJob = null
                 }
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}

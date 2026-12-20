@@ -146,7 +146,9 @@ search finds it too). Built on trusted helpers, with no new pairing system, serv
   changes (at most every 30 minutes): a problem appears, clears or changes level, the version
   changes, or a number crosses a coarse step (stalls or retries 10/20/40/80, whole GB free under
   4 GB, channels, internet, provider). Otherwise every 12 hours. Small changes wait, so the
-  summary can be up to 12 hours behind on details; the card always shows its age. A WorkManager job runs every 12 hours while sharing is on. After
+  summary can be up to 12 hours behind on details; the card always shows its age. While MKTV is
+  open the device checks every 30 minutes (locally; it sends only if something significant
+  changed), and at every start. A WorkManager job runs every 12 hours while sharing is on. After
   a failure it backs off (30 minutes, doubling up to a day). A full Firestore quota backs it off an
   hour.
 - Only the latest summary is kept: `mailboxes/{box}/items/{id}`, with a fixed id per pairing.
