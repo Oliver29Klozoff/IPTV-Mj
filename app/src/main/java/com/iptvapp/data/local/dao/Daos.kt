@@ -675,6 +675,18 @@ interface EpgDao {
     """)
     suspend fun searchProgramTitles(query: String, nowSec: Long, toSec: Long): List<EpgEntity>
 
+    // Concierge: programmes with [word] in the title, still on after [fromMs] and starting by
+    // [toMs], whichever unit (seconds or ms) the provider stores. The caller checks every word.
+    @Query("""
+        SELECT * FROM epg_entries
+        WHERE (CASE WHEN stopTimestamp < 100000000000 THEN stopTimestamp * 1000 ELSE stopTimestamp END) > :fromMs
+        AND (CASE WHEN startTimestamp < 100000000000 THEN startTimestamp * 1000 ELSE startTimestamp END) <= :toMs
+        AND title LIKE '%' || :word || '%'
+        ORDER BY startTimestamp ASC
+        LIMIT 2000
+    """)
+    suspend fun titlesWithWord(word: String, fromMs: Long, toMs: Long): List<EpgEntity>
+
     // Past airings since [fromSec] on main-provider channels that keep replays (the only ones
     // catch-up can play), latest first. UniversalSearch applies each channel's own window.
     @Query("""

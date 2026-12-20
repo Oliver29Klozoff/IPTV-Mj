@@ -321,8 +321,8 @@ class ConciergeEngine @Inject constructor(
         }
         when {
             q.words != null -> {
-                db.epgDao().searchProgramTitles(q.words, window.first / 1000, window.last / 1000)
-                    .filter { ms(it.stopTimestamp) > window.first && ms(it.startTimestamp) <= window.last && ConciergeMatch.titleFits(q, it.title) }
+                guideTitles(q.words, window.first, window.last)
+                    .filter { ConciergeMatch.titleFits(q, it.title) }
                     .forEach { rows += it to "“${q.words}” in the title" }
             }
             else -> {
@@ -419,8 +419,8 @@ class ConciergeEngine @Inject constructor(
                 remind = Remind(g.channel.serverIndex, g.channel.streamId, hit.channelName, g.title, g.startMs, g.stopMs))
         }
         if (games.isEmpty()) {
-            val nowSec = nowMs / 1000
-            val rows = db.epgDao().searchProgramTitles(target, nowSec, nowSec + REMIND_DAYS * 86_400)
+            val asked = ConciergeQuery(words = target)
+            val rows = guideTitles(target, nowMs, nowMs + REMIND_DAYS * 86_400_000L).filter { ConciergeMatch.titleFits(asked, it.title) }
             // The next airing of each title on each channel.
             val next = rows.filter { ms(it.stopTimestamp) > nowMs }.groupBy { "${it.serverIndex}:${it.streamId}:${it.title.trim().lowercase()}" }
                 .values.map { list -> list.minBy { ms(it.startTimestamp) } }.sortedBy { ms(it.startTimestamp) }
@@ -499,6 +499,16 @@ class ConciergeEngine @Inject constructor(
     }
 
     private fun ms(t: Long) = if (t < 100_000_000_000L) t * 1000L else t
+
+    /**
+     * Guide programmes in [fromMs]..[toMs] that may have every word of [words] in the title: found
+     * by its longest word (so "Yankees Red Sox" finds "Red Sox vs Yankees"); the caller checks all of them.
+     */
+    private suspend fun guideTitles(words: String, fromMs: Long, toMs: Long): List<EpgEntity> {
+        // Split as typed (not normalized), so the word is spelled as the guide spells it: "O'Brien" looks for "Brien".
+        val key = words.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.maxByOrNull { it.length } ?: return emptyList()
+        return db.epgDao().titlesWithWord(key, fromMs, toMs)
+    }
 
     companion object {
         /** Movies looked up per "Check more" tap (Smart Channels' daily allowance still caps it). */

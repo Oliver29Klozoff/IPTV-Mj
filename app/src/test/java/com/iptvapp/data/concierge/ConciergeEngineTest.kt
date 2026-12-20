@@ -257,6 +257,18 @@ class ConciergeEngineTest {
         assertTrue(a.cards[0].reasons.contains("Game · MLB"))
     }
 
+    @Test fun titleWordsInAnyOrderAndMillisecondGuides() = runBlocking {
+        guide()
+        // This provider's guide is in milliseconds.
+        db.epgDao().upsertEpg(listOf(EpgEntity(-1, "m1", 103, "Red Sox vs Yankees Replay", "", at(20) * 1000, at(21) * 1000, 0, 0)))
+        val q = ConciergeQuery(words = "Yankees Red Sox", time = TimeWindow.TONIGHT, types = setOf(ContentType.LIVE))
+        val titles = engine.answer(q, noon, zone).cards.map { it.title }
+        assertTrue(titles.contains("Red Sox vs Yankees Replay"))
+        assertTrue(titles.contains("MLB Baseball: Yankees at Red Sox"))
+        val remind = engine.answer(ConciergeQuery(goal = Goal.REMIND, remindAbout = "Yankees Replay"), noon, zone)
+        assertEquals(listOf("Red Sox vs Yankees Replay"), remind.cards.map { it.title })
+    }
+
     @Test fun favoritesOnlyHoldsForTitleSearches() = runBlocking {
         guide()
         val q = ConciergeQuery(words = "chopped", favoritesOnly = true, time = TimeWindow.TONIGHT, types = setOf(ContentType.LIVE))
