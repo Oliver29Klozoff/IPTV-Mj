@@ -131,6 +131,8 @@ object FamilySupport {
     }
 
     private fun adopt(s: SupportSession) {
+        // Only a helper session joined for a saved device is tied to it.
+        if (s.role == SupportRole.RECIPIENT) sessionInbox = null
         _session.value = s
         pairJob?.cancel()
         pairJob = scope.launch {
