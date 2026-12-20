@@ -81,6 +81,11 @@ class TrustedHelpTest {
         val list = TrustedHelp.add(listOf(a), a.copy(label = "New name"))
         assertEquals(1, list.size)
         assertEquals("New name", list[0].label)
+        val chosen = list[0].copy(group = "Family", favorite = true, shareHealth = true)
+        val again = TrustedHelp.add(listOf(chosen), a.copy(label = "Again"))[0]
+        assertEquals("Again", again.label)
+        assertEquals("Family", again.group)
+        assertTrue(again.favorite && again.shareHealth)
         var many = emptyList<TrustedHelp.Pair>()
         repeat(TrustedHelp.MAX_PAIRS + 3) { many = TrustedHelp.add(many, TrustedHelp.Pair(TrustedHelp.newSecret(), "d$it", true, now)) }
         assertEquals(TrustedHelp.MAX_PAIRS, many.size)

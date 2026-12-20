@@ -166,6 +166,15 @@ object TrustedHelp {
         emptyList()
     }
 
-    /** [pairs] with [p] added (a repeat of the same secret replaces the old one), newest first. */
-    fun add(pairs: List<Pair>, p: Pair): List<Pair> = (listOf(p) + pairs.filter { it.secret != p.secret }).take(MAX_PAIRS)
+    /**
+     * [pairs] with [p] added, newest first. A repeat of the same secret takes the new name but
+     * keeps the Device Center choices already made (group, favorite, sharing, last seen device).
+     */
+    fun add(pairs: List<Pair>, p: Pair): List<Pair> {
+        val old = pairs.firstOrNull { it.secret == p.secret }
+        val merged = if (old == null) p else old.copy(label = p.label, addedAtMs = p.addedAtMs,
+            model = p.model.ifEmpty { old.model }, deviceType = p.deviceType.ifEmpty { old.deviceType },
+            versionCode = if (p.versionCode > 0) p.versionCode else old.versionCode)
+        return (listOf(merged) + pairs.filter { it.secret != p.secret }).take(MAX_PAIRS)
+    }
 }

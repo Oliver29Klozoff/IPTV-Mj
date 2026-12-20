@@ -191,9 +191,18 @@ object TrustedDevices {
                 val fails = p0.getInt("pubf_${p.secret}", 0) + 1
                 val wait = if (ok) QUOTA_BACKOFF_MS else minOf(24 * 3_600_000L, 30 * 60_000L shl minOf(fails - 1, 6))
                 e.putInt("pubf_${p.secret}", fails).putLong("pubb_${p.secret}", now + wait)
+                retryAt(app, wait)
             }
             e.apply()
         }
+    }
+
+    /** One more try when a back-off ends, even with MKTV closed (the 12-hour job is the backstop). */
+    private fun retryAt(c: Context, delayMs: Long) {
+        try {
+            WorkManager.getInstance(c).enqueueUniqueWork("device_health_retry", androidx.work.ExistingWorkPolicy.REPLACE,
+                androidx.work.OneTimeWorkRequestBuilder<HealthShareWorker>().setInitialDelay(delayMs + 5_000L, TimeUnit.MILLISECONDS).build())
+        } catch (_: IllegalStateException) { }
     }
 
     /** Replaces the one health item. Null when it worked; otherwise true for a full quota. */
