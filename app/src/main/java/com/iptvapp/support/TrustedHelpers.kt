@@ -256,10 +256,14 @@ object TrustedHelpers {
         val pairs = helped(app)
         if (pairs.isEmpty()) return@withLock
         try { signedIn() } catch (_: Exception) { return@withLock }
-        // Without notification permission nothing can be shown: leave the calls where they are.
-        if (!canNotify(app)) return@withLock
+        // Without notification permission nothing can be shown: leave the calls where they are,
+        // except one you asked for from an open Device Center, which connects without a notification.
+        val showable = canNotify(app)
+        val centerOpen = frontActivity() is com.iptvapp.ui.support.DeviceCenterActivity
+        if (!showable && !centerOpen) return@withLock
         val seen = prefs(app).getStringSet(KEY_SEEN, emptySet()).orEmpty().toMutableSet()
         for (p in pairs) {
+            if (!showable && TrustedDevices.outstandingRequest(app, p.inbox) == 0L) continue
             val docs = try {
                 withTimeoutOrNull(15_000L) { rings(p.inbox).get(Source.SERVER).await() }?.documents.orEmpty()
             } catch (_: Exception) { emptyList() }

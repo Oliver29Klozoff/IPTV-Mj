@@ -107,37 +107,62 @@ object TrustedDevices {
         val app = c.applicationContext
         TrustedHelpers.update(app, secret) { it.copy(shareHealth = on) }
         prefs(app).edit().remove("pub_$secret").remove("pubd_$secret").remove("pubb_$secret").apply()
+        setWithdrawal(app, secret, if (on) null else "off")
         scheduleSharing(app)
-        scope.launch {
-            val p = TrustedHelpers.helpers(app).firstOrNull { it.secret == secret } ?: return@launch
-            // Under the same lock as publishing, so a summary already on its way can't land after "off".
-            if (on) publish(app, force = true) else publishing.withLock {
-                if (TrustedHelpers.helpers(app).none { it.secret == secret && it.shareHealth }) putHealth(app, p, offSummary())
-            }
+        scope.launch { if (on) publish(app, force = true) else publishing.withLock { withdraw(app) } }
+    }
+
+    /**
+     * Withdrawals still to do, kept until Firestore confirms them: "off" puts the bare sharing-off
+     * note in place of the summary, "del" deletes it (helper removed). Retried by the next publish
+     * run, the retry job and the 12-hour job, so a failed write can't leave an old report readable.
+     */
+    private fun withdrawals(c: Context): Map<String, String> =
+        prefs(c).getStringSet("withdraw", emptySet()).orEmpty().mapNotNull { e ->
+            e.split('|').takeIf { it.size == 2 && TrustedHelp.isSecret(it[0]) }?.let { it[0] to it[1] }
+        }.toMap()
+
+    @Synchronized
+    private fun setWithdrawal(c: Context, secret: String, mode: String?) {
+        val map = withdrawals(c).toMutableMap()
+        if (mode == null) map.remove(secret) else map[secret] = mode
+        prefs(c).edit().putStringSet("withdraw", map.map { "${it.key}|${it.value}" }.toSet()).apply()
+    }
+
+    /** Does the withdrawals; call holding [publishing]. */
+    private suspend fun withdraw(app: Context) {
+        for ((secret, mode) in withdrawals(app)) {
+            val pair = TrustedHelpers.helpers(app).firstOrNull { it.secret == secret }
+            if (pair != null && pair.shareHealth) { setWithdrawal(app, secret, null); continue }
+            val ok = if (mode == "off" && pair != null) putHealth(app, pair, offSummary()) == null else deleteHealth(secret)
+            if (ok) setWithdrawal(app, secret, null) else retryAt(app, 30 * 60_000L)
         }
+    }
+
+    private suspend fun deleteHealth(secret: String): Boolean = try {
+        TrustedHelpers.signIn()
+        withTimeoutOrNull(15_000L) {
+            items(TrustedHelp.box(secret, TrustedHelp.Purpose.HEALTH)).document(TrustedHelp.healthItemId(secret)).delete().await()
+            true
+        } ?: false
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        false
     }
 
     /** The person removed this helper: their summary goes, and nothing more is sent. */
     fun forgetHelper(c: Context, p: TrustedHelp.Pair) {
         val app = c.applicationContext
         prefs(app).edit().remove("pub_${p.secret}").remove("pubd_${p.secret}").remove("pubb_${p.secret}").apply()
+        setWithdrawal(app, p.secret, "del")
+        scope.launch { publishing.withLock { withdraw(app) } }
         scheduleSharing(app)
-        scope.launch {
-            publishing.withLock {
-                try {
-                    TrustedHelpers.signIn()
-                    withTimeoutOrNull(15_000L) { items(TrustedHelp.box(p.secret, TrustedHelp.Purpose.HEALTH)).document(TrustedHelp.healthItemId(p.secret)).delete().await() }
-                } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                }
-            }
-        }
     }
 
     fun scheduleSharing(c: Context) {
         val app = c.applicationContext
         val wm = try { WorkManager.getInstance(app) } catch (_: Exception) { return }
-        if (TrustedHelpers.helpers(app).any { it.shareHealth }) {
+        if (TrustedHelpers.helpers(app).any { it.shareHealth } || withdrawals(app).isNotEmpty()) {
             wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<HealthShareWorker>(12, TimeUnit.HOURS).build())
         } else {
             wm.cancelUniqueWork(WORK)
@@ -168,6 +193,7 @@ object TrustedDevices {
      */
     suspend fun publish(c: Context, force: Boolean = false) = publishing.withLock {
         val app = c.applicationContext
+        if (withdrawals(app).isNotEmpty()) withdraw(app)
         val sharing = TrustedHelpers.helpers(app).filter { it.shareHealth }
         if (sharing.isEmpty()) return@withLock
         val now = System.currentTimeMillis()
@@ -225,7 +251,7 @@ object TrustedDevices {
 
     fun publishSoon(c: Context) {
         val app = c.applicationContext
-        if (TrustedHelpers.helpers(app).none { it.shareHealth }) return
+        if (TrustedHelpers.helpers(app).none { it.shareHealth } && withdrawals(app).isEmpty()) return
         scope.launch { publish(app) }
     }
 
