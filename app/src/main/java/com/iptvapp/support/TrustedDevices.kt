@@ -568,12 +568,12 @@ object TrustedDevices {
         // Reads Firestore at most every 2 hours; the alerts below are judged from the saved reports
         // every time (a Device Center refresh counts too), and each problem is still told once.
         if (refresh(app, POLL_MS)) latestVersion(app)
-        val prefs = alertPrefs(app)
+        val choices = alertPrefs(app)
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         for (r in rows(app)) {
             val key = "al_${r.pair.inbox}"
             val prev = prefs(app).getStringSet(key, emptySet()).orEmpty()
-            val (tell, keep) = DeviceHealth.alerts(prev, r.a, prefs, hour)
+            val (tell, keep) = DeviceHealth.alerts(prev, r.a, choices, hour)
             if (tell.isNotEmpty() && notifyHealth(app, r.pair, tell)) prefs(app).edit().putStringSet(key, keep).apply()
             else if (tell.isEmpty() && keep != prev) prefs(app).edit().putStringSet(key, keep).apply()
         }
