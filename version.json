@@ -1,7 +1,7 @@
 {
-  "versionCode": 688,
-  "versionName": "8.50",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.50/MKTV.apk",
-  "apkSha256": "4e233fe3233d4981f030707ae0fd56d22ebae4e0f6f120175635ca785d2c3c80",
-  "changelog": "Fix My MKTV: check and safely repair common problems yourself, with optional automatic fixes. Family Support helpers no longer get a permanent listening notification."
+  "versionCode": 689,
+  "versionName": "8.51",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.51/MKTV.apk",
+  "apkSha256": "693b6dd31ba40bff41a690b459c6b123f28d26803bade89bc52d6c7d2c071ec2",
+  "changelog": "Fix: the provider check no longer says your TV service isn't answering when all its connections are in use; account problems and failures are now described accurately."
 }

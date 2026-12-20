@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.51
+
+- **Fixed:** Fix My MKTV and Family Support's connection test said "Main provider isn't answering" when your TV service was fine but all of the account's connections were in use (for example a channel playing at the same time). That now shows as answering, with all connections in use.
+- An expired or disabled account now says so ("Answering, but the account is expired") instead of "not answering", and other failures say why in plain words (timed out, couldn't connect, server address not found).
+
 ## v8.50
 
 - **Fix My MKTV** (Settings → Devices, and Family Support): one button checks the internet, your TV service, the channel list, the TV guide, playback and storage, and says what it found in plain words. Each safe fix (reconnect a failed channel, download the channel list or guide again, apply exact guide matches) is checked afterwards: Fixed, Didn't fix it, Still working or Couldn't tell. Nothing is deleted, no settings change, you stay logged in, and a paused or healthy channel is left alone. Still stuck? It lists next steps and Get help from MKTV rep.
