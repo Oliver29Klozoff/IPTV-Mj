@@ -113,3 +113,95 @@ No server and no paid Firebase features: everything runs on Firestore (Spark pla
   deleted once read.
 - **Removing.** Remove a saved device from either list in Family Support. The other side's entry
   then does nothing, because its calls go to a mailbox nobody reads.
+
+## Device Center (v8.48)
+
+Family Support → **Device Center** (shown once this phone has saved a trusted device; Settings
+search finds it too). Built on trusted helpers, with no new pairing system, server or Firestore rules.
+
+### What it shows
+- Summary tiles: total devices, healthy, needs attention, updates available, help requests.
+- A card or list row for each device with: nickname, type and model, MKTV version and update
+  status, the report's age, health level (green, amber, red or grey, each shown with a word as
+  well as a colour), "asked for help", and "in a support session".
+- Details: Android version, internet, provider (judged only from playback on the device), guide
+  refresh and end time, channel list, playback stalls and retries, free storage, and any waiting
+  help request. This is the same sanitized `SupportReport` Family Support already shows.
+- Organizing: rename, household group, favorite, search, sorting (name, health, version, last
+  report), filters (needs attention, favorites, a group), remove. These labels stay on the helper's
+  phone and are never sent.
+
+### Honest status
+- A report is judged at the time it was sent, so a sleeping TV doesn't get "worse".
+- Grey means one of: no report, sharing off, or a report more than 3 days old. A grey card shows
+  its age ("Offline or asleep: last report 5 days ago") and never alerts.
+- Every report shows its age. Details say "This is what the device saw then."
+
+### Health sharing (the person's device)
+- It is **off** for each trusted helper until the person turns on "Share device health with MKTV
+  rep" in Family Support. Trusting a helper does not turn it on.
+- The summary is built by `AndroidSupportExecutor.healthReport()`, which runs **no provider
+  test**: providers are judged only from feed scores that playback already recorded.
+- When it's sent: as soon as sharing is turned on; then when what it says changes (at most every
+  30 minutes) or every 12 hours. A WorkManager job runs every 12 hours while sharing is on. After
+  a failure it backs off (30 minutes, doubling up to a day). A full Firestore quota backs it off an
+  hour.
+- Only the latest summary is kept: `mailboxes/{box}/items/{id}`, with a fixed id per pairing.
+  Updating means deleting the old summary and adding the new one, because the rules don't allow
+  changing an item. Items expire after 8 days at most.
+- Turning sharing off replaces the summary with a bare "sharing off" note. Removing the helper
+  deletes the summary and stops publishing.
+
+### Locks
+- Each kind of mail has its own HKDF box name and AES-GCM key from the pairing secret
+  (`TrustedHelp.Purpose`): `HEALTH`, `TO_PERSON` (requests, tips, update suggestions) and
+  `TO_HELPER` (answers to requests). These are separate from the call inbox.
+- The additional data binds purpose, box, item id and send time, so a summary can't be read as a
+  request or moved to another box or time.
+- The helper rejects a summary older than one it already accepted (no replay), older than 8 days,
+  or more than 10 minutes in the future.
+- A device's identity is the pairing secret, not a name it reports: model and type come only from
+  sealed summaries.
+- Messages are typed by direction: the person accepts only help, tip and update messages; the
+  helper accepts only accepted and declined answers.
+
+### Requests and suggestions
+- **Request Support Session**: the person's MKTV shows "Your MKTV rep would like to help you." with
+  [Allow Help] [Not Now] the next time it's open. Allow calls the helper (trusted helper call), and
+  the helper's Device Center connects as soon as the call arrives. The person still approves the
+  session itself (check number, Allow), and every Remote Control limit still applies. Not Now
+  sends back "declined". Requests last 15 minutes.
+- **Troubleshooting suggestion**: a preset or the helper's own words (up to 240 characters),
+  shown as a message. **Update suggestion**: offers MKTV's normal update check; Android still asks
+  before installing.
+- On a car device nothing pops up: messages wait in Family Support under "Messages from MKTV rep".
+  Device Center itself isn't available on car devices.
+
+### Alerts (helper's phone)
+- Choices: help requests, playback, provider, guide, storage and older version. Severity: problems
+  only, or problems and warnings. Optional quiet hours. Help requests are not held by quiet hours.
+- Health is read for alerts at most every 2 hours by the existing 15-minute check (no new
+  background service).
+- Each problem is told once. It is told again only if it clears and comes back, or gets worse
+  (amber to red). Problems held by quiet hours are told when quiet hours end. Stale reports never
+  alert.
+
+### Support history (helper's phone only)
+At most 100 entries: device, date, problem category, fixes the person approved, outcome and an
+optional note. It holds no pictures, logs, logins or viewing. Entries can be deleted one at a time
+or all at once.
+
+### Firestore use (Spark plan, per day, estimates)
+| Trusted devices | Helper reads | Person writes + deletes (all devices) | Stored |
+|---|---|---|---|
+| 10 | about 1,200 | about 80 | about 40 KB |
+| 25 | about 3,000 | about 200 | about 100 KB |
+| 50 | about 6,000 | about 400 | about 200 KB |
+
+- Helper reads are mostly the v8.47 call check (one read per device every 15 minutes, about 96 a
+  day each). Health adds 12 reads a day per device, plus one per device each time Device Center is
+  refreshed (at most every 5 minutes).
+- Each sharing device sends 2 to 4 summaries a day, at a delete plus a write each.
+- Spark limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, and 1 GiB stored.
+- When the quota runs out, Device Center shows "The service is busy. Showing saved reports." and
+  waits an hour.

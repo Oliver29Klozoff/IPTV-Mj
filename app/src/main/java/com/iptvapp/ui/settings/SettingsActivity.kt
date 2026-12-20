@@ -344,6 +344,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("New Episode Notifications", null, R.id.switchNewEpisodeNotifications),
             SettingSearchEntry("Cross-Device Sync", null, R.id.switchSyncEnabled),
             SettingSearchEntry("Family Support (get help / help someone)", null, R.id.rowFamilySupport),
+            SettingSearchEntry("Device Center (trusted devices, health, help requests)", null, R.id.rowFamilySupport),
             SettingSearchEntry("Interactive Screensaver (screen saver, dashboard, clock, weather)", null, R.id.rowScreensaver),
             SettingSearchEntry("Start screensaver now", null, R.id.rowScreensaverStart),
             SettingSearchEntry("Paired MKTV Devices (Send to TV / phone)", null, R.id.rowPairedDevices),

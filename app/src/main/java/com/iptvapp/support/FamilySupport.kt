@@ -106,12 +106,16 @@ object FamilySupport {
     }
 
     /** Help Someone. */
-    suspend fun helpSomeone(activity: Activity, code: String, name: String): SupportSession.Join {
+    /** Helper: the trusted device this session is with (Device Center), when known. */
+    @Volatile var sessionInbox: String? = null
+        private set
+
+    suspend fun helpSomeone(activity: Activity, code: String, name: String, inbox: String? = null): SupportSession.Join {
         install(activity.application)
         front = WeakReference(activity)
         if (busy) return SupportSession.Join.USED
         val (s, join) = SupportSession.helpSomeone(FirestoreSupportStore(), scope, System::currentTimeMillis, code, name)
-        if (s != null) adopt(s)
+        if (s != null) { sessionInbox = inbox; adopt(s) }
         return join
     }
 
@@ -138,8 +142,15 @@ object FamilySupport {
         }
         watchJob?.cancel()
         watchJob = scope.launch {
+            var reached = false
+            var recorded = false
             kotlinx.coroutines.flow.combine(s.state, s.pendingAsk, s.notes, s.offline, s.peerQuiet, s.control, s.pendingPress) { it[0] as SupportState }.collect { st ->
                 render()
+                if (st is SupportState.Live || st is SupportState.Waiting) reached = true
+                if (st is SupportState.Ended && reached && !recorded && s.role != SupportRole.RECIPIENT) {
+                    recorded = true
+                    appContext?.let { TrustedDevices.recordSession(it, s, st.reason, sessionInbox) }
+                }
                 if (st is SupportState.Ended) {
                     val a = frontActivity()
                     if (a != null && a !is ShowsSupport) Toast.makeText(a, st.reason.message, Toast.LENGTH_LONG).show()

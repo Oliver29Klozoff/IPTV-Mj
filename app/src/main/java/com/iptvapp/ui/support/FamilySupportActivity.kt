@@ -36,6 +36,7 @@ import com.iptvapp.support.SupportKey
 import com.iptvapp.support.SupportRole
 import com.iptvapp.support.SupportSession
 import com.iptvapp.support.SupportState
+import com.iptvapp.support.TrustedDevices
 import com.iptvapp.support.TrustedHelp
 import com.iptvapp.support.TrustedHelpers
 import com.iptvapp.util.isLargeScreenDevice
@@ -139,9 +140,16 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
 
     /** The helper tapped a "needs help" notification: connect with the code it carried. */
     private fun joinFromCall(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_CALL_HELPER, false) == true) {
+            intent.removeExtra(EXTRA_CALL_HELPER)
+            if (!FamilySupport.busy) startGetHelp(call = true)
+            return
+        }
         val code = intent?.getStringExtra(TrustedHelpers.EXTRA_JOIN_CODE) ?: return
         val device = intent.getStringExtra(TrustedHelpers.EXTRA_JOIN_DEVICE) ?: "Their MKTV"
+        val inbox = intent.getStringExtra(TrustedHelpers.EXTRA_JOIN_INBOX)
         intent.removeExtra(TrustedHelpers.EXTRA_JOIN_CODE)
+        inbox?.let { TrustedDevices.clearPending(this, it) }
         if (FamilySupport.busy || connecting) {
             Toast.makeText(this, "Finish the help you're giving now, then try again.", Toast.LENGTH_LONG).show()
             return
@@ -149,7 +157,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         connecting = true
         render()
         lifecycleScope.launch {
-            val join = FamilySupport.helpSomeone(this@FamilySupportActivity, code, SupportSession.HELPER_NAME)
+            val join = FamilySupport.helpSomeone(this@FamilySupportActivity, code, SupportSession.HELPER_NAME, inbox)
             connecting = false
             if (join != SupportSession.Join.OK) showForm("Couldn't connect to $device: ${join.message}") else render()
         }
@@ -227,6 +235,11 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private fun homePage() {
         title("Family Support")
         body("Get help with MKTV from someone you trust, or help someone else. It works over the internet, so you don't need to be in the same house.")
+        if (TrustedHelpers.helped(this).isNotEmpty()) {
+            bigButton("Device Center", "See how the devices you help are doing, and offer help.") {
+                startActivity(Intent(this, DeviceCenterActivity::class.java))
+            }
+        }
         val helpers = TrustedHelpers.helpers(this)
         if (helpers.isNotEmpty()) {
             bigButton("Get help from ${SupportSession.HELPER_NAME}", "Calls them straight away. No code to read out.") { startGetHelp(call = true) }
@@ -244,11 +257,23 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private fun trustedLists() {
         val helpers = TrustedHelpers.helpers(this)
         val helped = TrustedHelpers.helped(this)
+        val queued = TrustedDevices.queued(this)
+        if (queued.isNotEmpty()) {
+            heading("Messages from ${SupportSession.HELPER_NAME}")
+            queued.forEach { small(it) }
+            button("Clear messages") { TrustedDevices.clearQueued(this); page = ""; render() }
+        }
         if (helpers.isNotEmpty()) {
             heading("Your trusted helpers")
             helpers.forEach { p ->
-                button("Remove ${p.label}") { confirmRemove(p, "${p.label} won't be called when you press Get help. You can still read them a code.") }
+                button(if (p.shareHealth) "Share device health with ${p.label}: On" else "Share device health with ${p.label}: Off") {
+                    TrustedDevices.setSharing(this, p.secret, !p.shareHealth)
+                    page = ""; render()
+                }
+                button("Remove ${p.label}") { confirmRemove(p, "${p.label} won't be called when you press Get help, and gets no more health reports. You can still read them a code.") }
             }
+            small("Device health sharing sends ${SupportSession.HELPER_NAME} a short, locked summary now and then: MKTV version, whether the guide, channels and " +
+                "playback are working, and free storage. Never your channels, what you watch, your provider address, logins or passwords. Off until you turn it on.")
         }
         if (helped.isNotEmpty()) {
             heading("Devices you help")
@@ -730,6 +755,8 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     }
 
     companion object {
+        /** The person allowed a Device Center request: call their helpers straight away. */
+        const val EXTRA_CALL_HELPER = "support_call_helper"
         private val BG = Color.parseColor("#0F1317")
         private val CARD = Color.parseColor("#1C232B")
         private val ACCENT = Color.parseColor("#8FC1FF")
