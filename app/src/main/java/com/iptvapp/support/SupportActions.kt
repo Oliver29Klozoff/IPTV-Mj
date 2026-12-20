@@ -50,7 +50,16 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
     private val app = context.applicationContext
     private val deps get() = Handoff.deps(app)
 
-    override suspend fun report(): SupportReport = withContext(Dispatchers.IO) {
+    override suspend fun report(): SupportReport = build(probe = true)
+
+    /**
+     * Device Center health sharing: the same report, but nothing is tested. Providers are judged
+     * only by what playback here recorded (feed scores), so a summary never sends requests to
+     * the provider just to fill in a dashboard.
+     */
+    suspend fun healthReport(): SupportReport = build(probe = false)
+
+    private suspend fun build(probe: Boolean): SupportReport = withContext(Dispatchers.IO) {
         val repo = deps.repository()
         val db = deps.database()
         val prefs = deps.preferences()
@@ -59,7 +68,7 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         // Labels by position only: a provider's nickname can be its login or server name.
         loadPrivateWords()
         val providers = if (!internetOk) emptyList() else try {
-            withTimeoutOrNull(25_000L) { repo.providerDashboard() }.orEmpty()
+            withTimeoutOrNull(25_000L) { repo.providerDashboard(probe) }.orEmpty()
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             emptyList()
@@ -67,8 +76,9 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         var extra = 0
         val providerRows = providers.take(SupportReport.MAX_PROVIDERS).map { p ->
             val label = if (p.serverIndex == -1) "Main provider" else "Extra provider ${++extra}"
-            SupportReport.Provider(label, providerStatus(p.reachable, p.responseMs, p.error), p.reachable,
+            if (probe) SupportReport.Provider(label, providerStatus(p.reachable, p.responseMs, p.error), p.reachable,
                 p.catalogRefreshedAt, epochMs(p.guideEndsAt ?: 0L))
+            else SupportReport.Provider(label, observedStatus(p.feeds), observedOk(p.feeds), p.catalogRefreshedAt, epochMs(p.guideEndsAt ?: 0L))
         }
         val channels = try { db.channelDao().getCount() } catch (_: Exception) { -1 }
         // Panels store guide times in seconds or milliseconds; the report is always milliseconds.
@@ -235,6 +245,18 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
     }
 
     companion object {
+        /** A provider as playback here saw it, in numbers only (no channel names). */
+        internal fun observedStatus(f: com.iptvapp.util.ProviderDashboard.FeedSummary): String = when (val pct = f.startSuccessPercent) {
+            null -> "Not watched recently"
+            else -> "$pct% of channel starts played" + if (f.failuresLast24h > 0) ", ${f.failuresLast24h} channels failed in 24 h" else ""
+        }
+
+        /** False only when playback here kept failing; null when there's too little to say. */
+        internal fun observedOk(f: com.iptvapp.util.ProviderDashboard.FeedSummary): Boolean? {
+            val pct = f.startSuccessPercent ?: return null
+            return if (pct < 50 && f.failuresLast24h >= 3) false else true
+        }
+
         /** A guide time in milliseconds, whether it was stored in seconds or milliseconds. */
         internal fun epochMs(t: Long): Long = if (t in 1 until 100_000_000_000L) t * 1000 else t
 

@@ -52,6 +52,7 @@ object TrustedHelpers {
     const val CHANNEL_LISTEN = "support_listen"
     const val EXTRA_JOIN_CODE = "support_join_code"
     const val EXTRA_JOIN_DEVICE = "support_join_device"
+    const val EXTRA_JOIN_INBOX = "support_join_inbox"
     private const val COLLECTION = "support_rings"
     private const val RINGS = "r"
     private const val WORK = "support_ring_check"
@@ -67,25 +68,40 @@ object TrustedHelpers {
 
     fun save(c: Context, p: TrustedHelp.Pair) {
         prefs(c).edit().putString(KEY_PAIRS, TrustedHelp.toJson(TrustedHelp.add(pairs(c), p))).apply()
-        if (p.helper) { startWatching(c); relisten(c) }
+        if (p.helper) startWatching(c)
+        relisten(c)
     }
 
     fun remove(c: Context, secret: String) {
+        // The pairing goes first, so nothing can still send to it while its report is withdrawn.
+        val gone = pairs(c).firstOrNull { it.secret == secret }
         prefs(c).edit().putString(KEY_PAIRS, TrustedHelp.toJson(pairs(c).filter { it.secret != secret })).apply()
+        gone?.let { p -> if (p.helper) TrustedDevices.forgetDevice(c, p.inbox) else TrustedDevices.forgetHelper(c, p) }
         if (helped(c).isEmpty()) stopWatching(c) else startWatching(c)
         relisten(c)
     }
+
 
     /** The open-app listeners again, after the list of helped devices changed. */
     private fun relisten(c: Context) {
         val app = c.applicationContext
         openRegs.forEach { it.remove() }
         openRegs = if (started > 0) listen(app) { checkSoon(app) } else emptyList()
+        personRegs.forEach { it.remove() }
+        personRegs = if (started > 0) listenPerson(app) else emptyList()
     }
 
     fun rename(c: Context, secret: String, label: String) {
         val clean = SupportText.clean(label, 40).ifEmpty { return }
-        prefs(c).edit().putString(KEY_PAIRS, TrustedHelp.toJson(pairs(c).map { if (it.secret == secret) it.copy(label = clean) else it })).apply()
+        update(c, secret) { it.copy(label = clean) }
+    }
+
+    /** Changes one saved pairing (Device Center: name, group, favorite, last seen model and version). */
+    @Synchronized
+    fun update(c: Context, secret: String, change: (TrustedHelp.Pair) -> TrustedHelp.Pair) {
+        val list = pairs(c)
+        if (list.none { it.secret == secret }) return
+        prefs(c).edit().putString(KEY_PAIRS, TrustedHelp.toJson(list.map { if (it.secret == secret) change(it).copy(secret = secret, helper = it.helper) else it })).apply()
     }
 
     /** Helper's phone: keep listening in the background (default on once a device is saved). */
@@ -98,6 +114,8 @@ object TrustedHelpers {
 
     // ── calling (the person's device) ────────────────────────────────────────
 
+    internal suspend fun signIn() = signedIn()
+
     private suspend fun signedIn() {
         val auth = FirebaseAuth.getInstance()
         if (auth.currentUser == null) auth.signInAnonymously().await()
@@ -105,9 +123,9 @@ object TrustedHelpers {
 
     private fun rings(inbox: String) = FirebaseFirestore.getInstance().collection(COLLECTION).document(inbox).collection(RINGS)
 
-    /** Leaves [code] for every trusted helper. True when at least one call went out. */
-    suspend fun call(c: Context, code: String): Boolean {
-        val helpers = helpers(c)
+    /** Leaves [code] for every trusted helper, or only the one with [onlyInbox]. True when at least one call went out. */
+    suspend fun call(c: Context, code: String, onlyInbox: String? = null): Boolean {
+        val helpers = helpers(c).filter { onlyInbox == null || it.inbox == onlyInbox }
         if (helpers.isEmpty()) return false
         val device = Build.MODEL.orEmpty().ifEmpty { "MKTV" }
         var sent = false
@@ -142,23 +160,53 @@ object TrustedHelpers {
 
     private var started = 0
     private var openRegs: List<ListenerRegistration> = emptyList()
+    private var personRegs: List<ListenerRegistration> = emptyList()
     private var restarted = false
+    private var front: java.lang.ref.WeakReference<Activity>? = null
+    /** While MKTV is open on a sharing device: a local check every 30 minutes (sends only on a significant change). */
+    private var healthJob: kotlinx.coroutines.Job? = null
+
+    /** The MKTV screen in front, for Device Center pop-ups on the person's device. */
+    fun frontActivity(): Activity? = front?.get()
 
     /** While any MKTV screen is showing, listen for calls (and start the background parts once). */
     fun install(app: android.app.Application) {
         app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
-                if (started++ > 0 || helped(app).isEmpty()) return
+                if (started++ > 0) return
+                // The person's device: requests from its helpers, and a health summary when due.
+                if (helpers(app).isNotEmpty()) {
+                    personRegs = listenPerson(app)
+                    TrustedDevices.checkMessagesSoon(app)
+                    TrustedDevices.publishSoon(app)
+                    TrustedDevices.scheduleSharing(app)
+                    healthJob?.cancel()
+                    healthJob = scope.launch {
+                        while (true) {
+                            kotlinx.coroutines.delay(TrustedDevices.PUBLISH_CHANGED_MS)
+                            TrustedDevices.publish(app)
+                        }
+                    }
+                }
+                if (helped(app).isEmpty()) return
                 if (!restarted) { restarted = true; startWatching(app) }
                 openRegs = listen(app) { checkSoon(app) }
                 checkSoon(app)
             }
             override fun onActivityStopped(activity: Activity) {
-                if (started > 0 && --started == 0) { openRegs.forEach { it.remove() }; openRegs = emptyList() }
+                if (started > 0 && --started == 0) {
+                    openRegs.forEach { it.remove() }; openRegs = emptyList()
+                    personRegs.forEach { it.remove() }; personRegs = emptyList()
+                    healthJob?.cancel(); healthJob = null
+                }
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
-            override fun onActivityResumed(activity: Activity) {}
-            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {
+                front = java.lang.ref.WeakReference(activity)
+                TrustedDevices.showWaiting(activity)
+                if (TrustedDevices.checkOnResume) TrustedDevices.checkMessagesSoon(activity)
+            }
+            override fun onActivityPaused(activity: Activity) { if (front?.get() === activity) front = null }
             override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
             override fun onActivityDestroyed(activity: Activity) {}
         })
@@ -168,8 +216,12 @@ object TrustedHelpers {
     fun startWatching(c: Context) {
         val app = c.applicationContext
         if (helped(app).isEmpty()) { stopWatching(app); return }
-        WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<RingCheckWorker>(15, TimeUnit.MINUTES).build())
+        try {
+            WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<RingCheckWorker>(15, TimeUnit.MINUTES).build())
+        } catch (_: IllegalStateException) {
+            // WorkManager not set up (only in tests): the listener still works.
+        }
         if (listening(app)) {
             try {
                 androidx.core.content.ContextCompat.startForegroundService(app, Intent(app, HelpListenService::class.java))
@@ -183,8 +235,20 @@ object TrustedHelpers {
 
     fun stopWatching(c: Context) {
         val app = c.applicationContext
-        WorkManager.getInstance(app).cancelUniqueWork(WORK)
+        try { WorkManager.getInstance(app).cancelUniqueWork(WORK) } catch (_: IllegalStateException) { }
         app.stopService(Intent(app, HelpListenService::class.java))
+    }
+
+    /** The person's device, while MKTV is open: hears its helpers' requests and suggestions. */
+    private fun listenPerson(c: Context): List<ListenerRegistration> {
+        val app = c.applicationContext
+        scope.launch { try { signedIn() } catch (_: Exception) { } }
+        return helpers(app).map { p ->
+            FirebaseFirestore.getInstance().collection("mailboxes").document(TrustedHelp.box(p.secret, TrustedHelp.Purpose.TO_PERSON))
+                .collection("items").addSnapshotListener { snap, error ->
+                    if (error == null && snap != null && !snap.isEmpty) TrustedDevices.checkMessagesSoon(app)
+                }
+        }
     }
 
     /** Listens to every helped device's mailbox; [onChange] runs on each new call. */
@@ -203,10 +267,14 @@ object TrustedHelpers {
         val pairs = helped(app)
         if (pairs.isEmpty()) return@withLock
         try { signedIn() } catch (_: Exception) { return@withLock }
-        // Without notification permission nothing can be shown: leave the calls where they are.
-        if (!canNotify(app)) return@withLock
+        // Without notification permission nothing can be shown: leave the calls where they are,
+        // except one you asked for from an open Device Center, which connects without a notification.
+        val showable = canNotify(app)
+        val centerOpen = frontActivity() is com.iptvapp.ui.support.DeviceCenterActivity
+        if (!showable && !centerOpen) return@withLock
         val seen = prefs(app).getStringSet(KEY_SEEN, emptySet()).orEmpty().toMutableSet()
         for (p in pairs) {
+            if (!showable && TrustedDevices.outstandingRequest(app, p.inbox) == 0L) continue
             val docs = try {
                 withTimeoutOrNull(15_000L) { rings(p.inbox).get(Source.SERVER).await() }?.documents.orEmpty()
             } catch (_: Exception) { emptyList() }
@@ -226,9 +294,15 @@ object TrustedHelpers {
         prefs(app).edit().putStringSet(KEY_SEEN, seen.toList().takeLast(200).toSet()).apply()
     }
 
+    /** Ring check plus, at most every two hours, the Device Center health alerts. */
+    suspend fun checkAll(c: Context) {
+        check(c)
+        try { TrustedDevices.pollAlerts(c) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    }
+
     fun checkSoon(c: Context) {
         val app = c.applicationContext
-        scope.launch { check(app) }
+        scope.launch { checkAll(app) }
     }
 
     /** Whether a help request notification would actually show (permission, app and channel on). */
@@ -255,6 +329,8 @@ object TrustedHelpers {
     /** A call found too late to join (the backstop check, or a phone that was off). */
     private fun notifyMissed(c: Context, p: TrustedHelp.Pair, call: TrustedHelp.Call) {
         callsChannel(c)
+        // Too late to join: not shown as a waiting request in Device Center, only this notice.
+        if (!TrustedDevices.helpAlerts(c)) return
         val open = PendingIntent.getActivity(c, p.secret.hashCode() xor 1, Intent(c, com.iptvapp.ui.support.FamilySupportActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(call.sentAtMs))
@@ -271,10 +347,19 @@ object TrustedHelpers {
     private fun notifyCall(c: Context, p: TrustedHelp.Pair, call: TrustedHelp.Call) {
         val nm = NotificationManagerCompat.from(c)
         callsChannel(c)
+        TrustedDevices.markPending(c, p.inbox, call.sentAtMs)
         val open = Intent(c, com.iptvapp.ui.support.FamilySupportActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_JOIN_CODE, call.code)
             .putExtra(EXTRA_JOIN_DEVICE, p.label)
+            .putExtra(EXTRA_JOIN_INBOX, p.inbox)
+        // You asked to help this device from Device Center and it's still in front: connect now.
+        val a = frontActivity()
+        if (a is com.iptvapp.ui.support.DeviceCenterActivity && !a.isFinishing && TrustedDevices.outstandingRequest(c, p.inbox) > 0L) {
+            a.runOnUiThread { a.startActivity(open) }
+            return
+        }
+        if (!TrustedDevices.helpAlerts(c)) return
         val tap = PendingIntent.getActivity(c, p.secret.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val left = SupportSession.CODE_MS - (System.currentTimeMillis() - call.sentAtMs)
         val n = NotificationCompat.Builder(c, CHANNEL_CALLS)
@@ -345,7 +430,7 @@ class HelpListenService : Service() {
 /** The backstop: checks for calls every 15 minutes or so, even when the listener isn't running. */
 class RingCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        TrustedHelpers.check(applicationContext)
+        TrustedHelpers.checkAll(applicationContext)
         return Result.success()
     }
 }

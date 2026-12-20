@@ -4081,10 +4081,13 @@ class XtreamRepository @Inject constructor(
         val guideEndsAt: Long?,
     )
 
-    /** Every provider, checked live and summed from its feed scores, in config order. */
-    suspend fun providerDashboard(): List<ProviderDashboardRow> = coroutineScope {
+    /**
+     * Every provider, checked live and summed from its feed scores, in config order. [probe] false
+     * skips the live check (reachable stays null): only what playback already recorded.
+     */
+    suspend fun providerDashboard(probe: Boolean = true): List<ProviderDashboardRow> = coroutineScope {
         val now = System.currentTimeMillis()
-        val reach = async { checkAllProviderHealth().associateBy { it.serverIndex } }
+        val reach = async { if (probe) checkAllProviderHealth().associateBy { it.serverIndex } else emptyMap() }
         val primaryFetched = prefs.lastChannelsFetchTime.first()
         val rows = allConfiguredServers().map { server ->
             val feeds = withContext(Dispatchers.IO) {

@@ -292,6 +292,23 @@ function check(name, got, want) {
     check('the TV deletes what it added', await call('DELETE', item(id1), 'tv'), 200);
     check('signed out cannot delete', await call('DELETE', item(id2), null), 403);
 
+    console.log('Device Center health summaries and messages (v8.48, existing mailbox rules):');
+    const hbox = 'ef'.repeat(32);
+    const hid = '89abcdef01234567'.repeat(2);
+    const health = '/mailboxes/' + hbox + '/items/' + hid;
+    const summaryDoc = () => doc({ v: 1, n: 'a1'.repeat(12), c: 'b2'.repeat(1500), at: Date.now(), exp: new Date(Date.now() + 8 * 24 * 3600 * 1000 - 60000) });
+    check('a device leaves its health summary', await call('PATCH', health, 'tv', summaryDoc()), 200);
+    check('a summary cannot be overwritten in place (replay or tamper)', await call('PATCH', health, 'stranger', summaryDoc()), 403);
+    check('the device replaces it: delete the old one', await call('DELETE', health, 'tv'), 200);
+    check('the device replaces it: add the new one', await call('PATCH', health, 'tv', summaryDoc()), 200);
+    check('the helper reads the latest summary', await call('GET', health, 'helper'), 200);
+    check('signed out cannot read a summary', await call('GET', health, null), 403);
+    check('a summary kept past 8 days is refused', await call('PATCH', '/mailboxes/' + hbox + '/items/' + id1, 'tv',
+        doc({ v: 1, n: 'a1'.repeat(12), c: 'b2'.repeat(100), at: Date.now(), exp: new Date(Date.now() + 9 * 24 * 3600 * 1000) })), 403);
+    check('a helper request waits in the person box', await call('PATCH', '/mailboxes/' + 'fa'.repeat(32) + '/items/' + id2, 'helper', mail({ c: 'c3'.repeat(80) })), 200);
+    check('no listing of every Device Center box', await call('POST', ':runQuery', 'attacker',
+        { structuredQuery: { from: [{ collectionId: 'items', allDescendants: true }], limit: 20 } }), 403);
+
     console.log('Family Support trusted helper calls:');
     const inbox = 'cd'.repeat(32);
     const ring = (id) => '/support_rings/' + inbox + '/r/' + id;

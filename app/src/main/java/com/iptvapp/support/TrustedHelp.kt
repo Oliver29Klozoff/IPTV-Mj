@@ -72,18 +72,84 @@ object TrustedHelp {
         }
     }
 
+    // ── Device Center mail (v8.48) ───────────────────────────────────────────
+
+    /**
+     * What a piece of mail is for. Each has its own box name and key from the pairing secret, so a
+     * health summary can't be read as a request, a request can't be replayed as a reply, and the
+     * call inbox above is a different box again.
+     */
+    enum class Purpose(val label: String) {
+        /** Person → helper: the latest health summary (one item, replaced). */
+        HEALTH("health"),
+        /** Helper → person: a support request, troubleshooting tip or update suggestion. */
+        TO_PERSON("to-person"),
+        /** Person → helper: the answer to a support request. */
+        TO_HELPER("to-helper"),
+    }
+
+    private const val MAIL_LABEL = "MKTV-TH1-MAIL"
+
+    /** The 64-hex box name for [purpose]. Fits the mailboxes rules (firestore.rules). */
+    fun box(secret: String, purpose: Purpose): String =
+        HandoffCrypto.bytesToHex(HandoffCrypto.hkdf(HandoffCrypto.hexToBytes(secret), SALT, "${purpose.label}-box".toByteArray(Charsets.UTF_8)))
+
+    private fun mailKey(secret: String, purpose: Purpose): ByteArray =
+        HandoffCrypto.hkdf(HandoffCrypto.hexToBytes(secret), SALT, "${purpose.label}-key".toByteArray(Charsets.UTF_8))
+
+    /** The fixed item id of a pairing's health summary: only the latest is ever kept. */
+    fun healthItemId(secret: String): String =
+        HandoffCrypto.bytesToHex(HandoffCrypto.hkdf(HandoffCrypto.hexToBytes(secret), SALT, "health-item".toByteArray(Charsets.UTF_8), 16))
+
+    private fun mailAad(purpose: Purpose, box: String, id: String, sentAtMs: Long): ByteArray =
+        listOf(MAIL_LABEL, purpose.label, box, id, sentAtMs.toString()).joinToString("\n").toByteArray(Charsets.UTF_8)
+
+    /** One item as stored at mailboxes/{box}/items/{id}. */
+    data class Mail(val box: String, val id: String, val nonceHex: String, val cipherHex: String, val sentAtMs: Long)
+
+    fun sealMail(secret: String, purpose: Purpose, body: String, nowMs: Long, id: String = HandoffCrypto.randomHex(16)): Mail {
+        val box = box(secret, purpose)
+        val s = HandoffCrypto.seal(mailKey(secret, purpose), body.toByteArray(Charsets.UTF_8), mailAad(purpose, box, id, nowMs))
+        return Mail(box, id, s.nonceHex, s.cipherHex, nowMs)
+    }
+
+    /**
+     * The body of [mail], or null when it isn't this pairing's mail for [purpose], was changed
+     * (box, id, time or text), is older than [maxAgeMs], or claims to be from the future (a
+     * television's clock up to ten minutes fast is allowed).
+     */
+    fun openMail(secret: String, purpose: Purpose, mail: Mail, nowMs: Long, maxAgeMs: Long): String? {
+        if (mail.box != box(secret, purpose)) return null
+        if (mail.sentAtMs < nowMs - maxAgeMs || mail.sentAtMs > nowMs + 10 * 60_000L) return null
+        val plain = HandoffCrypto.open(mailKey(secret, purpose), HandoffCrypto.Sealed(mail.nonceHex, mail.cipherHex),
+            mailAad(purpose, mail.box, mail.id, mail.sentAtMs)) ?: return null
+        return String(plain, Charsets.UTF_8)
+    }
+
     /**
      * One pairing as this device keeps it. [helper] true: this device is the helper and [label]
      * names the device it helps. False: this device calls [label] (always "MKTV rep").
+     *
+     * Device Center (v8.48), helper side only and never shared: [model], [deviceType] and
+     * [versionCode] as last seen, the household [group] and [favorite]. Person side only:
+     * [shareHealth], whether this helper gets health summaries (off until the person turns it on).
      */
-    data class Pair(val secret: String, val label: String, val helper: Boolean, val addedAtMs: Long) {
+    data class Pair(
+        val secret: String, val label: String, val helper: Boolean, val addedAtMs: Long,
+        val model: String = "", val deviceType: String = "", val versionCode: Int = 0,
+        val group: String = "", val favorite: Boolean = false, val shareHealth: Boolean = false,
+    ) {
         val inbox: String get() = inbox(secret)
     }
 
     const val MAX_PAIRS = 12
 
     fun toJson(pairs: List<Pair>): String = JSONArray().apply {
-        pairs.forEach { put(JSONObject().put("s", it.secret).put("l", it.label).put("h", it.helper).put("at", it.addedAtMs)) }
+        pairs.forEach {
+            put(JSONObject().put("s", it.secret).put("l", it.label).put("h", it.helper).put("at", it.addedAtMs)
+                .put("m", it.model).put("t", it.deviceType).put("vc", it.versionCode).put("g", it.group)
+                .put("f", it.favorite).put("sh", it.shareHealth))
+        }
     }.toString()
 
     fun fromJson(json: String?): List<Pair> = try {
@@ -91,12 +157,24 @@ object TrustedHelp {
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val s = o.optString("s")
-            if (!isSecret(s)) null else Pair(s, SupportText.clean(o.optString("l"), 40).ifEmpty { "Their device" }, o.optBoolean("h"), o.optLong("at"))
+            if (!isSecret(s)) null else Pair(s, SupportText.clean(o.optString("l"), 40).ifEmpty { "Their device" }, o.optBoolean("h"), o.optLong("at"),
+                model = SupportText.clean(o.optString("m"), 60), deviceType = SupportText.clean(o.optString("t"), 20),
+                versionCode = o.optInt("vc"), group = SupportText.clean(o.optString("g"), 30),
+                favorite = o.optBoolean("f"), shareHealth = o.optBoolean("sh"))
         }.distinctBy { it.secret }.take(MAX_PAIRS)
     } catch (_: Exception) {
         emptyList()
     }
 
-    /** [pairs] with [p] added (a repeat of the same secret replaces the old one), newest first. */
-    fun add(pairs: List<Pair>, p: Pair): List<Pair> = (listOf(p) + pairs.filter { it.secret != p.secret }).take(MAX_PAIRS)
+    /**
+     * [pairs] with [p] added, newest first. A repeat of the same secret takes the new name but
+     * keeps the Device Center choices already made (group, favorite, sharing, last seen device).
+     */
+    fun add(pairs: List<Pair>, p: Pair): List<Pair> {
+        val old = pairs.firstOrNull { it.secret == p.secret }
+        val merged = if (old == null) p else old.copy(label = p.label, addedAtMs = p.addedAtMs,
+            model = p.model.ifEmpty { old.model }, deviceType = p.deviceType.ifEmpty { old.deviceType },
+            versionCode = if (p.versionCode > 0) p.versionCode else old.versionCode)
+        return (listOf(merged) + pairs.filter { it.secret != p.secret }).take(MAX_PAIRS)
+    }
 }

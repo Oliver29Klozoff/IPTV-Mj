@@ -125,8 +125,13 @@ class ScreensaverLoader(context: Context) {
      */
     suspend fun details(feature: SsFeature): SsFeature {
         if (feature.kind != SsKind.MOVIE) return feature
-        // Keyed by account too: another provider can reuse the same movie number.
-        val account = deps.preferences().credentials.first().let { "${it.serverUrl}|${it.username}" }
+        // Keyed by account too: another provider can reuse the same movie number. Without the
+        // app's services (never in the app; only bare test apps) the movie is shown as it is.
+        val account = try {
+            deps.preferences().credentials.first().let { "${it.serverUrl}|${it.username}" }
+        } catch (e: IllegalStateException) {
+            return feature
+        }
         val key = "$account|${feature.id}"
         synchronized(detailCache) { detailCache[key] }?.let { return merge(feature, it) }
         val now = System.currentTimeMillis()
