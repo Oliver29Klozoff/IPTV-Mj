@@ -333,9 +333,9 @@ object TrustedDevices {
         val a = TrustedHelpers.frontActivity()
         val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(Date())
         if (!com.iptvapp.screensaver.ScreensaverGate.isCar(app) && (a == null || a.isFinishing)) {
-            // MKTV is opening (or between screens): keep it for the next screen, at most 10.
-            if (waiting.size < 10) waiting += p to m
-            return
+            // MKTV is opening (or between screens): keep it for the next screen. Past 10, it goes
+            // to the saved messages in Family Support below rather than being lost.
+            if (waiting.size < 10) { waiting += p to m; return }
         }
         if (a == null || com.iptvapp.screensaver.ScreensaverGate.isCar(a)) {
             queue(app, when (m.kind) {
