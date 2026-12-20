@@ -58,8 +58,12 @@ object FixMyMktvRunner {
         if (on && started > 0) scheduleAuto(c.applicationContext)
     }
 
+    /** This visit's automatic check; cancelled when MKTV closes (a guide download already queued finishes by itself). */
+    @Volatile private var autoJob: kotlinx.coroutines.Job? = null
+
     private fun scheduleAuto(app: Context) {
-        scope.launch {
+        autoJob?.cancel()
+        autoJob = scope.launch {
             delay(AUTO_DELAY_MS)
             if (started > 0) autoRun(app)
         }
@@ -173,7 +177,9 @@ object FixMyMktvRunner {
                 if (started++ > 0) return
                 if (auto(app)) scheduleAuto(app)
             }
-            override fun onActivityStopped(activity: Activity) { if (started > 0) started-- }
+            override fun onActivityStopped(activity: Activity) {
+                if (started > 0 && --started == 0) { autoJob?.cancel(); autoJob = null }
+            }
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
             override fun onActivityResumed(activity: Activity) {}
             override fun onActivityPaused(activity: Activity) {}
@@ -195,6 +201,8 @@ object FixMyMktvRunner {
             val recording = try { deps(app).database().recordingDao().countRecordingNow() > 0 } catch (_: Exception) { true }
             val attempts = FixMyMktv.attemptsFromJson(p.getString(KEY_ATTEMPTS, null))
             val repair = FixMyMktv.autoRepair(FixMyMktv.diagnose(facts), attempts, now, recording) ?: return null
+            // Checked again just before starting: a recording may have begun while the check ran.
+            if (try { deps(app).database().recordingDao().countRecordingNow() > 0 } catch (_: Exception) { true }) return null
             // Counted before it runs: a repair cut short by MKTV closing still waits its turn.
             p.edit().putString(KEY_ATTEMPTS, FixMyMktv.attemptsToJson(FixMyMktv.record(attempts, repair, now, Outcome.UNKNOWN))).apply()
             val result = fix(app, repair, probe = false) ?: return null

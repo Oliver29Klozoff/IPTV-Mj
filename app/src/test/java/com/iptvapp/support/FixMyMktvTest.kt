@@ -68,6 +68,13 @@ class FixMyMktvTest {
         assertEquals(Repair.REFRESH_GUIDE, old.repair)
     }
 
+    @Test fun anUnreadableGuideIsUnknownNotEmpty() {
+        val g = find(healthy().copy(guideUntil = -1L), Area.GUIDE)
+        assertEquals(Status.UNKNOWN, g.status)
+        assertNull(g.repair)
+        assertNull(FixMyMktv.autoRepair(FixMyMktv.diagnose(healthy().copy(guideUntil = -1L)), emptyMap(), NOW, false))
+    }
+
     @Test fun safeGuideMatchesOfferedOnlyWhenTheGuideIsOtherwiseFine() {
         val g = find(healthy().copy(safeGuideMatches = 4), Area.GUIDE)
         assertEquals(Repair.APPLY_GUIDE_MATCHES, g.repair)

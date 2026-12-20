@@ -120,7 +120,8 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         }
         val channels = try { db.channelDao().getCount() } catch (_: Exception) { -1 }
         // Panels store guide times in seconds or milliseconds; the report is always milliseconds.
-        val guideUntil = try { epochMs(db.epgDao().guideEndsAt(-1) ?: 0L) } catch (_: Exception) { 0L }
+        // -1: the guide couldn't be read (not the same as no listings, which is 0).
+        val guideUntil = try { epochMs(db.epgDao().guideEndsAt(-1) ?: 0L) } catch (_: Exception) { -1L }
         val autoHours = try { prefs.epgAutoRefreshHours.first() } catch (_: Exception) { 0 }
         val health = try {
             com.iptvapp.util.ProviderHealth.build(app, db, prefs)

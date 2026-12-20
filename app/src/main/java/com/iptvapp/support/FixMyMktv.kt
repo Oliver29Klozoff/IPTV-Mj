@@ -47,7 +47,7 @@ object FixMyMktv {
         /** The main provider's last channel-list download; 0 when unknown. */
         val channelsUpdatedAt: Long,
         val guideRefreshedAt: Long,
-        /** When the guide's listings run out; 0 when there are none. */
+        /** When the guide's listings run out; 0 when there are none, -1 when they couldn't be read. */
         val guideUntil: Long,
         /** The full-screen or a home-screen player is showing (see [SupportPlayer]). */
         val playerOnScreen: Boolean,
@@ -105,7 +105,8 @@ object FixMyMktv {
         }
 
         out += when {
-            f.guideUntil <= 0L -> Finding(Area.GUIDE, Status.PROBLEM, "No TV guide listings",
+            f.guideUntil < 0L -> Finding(Area.GUIDE, Status.UNKNOWN, "Couldn't be read", "The TV guide couldn't be read on this device.")
+            f.guideUntil == 0L -> Finding(Area.GUIDE, Status.PROBLEM, "No TV guide listings",
                 "The guide has nothing to show. Downloading it again usually fixes this.$mayFail", net(Repair.REFRESH_GUIDE))
             f.guideUntil < f.nowMs -> Finding(Area.GUIDE, Status.PROBLEM, "The TV guide has run out",
                 "Its listings ended ${ago(f.nowMs - f.guideUntil)} ago. Downloading it again usually fixes this.$mayFail", net(Repair.REFRESH_GUIDE))
