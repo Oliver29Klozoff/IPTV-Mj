@@ -2965,6 +2965,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
         }
         binding.btnSearchAllProviders?.setOnClickListener { openSearch() }
         binding.btnSearchAllProvidersLand?.setOnClickListener { openSearch() }
+        // The Concierge hands a channel or replay back like Search (timelineLauncher).
+        binding.btnConcierge?.setOnClickListener { timelineLauncher.launch(com.iptvapp.ui.concierge.ConciergeActivity.intent(this)) }
+        binding.btnConciergeLand?.setOnClickListener { timelineLauncher.launch(com.iptvapp.ui.concierge.ConciergeActivity.intent(this)) }
         binding.btnCollapsePip?.setOnClickListener { togglePipMode() }
         binding.root.findViewById<android.widget.TextView?>(R.id.btnPipRestore)
             ?.setOnClickListener { togglePipMode() }

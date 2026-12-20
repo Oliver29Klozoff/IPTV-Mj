@@ -63,6 +63,19 @@
             android:contentDescription="Search all providers"
             app:tint="#888888" />
 
+        <!-- MKTV Concierge: ask for something to watch in your own words (ui/concierge). -->
+        <ImageButton
+            android:id="@+id/btnConcierge"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/home_tab_bg"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@android:drawable/sym_action_chat"
+            android:contentDescription="MKTV Concierge: ask for something to watch"
+            app:tint="#8FC1FF" />
+
         <ImageButton
             android:id="@+id/btnRefresh"
             android:contentDescription="Refresh"

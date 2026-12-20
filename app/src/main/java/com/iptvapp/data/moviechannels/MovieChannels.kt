@@ -1620,6 +1620,8 @@ class MovieChannels @Inject constructor(
         val added: Long,
         val is4k: Boolean,
         val verdict: SmartRules.Verdict,
+        /** Running time in seconds: null when never looked up, 0 when the provider doesn't say. */
+        val runtimeSec: Int? = null,
     )
 
     /**
@@ -1650,6 +1652,7 @@ class MovieChannels @Inject constructor(
         details.use(provider)
         loadRuntimes(provider)
         val learned = runtimesLock.withLock { HashMap(years) }
+        val lengths = runtimesLock.withLock { HashMap(runtimes) }
         val currentYear = java.time.LocalDate.ofEpochDay(today()).year
         val us = usOnly
         val genreCache = HashMap<String, Set<String>>()
@@ -1682,7 +1685,7 @@ class MovieChannels @Inject constructor(
             val v = rules.verdict(facts)
             if (v == SmartRules.Verdict.NO) return
             val m = SmartMovie(key, serverIndex, serverKey, providerName, streamId, name.trim(), icon, ext, year, rating,
-                addedRaw?.trim()?.toLongOrNull() ?: 0L, MovieGenres.is4k(category), v)
+                addedRaw?.trim()?.toLongOrNull() ?: 0L, MovieGenres.is4k(category), v, lengths[key]?.takeIf { it >= 0 })
             val film = MovieGenres.sameFilmKey(name).ifEmpty { "#$key" }
             when (v) {
                 SmartRules.Verdict.MATCH -> { val held = best[film]; if (held == null || better(m, held)) best[film] = m }
@@ -1820,6 +1823,16 @@ class MovieChannels @Inject constructor(
         val provider = repository.movieChannelProvider() ?: return@withContext emptyList()
         details.use(provider)
         details.searchNames(query, actors, limit)
+    }
+
+    /**
+     * The cast of each of [keys] ([SmartRules.movieKey]) as already looked up on this login; a movie
+     * not looked up yet is missing from the answer. Asks the provider nothing.
+     */
+    suspend fun castOf(keys: Collection<String>): Map<String, List<String>> = withContext(Dispatchers.IO) {
+        val provider = repository.movieChannelProvider() ?: return@withContext emptyMap()
+        details.use(provider)
+        keys.mapNotNull { k -> details.get(k)?.takeUnless { it.failed }?.let { k to it.actors } }.toMap()
     }
 
     /** Whether [nameKey] is known as an actor or a director (null: not seen yet). */

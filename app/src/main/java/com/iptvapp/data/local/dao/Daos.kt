@@ -229,6 +229,11 @@ interface CategoryDao {
 
 @Dao
 interface VodDao {
+    // Concierge: movies this profile has started or watched, and its favorites (ids and names only).
+    @Query("SELECT -1 AS serverIndex, streamId AS id, name FROM vod_streams WHERE watchedMs > 0 OR lastWatchedAt > 0")
+    suspend fun watchedRefs(): List<com.iptvapp.data.local.entities.TitleRef>
+    @Query("SELECT -1 AS serverIndex, streamId AS id, name FROM vod_streams WHERE isFavorite = 1")
+    suspend fun favoriteRefs(): List<com.iptvapp.data.local.entities.TitleRef>
     @Query("SELECT * FROM vod_streams ORDER BY added DESC, name ASC")
     fun getAllVodRaw(): Flow<List<VodEntity>>
     // Large lists: Room implements the *Raw query; callers use the wrapper, which re-reads a
@@ -413,6 +418,9 @@ data class VodUserData(val streamId: Int, val isFavorite: Boolean, val watchedMs
 
 @Dao
 interface SeriesDao {
+    // Concierge: shown series a page at a time, by id (no whole-catalog read).
+    @Query("SELECT * FROM series WHERE isHidden = 0 AND seriesId > :after ORDER BY seriesId LIMIT :limit")
+    suspend fun page(after: Int, limit: Int): List<SeriesEntity>
     // Interactive Screensaver: a random handful of shown series that have a cover.
     @Query("SELECT * FROM series WHERE isHidden = 0 AND cover IS NOT NULL AND cover != '' ORDER BY RANDOM() LIMIT :limit")
     suspend fun randomWithArt(limit: Int): List<SeriesEntity>
@@ -1174,6 +1182,11 @@ interface MergedVodDao {
     suspend fun getUserData(): List<MergedVodUserData>
     @Query("SELECT * FROM merged_vod WHERE isFavorite = 1 AND isHidden = 0 ORDER BY name ASC")
     fun getAllFavorites(): Flow<List<MergedVodEntity>>
+    // Concierge: other providers' movies started or watched, and their favorites.
+    @Query("SELECT serverIndex, streamId AS id, name FROM merged_vod WHERE watchedMs > 0")
+    suspend fun watchedRefs(): List<com.iptvapp.data.local.entities.TitleRef>
+    @Query("SELECT serverIndex, streamId AS id, name FROM merged_vod WHERE isFavorite = 1")
+    suspend fun favoriteRefs(): List<com.iptvapp.data.local.entities.TitleRef>
     @Query("SELECT * FROM merged_vod WHERE isFavorite = 1 AND favoriteFolderId = :folderId AND isHidden = 0 ORDER BY name ASC")
     fun getFavoritesInFolder(folderId: Int): Flow<List<MergedVodEntity>>
     @Query("SELECT * FROM merged_vod WHERE isFavorite = 1 AND favoriteFolderId IS NULL AND isHidden = 0 ORDER BY name ASC")
@@ -1261,6 +1274,9 @@ interface MergedSeriesDao {
     suspend fun getUserData(): List<MergedSeriesUserData>
     @Query("SELECT * FROM merged_series WHERE isFavorite = 1 AND isHidden = 0 ORDER BY name ASC")
     fun getAllFavorites(): Flow<List<MergedSeriesEntity>>
+    // Concierge: shown series a page at a time.
+    @Query("SELECT * FROM merged_series WHERE isHidden = 0 ORDER BY serverIndex, seriesId LIMIT :limit OFFSET :offset")
+    suspend fun page(offset: Int, limit: Int): List<MergedSeriesEntity>
     // Hide-individual-show support, same shape as SeriesDao's hide/unhide/getHidden.
     @Query("UPDATE merged_series SET isHidden = 1 WHERE serverIndex = :serverIndex AND seriesId IN (:seriesIds)")
     suspend fun bulkSetHidden(serverIndex: Int, seriesIds: List<Int>)

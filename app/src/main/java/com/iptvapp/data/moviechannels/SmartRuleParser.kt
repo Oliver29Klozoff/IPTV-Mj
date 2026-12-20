@@ -153,6 +153,18 @@ object SmartRuleParser {
         return Result(rules, understood.distinct(), leftover.distinct(), notes.distinct())
     }
 
+    /**
+     * The genre ids [text] names ("funny", "sci-fi", "comedies", "westerns"), in [MovieGenres] order,
+     * without Christmas or Classics (neither is a genre rule). Used by the Concierge for "no horror".
+     */
+    fun genresIn(text: String): List<String> {
+        val lower = text.lowercase(Locale.US)
+        val out = ArrayList<String>()
+        for ((r, id) in genreSynonyms) if (r.containsMatchIn(lower)) out += id
+        for (g in MovieGenres.ALL) if (g.id != MovieGenres.CHRISTMAS && g.id != "classics" && g.category.containsMatchIn(lower)) out += g.id
+        return out.distinct()
+    }
+
     /** Names in "A or B", "A and B", "A, B": the list, and whether they were joined by "and" only. */
     private fun names(raw: String): Pair<List<String>, Boolean> {
         val parts = raw.split(Regex("""(?i)\s*(?:,|\bor\b|\band\b|&)\s*""")).map { it.trim() }.filter { it.isNotEmpty() }

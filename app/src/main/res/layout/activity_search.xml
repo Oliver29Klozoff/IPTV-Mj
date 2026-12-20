@@ -64,10 +64,31 @@
             android:contentDescription="@string/search_voice_description"
             android:focusable="true"
             android:nextFocusLeft="@id/etSearch"
-            android:nextFocusRight="@id/btnVoiceSearch"
+            android:nextFocusRight="@+id/btnSearchConcierge"
             android:scaleType="center"
             android:src="@drawable/ic_mic"
             app:tint="@color/rack_text" />
+
+        <!-- MKTV Concierge: the same words read as a request ("funny movies from the 90s"). -->
+        <Button
+            android:id="@+id/btnSearchConcierge"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginEnd="6dp"
+            app:backgroundTint="@null"
+            android:background="@drawable/home_tab_bg"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:contentDescription="Ask MKTV Concierge"
+            android:fontFamily="@font/barlow_condensed_bold"
+            android:letterSpacing="0.08"
+            android:nextFocusLeft="@id/btnVoiceSearch"
+            android:nextFocusRight="@id/btnSearchConcierge"
+            android:text="✦ ASK"
+            android:textColor="@color/rack_text"
+            android:textSize="16sp" />
 
         <ProgressBar
             android:id="@+id/searchProgress"

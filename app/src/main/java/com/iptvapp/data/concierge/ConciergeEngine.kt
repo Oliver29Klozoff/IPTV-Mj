@@ -1,0 +1,508 @@
+package com.iptvapp.data.concierge
+
+import com.iptvapp.data.concierge.ConciergeMatch.Fit
+import com.iptvapp.data.concierge.ConciergeQuery.ContentType
+import com.iptvapp.data.concierge.ConciergeQuery.Goal
+import com.iptvapp.data.concierge.ConciergeQuery.TimeWindow
+import com.iptvapp.data.local.IptvDatabase
+import com.iptvapp.data.local.PreferencesManager
+import com.iptvapp.data.local.entities.ChannelEntity
+import com.iptvapp.data.local.entities.EpgEntity
+import com.iptvapp.data.local.entities.MergedChannelEntity
+import com.iptvapp.data.local.entities.MergedVodEntity
+import com.iptvapp.data.local.entities.VodEntity
+import com.iptvapp.data.moviechannels.MovieChannels
+import com.iptvapp.data.moviechannels.MovieGenres
+import com.iptvapp.data.moviechannels.SmartRules
+import com.iptvapp.data.profile.KidsGuard
+import com.iptvapp.data.repository.XtreamRepository
+import com.iptvapp.data.search.SearchHit
+import com.iptvapp.data.search.UniversalSearch
+import com.iptvapp.util.CategoryLanguage
+import com.iptvapp.util.GameAlerts
+import com.iptvapp.util.SportsFinder
+import com.iptvapp.util.SportsMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Provider
+import javax.inject.Singleton
+
+/**
+ * Runs a [ConciergeQuery] against what this device already has: the movie and series lists of
+ * every provider, the TV guide, Movie Channels and the active profile's favorites and history.
+ * Kids profiles, US ONLY, Not Interested and hidden channels apply as everywhere else. Catalogs
+ * are read a page at a time; the provider is asked nothing unless the viewer taps "Check more"
+ * (bounded by Smart Channels' daily allowance). Nothing leaves the device.
+ */
+@Singleton
+class ConciergeEngine @Inject constructor(
+    private val repository: XtreamRepository,
+    private val db: IptvDatabase,
+    private val prefs: PreferencesManager,
+    private val search: UniversalSearch,
+    private val movieChannels: Provider<MovieChannels>,
+) {
+    /** One result. [facts] and [reasons] are shown under the title; [remind] is set for reminder results. */
+    data class Card(
+        val hit: SearchHit,
+        val facts: List<String> = emptyList(),
+        val reasons: List<String> = emptyList(),
+        val remind: Remind? = null,
+        /** Plain-search results read their detail line the way Search shows it. */
+        val searchStyle: Boolean = false,
+    ) {
+        val title: String get() = hit.title
+    }
+
+    data class Remind(val serverIndex: Int, val streamId: Int, val channelName: String, val title: String, val startMs: Long, val stopMs: Long)
+
+    /** Asking the provider about more movies (their cast, genres and running times), only when the viewer taps it. */
+    data class LookUp(val count: Int, internal val scan: MovieChannels.SmartScan)
+
+    enum class AlertKind { TEAM, SHOW }
+
+    /** A standing alert the viewer may turn on (every game of a team, or every airing of a show). */
+    data class AlertOffer(val kind: AlertKind, val name: String, val alreadyOn: Boolean)
+
+    data class Answer(
+        val cards: List<Card>,
+        /** Plain-words notes: what couldn't be told, what wasn't searched and why. */
+        val lines: List<String>,
+        val lookUp: LookUp? = null,
+        /** [Goal.CREATE_CHANNEL]: the rules the Smart Channel builder opens with (never saved here). */
+        val channelRules: SmartRules? = null,
+        val alertOffer: AlertOffer? = null,
+        /** Why there are no results, when there are none. */
+        val empty: String? = null,
+    )
+
+    suspend fun answer(q: ConciergeQuery, nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Answer =
+        withContext(Dispatchers.IO) {
+            when (q.goal) {
+                Goal.REMIND -> remind(q, nowMs)
+                Goal.CREATE_CHANNEL -> channel(q)
+                Goal.FIND -> find(q, nowMs, zone)
+            }
+        }
+
+    /** Looks up [l]'s movies (up to [MAX_LOOKUPS], within the daily allowance). Returns how many were looked up. */
+    suspend fun lookUp(l: LookUp): Int = movieChannels.get().learnSmart(l.scan, MAX_LOOKUPS)
+
+    // ── Find ─────────────────────────────────────────────────────────────────
+
+    private suspend fun find(q: ConciergeQuery, nowMs: Long, zone: ZoneId): Answer {
+        // Only words: the ordinary search, everywhere (it finds channels, programmes and Movie Channels too).
+        if (!q.hasFilters && !q.words.isNullOrBlank() && q.excludeWords.isEmpty()) return plainSearch(q.words, nowMs)
+        val kinds = q.lookIn()
+        val cards = ArrayList<Card>()
+        val lines = ArrayList<String>()
+        var lookUp: LookUp? = null
+        val guard = KidsGuard.forActive(db, prefs.kidsSafeMode.first())
+        if (ContentType.LIVE in kinds) {
+            if (q.needsCatalogFacts) {
+                lines += "The TV guide doesn't list genres, years, ratings, running times or cast, so live TV isn't included for this. Remove those filters to see the guide."
+            } else {
+                val live = live(q, nowMs, zone, guard)
+                cards += live.first
+                lines += live.second
+            }
+        }
+        if (ContentType.MOVIES in kinds) {
+            val m = movies(q, guard, emptyList())
+            cards += m.cards
+            lines += m.lines
+            lookUp = m.lookUp
+        }
+        if (ContentType.SERIES in kinds) {
+            if (q.hasPeople || q.hasRuntime) {
+                lines += "Cast and running times are only known for movies, so series aren't included."
+            } else {
+                val s = series(q, guard)
+                cards += s.first
+                lines += s.second
+            }
+        }
+        if (q.unwatched && ContentType.LIVE in kinds && !q.needsCatalogFacts) lines += "“Not watched yet” is for movies and series; live TV isn't filtered by it."
+        val empty = if (cards.isEmpty()) "Nothing matches all of these filters. Remove one above, or start over." else null
+        return Answer(cards, lines.distinct(), lookUp, empty = empty)
+    }
+
+    private suspend fun plainSearch(words: String, nowMs: Long): Answer {
+        val local = try { search.search(words, nowMs) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            emptyList()
+        }
+        val channels = try { search.movieChannelHits(words, nowMs) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            UniversalSearch.MovieChannelResults(emptyList(), 0)
+        }
+        val ranked = UniversalSearch.rank(local + channels.hits, words).take(MAX_PLAIN)
+        val lines = ArrayList<String>()
+        if (channels.pending > 0) lines += "${channels.pending} Movie Channel schedules weren't ready yet; try again in a moment to search them too."
+        return Answer(ranked.map { Card(it, reasons = listOf("Title match"), searchStyle = true) }, lines,
+            empty = if (ranked.isEmpty()) "Nothing called “$words” was found on any of your providers." else null)
+    }
+
+    // ── Movies ───────────────────────────────────────────────────────────────
+
+    private data class MovieResult(val cards: List<Card>, val lines: List<String>, val lookUp: LookUp?, val total: Int)
+
+    private suspend fun movies(q: ConciergeQuery, guard: KidsGuard?, extraActors: List<String>): MovieResult {
+        val mc = movieChannels.get()
+        val rules = q.movieRules(extraActors)
+        val scan = mc.scanSmart(rules)
+        val servers = repository.movieChannelExtraServers()
+        val keyOfServer = servers.associate { it.index to it.key }
+        fun keyOf(serverIndex: Int, id: Int) = if (serverIndex < 0) "v$id" else keyOfServer[serverIndex]?.let { SmartRules.movieKey(it, id) }
+        val notInterested = mc.excludedMovies().filter { it.listed }
+        val niIds = notInterested.map { it.streamId }.toHashSet()
+        val niFilms = notInterested.map { it.filmKey }.filter { it.isNotEmpty() }.toHashSet()
+        val watched = if (q.unwatched) db.vodDao().watchedRefs() + db.mergedVodDao().watchedRefs() else emptyList()
+        val watchedKeys = watched.mapNotNull { keyOf(it.serverIndex, it.id) }.toHashSet()
+        val watchedFilms = watched.map { MovieGenres.sameFilmKey(it.name) }.filter { it.isNotEmpty() }.toHashSet()
+        val favorites = db.vodDao().favoriteRefs() + db.mergedVodDao().favoriteRefs()
+        val favKeys = favorites.mapNotNull { keyOf(it.serverIndex, it.id) }.toHashSet()
+        val primary = prefs.serverNickname.first().ifBlank { "Primary" }
+
+        val kept = ArrayList<MovieChannels.SmartMovie>()
+        val noLength = ArrayList<MovieChannels.SmartMovie>()
+        var lengthMissing = 0
+        for (m in scan.matches) {
+            yield()
+            val film = MovieGenres.sameFilmKey(m.name)
+            if ((m.serverIndex < 0 && m.streamId in niIds) || film in niFilms) continue
+            if (q.unwatched && (m.key in watchedKeys || film in watchedFilms)) continue
+            if (q.favoritesOnly && m.key !in favKeys) continue
+            when (ConciergeMatch.runtimeFit(q, m.runtimeSec)) {
+                Fit.YES -> kept += m
+                Fit.NO -> Unit
+                Fit.UNKNOWN -> if (m.runtimeSec == null) noLength += m else lengthMissing++
+            }
+        }
+        // Favorites first, then the scan's own order (best rated, newest).
+        val ordered = kept.sortedBy { if (it.key in favKeys) 0 else 1 }
+        val reason = ConciergeMatch.movieReason(q)
+        val cards = ArrayList<Card>()
+        for (m in ordered) {
+            if (cards.size >= ConciergeMatch.MAX_SHOWN) break
+            val fav = m.key in favKeys
+            val hit = if (m.serverIndex < 0) {
+                SearchHit.Movie(VodEntity(m.streamId, m.name, m.icon, null, m.rating?.toString(), m.ext, null, isFavorite = fav), null, primary)
+            } else {
+                SearchHit.Movie(null, MergedVodEntity(m.serverIndex, m.streamId, m.name, m.icon, m.providerName, null, null,
+                    m.rating?.toString(), m.ext, null, isFavorite = fav), m.providerName)
+            }
+            if (guard != null && !guard.allows(hit)) continue
+            cards += Card(hit,
+                facts = listOfNotNull(m.year?.toString(), ConciergeMatch.runtimeText(m.runtimeSec), ConciergeMatch.ratingText(m.rating), hit.provider),
+                reasons = listOfNotNull(reason, if (fav) "In your favorites" else null))
+        }
+        val lines = ArrayList<String>()
+        if (ordered.size > cards.size) lines += "Showing ${cards.size} of ${ordered.size} matching movies, best rated first."
+        if (scan.pending > 0) lines += "${scan.pending} more movies might match once their details are checked."
+        if (noLength.isNotEmpty()) lines += "${noLength.size} more match everything else, but their running time hasn't been checked yet."
+        if (lengthMissing > 0) lines += "$lengthMissing more don't list a running time, so they're left out."
+        if (scan.missing > 0) lines += "${scan.missing} can't be told: their provider doesn't list enough about them."
+        if (q.unwatched && watched.isEmpty()) lines += "Nothing has been watched in this profile yet, so every match counts as not watched."
+        val toLookUp = (scan.toLookUp + noLength.sortedByDescending { it.rating ?: 5.0 }).distinctBy { it.key }.take(MAX_TO_LOOK_UP)
+        val lookUp = if (toLookUp.isEmpty() || mc.smartLookupsLeft() <= 0) null
+            else LookUp(minOf(MAX_LOOKUPS, toLookUp.size), scan.copy(toLookUp = toLookUp))
+        if (toLookUp.isNotEmpty() && lookUp == null) lines += "Today's checks with your provider are used up; more movies can be checked tomorrow."
+        return MovieResult(cards, lines, lookUp, ordered.size)
+    }
+
+    // ── Series ───────────────────────────────────────────────────────────────
+
+    private suspend fun series(q: ConciergeQuery, guard: KidsGuard?): Pair<List<Card>, List<String>> {
+        val year = java.time.LocalDate.now().year
+        val englishOnly = prefs.englishOnlyMovies.first()
+        val categories = repository.getSeriesCategories().first()
+        val catNames = categories.associate { it.categoryId to it.categoryName }
+        val english = if (englishOnly) categories.filter { CategoryLanguage.isEnglish(it.categoryName) }.map { it.categoryId }.toSet().ifEmpty { null } else null
+        val primary = prefs.serverNickname.first().ifBlank { "Primary" }
+        data class Found(val card: SearchHit.Series, val rating: Double?, val fav: Boolean)
+        val found = ArrayList<Found>()
+        var total = 0
+        var unknown = 0
+        var unwatchedUnknown = 0
+        fun keep(f: Found) {
+            total++
+            found += f
+            // Bounded: only the best are ever drawn, so the rest needn't be held.
+            if (found.size > KEEP_WHILE_SCANNING) {
+                val best = found.sortedWith(compareBy<Found>({ if (it.fav) 0 else 1 }, { -(it.rating ?: -1.0) })).take(ConciergeMatch.MAX_SHOWN)
+                found.clear(); found += best
+            }
+        }
+        var after = 0
+        while (true) {
+            yield()
+            val page = db.seriesDao().page(after, PAGE)
+            if (page.isEmpty()) break
+            for (s in page) {
+                if (english != null && s.categoryId !in english) continue
+                val facts = ConciergeMatch.SeriesFacts(s.name, s.genre, catNames[s.categoryId], s.rating, s.isFavorite, s.watchedMs > 0 || s.lastWatchedAt > 0)
+                when (ConciergeMatch.seriesFit(q, facts, year)) {
+                    Fit.YES -> {
+                        val hit = SearchHit.Series(s, null, primary)
+                        if (guard == null || guard.allows(hit)) keep(Found(hit, com.iptvapp.data.moviechannels.MovieFacts.rating10(s.rating), s.isFavorite))
+                    }
+                    Fit.UNKNOWN -> unknown++
+                    Fit.NO -> Unit
+                }
+            }
+            after = page.last().seriesId
+            if (page.size < PAGE) break
+        }
+        var offset = 0
+        while (true) {
+            yield()
+            val page = db.mergedSeriesDao().page(offset, PAGE)
+            if (page.isEmpty()) break
+            for (s in page) {
+                if (englishOnly && !CategoryLanguage.isEnglish(s.categoryName)) continue
+                val facts = ConciergeMatch.SeriesFacts(s.name, s.genre, s.categoryName, s.rating, s.isFavorite, watched = null)
+                when (ConciergeMatch.seriesFit(q, facts, year)) {
+                    Fit.YES -> {
+                        val hit = SearchHit.Series(null, s, s.serverNickname)
+                        if (guard == null || guard.allows(hit)) keep(Found(hit, com.iptvapp.data.moviechannels.MovieFacts.rating10(s.rating), s.isFavorite))
+                    }
+                    Fit.UNKNOWN -> if (q.unwatched && ConciergeMatch.seriesFit(q.copy(unwatched = false), facts, year) == Fit.YES) unwatchedUnknown++ else unknown++
+                    Fit.NO -> Unit
+                }
+            }
+            offset += page.size
+            if (page.size < PAGE) break
+        }
+        val best = found.sortedWith(compareBy<Found>({ if (it.fav) 0 else 1 }, { -(it.rating ?: -1.0) })).take(ConciergeMatch.MAX_SHOWN)
+        val reason = ConciergeMatch.movieReason(q)
+        val cards = best.map { f ->
+            Card(f.card, facts = listOfNotNull("Series", f.rating?.let { ConciergeMatch.ratingText(it) }, f.card.provider),
+                reasons = listOfNotNull(reason, if (f.fav) "In your favorites" else null))
+        }
+        val lines = ArrayList<String>()
+        if (total > cards.size) lines += "Showing ${cards.size} of $total matching series, best rated first."
+        if (unknown > 0) lines += "$unknown series can't be told: their provider doesn't list the genre, year or rating asked for."
+        if (unwatchedUnknown > 0) lines += "$unwatchedUnknown series from your other providers are left out: MKTV doesn't record watching for them."
+        return cards to lines
+    }
+
+    // ── Live TV (the guide) ──────────────────────────────────────────────────
+
+    private suspend fun live(q: ConciergeQuery, nowMs: Long, zone: ZoneId, guard: KidsGuard?): Pair<List<Card>, List<String>> {
+        val window = (if (q.time == TimeWindow.ANY) TimeWindow.NOW else q.time).range(nowMs, zone)
+        val lines = ArrayList<String>()
+        if (db.epgDao().getEpgCount() == 0) {
+            return emptyList<Card>() to listOf("The TV guide hasn't downloaded, so nothing on TV can be shown yet. Fix My MKTV can download it again.")
+        }
+        val guideEnd = listOfNotNull(db.epgDao().getNewestEpgStopTimestamp(-1)).map { ms(it) }.maxOrNull() ?: 0L
+        if (guideEnd in 1 until window.last) {
+            lines += "Your TV guide only runs until ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(guideEnd))}, so later programmes can't be shown."
+        }
+        val favMain = db.channelDao().getFavoriteChannels().first()
+        val favMerged = db.mergedChannelDao().getAllFavorites().first()
+        val favIds = favMain.map { -1 to it.streamId }.toHashSet() + favMerged.map { it.serverIndex to it.streamId }
+        val rows = ArrayList<Pair<EpgEntity, String?>>()  // programme, why it was picked
+        val games = HashMap<Pair<Int, Int>, String>()
+        if (q.sports || (!q.favoritesOnly && q.words == null)) {
+            val preferred = SportsFinder.decodePreferred(prefs.sportsPreferredNetworks.first())
+            val hours = (((window.last - nowMs) / 3_600_000L) + 1).toInt().coerceIn(1, GameAlerts.AHEAD_HOURS)
+            SportsFinder.find(db, hours, preferred)
+                .filter { it.stopMs > window.first && it.startMs <= window.last }
+                .filter { g -> q.words == null || SportsMode.titleHasTeam(g.title, q.words) || ConciergeMatch.titleFits(q, g.title) }
+                .forEach { g -> games[g.channel.serverIndex to g.channel.streamId] = g.league }
+        }
+        when {
+            q.words != null -> {
+                db.epgDao().searchProgramTitles(q.words, window.first / 1000, window.last / 1000)
+                    .filter { ms(it.stopTimestamp) > window.first && ms(it.startTimestamp) <= window.last && ConciergeMatch.titleFits(q, it.title) }
+                    .forEach { rows += it to "“${q.words}” in the title" }
+            }
+            else -> {
+                if (!q.sports) {
+                    favMain.map { it.streamId }.chunked(500).forEach { ids ->
+                        db.epgDao().getProgramsBetween(ids, -1, window.first, window.last).forEach { rows += it to "On a favorite channel" }
+                    }
+                    favMerged.groupBy { it.serverIndex }.forEach { (idx, list) ->
+                        list.map { it.streamId }.chunked(500).forEach { ids ->
+                            db.epgDao().getProgramsBetween(ids, idx, window.first, window.last).forEach { rows += it to "On a favorite channel" }
+                        }
+                    }
+                    if (favMain.isEmpty() && favMerged.isEmpty()) {
+                        lines += if (q.favoritesOnly) "You haven't starred any channels yet. Star a channel to make it a favorite."
+                            else "Star your favorite channels and I'll pick from them too. For now, here are the games."
+                    }
+                }
+                if (!q.favoritesOnly || q.sports) {
+                    games.keys.groupBy { it.first }.forEach { (idx, keys) ->
+                        keys.map { it.second }.chunked(500).forEach { ids ->
+                            db.epgDao().getProgramsBetween(ids, idx, window.first, window.last)
+                                .filter { e -> SportsFinder.leagueOf(e.title) != null || games.containsKey(idx to e.streamId) }
+                                .forEach { rows += it to "Live game" }
+                        }
+                    }
+                }
+            }
+        }
+        // Channels for every programme, looked up once; hidden ones drop out.
+        val mainIds = rows.filter { it.first.serverIndex == -1 }.map { it.first.streamId }.distinct()
+        val mains = mainIds.chunked(900).flatMap { db.channelDao().getChannelsByIds(it) }.associateBy { it.streamId }
+        val merged = HashMap<Pair<Int, Int>, MergedChannelEntity>()
+        rows.filter { it.first.serverIndex != -1 }.groupBy { it.first.serverIndex }.forEach { (idx, list) ->
+            list.map { it.first.streamId }.distinct().chunked(900).forEach { ids ->
+                db.mergedChannelDao().getByServerAndIds(idx, ids).forEach { merged[idx to it.streamId] = it }
+            }
+        }
+        val primary = prefs.serverNickname.first().ifBlank { "Primary" }
+        val seen = HashSet<String>()
+        val cards = ArrayList<Pair<Card, Long>>()
+        for ((e, why) in rows.sortedBy { ms(it.first.startTimestamp) }) {
+            val ch: ChannelEntity? = if (e.serverIndex == -1) mains[e.streamId] else null
+            val mc: MergedChannelEntity? = if (e.serverIndex != -1) merged[e.serverIndex to e.streamId] else null
+            if (ch == null && mc == null) continue
+            if (ch?.isHidden == true || mc?.isHidden == true) continue
+            val start = ms(e.startTimestamp)
+            val stop = ms(e.stopTimestamp)
+            if (q.sports && SportsFinder.leagueOf(e.title) == null && !games.containsKey(e.serverIndex to e.streamId)) continue
+            if (!seen.add("${e.serverIndex}:${e.streamId}:$start:${e.title.trim().lowercase()}")) continue
+            val kind = if (start <= nowMs && stop > nowMs) SearchHit.Kind.ON_NOW else SearchHit.Kind.UPCOMING
+            if (stop <= nowMs) continue
+            val hit = SearchHit.Program(ch, mc, e.title, start, stop, kind, mc?.serverNickname ?: primary)
+            if (guard != null && !guard.allows(hit)) continue
+            val reasons = ArrayList<String>()
+            why?.let { reasons += it }
+            val key = e.serverIndex to e.streamId
+            if (key in favIds && why != "On a favorite channel") reasons += "On a favorite channel"
+            SportsFinder.leagueOf(e.title)?.let { if ("Live game" !in reasons) reasons += "Game · $it" else reasons[reasons.indexOf("Live game")] = "Game · $it" }
+            if (e.isNewEpisode == true) reasons += "New episode"
+            val sort = (if (kind == SearchHit.Kind.ON_NOW) 0L else start) + (if (key in favIds) 0L else 1L)
+            cards += Card(hit, facts = listOf(hit.channelName), reasons = reasons) to sort
+        }
+        val shown = cards.sortedBy { it.second }.map { it.first }
+        if (shown.size > MAX_LIVE) lines += "Showing the first $MAX_LIVE of ${shown.size} programmes."
+        if (shown.isEmpty() && q.words != null) lines += "Nothing with “${q.words}” in its title is in the guide for ${q.time.label.lowercase().ifEmpty { "now" }}."
+        return shown.take(MAX_LIVE) to lines
+    }
+
+    // ── Reminders ────────────────────────────────────────────────────────────
+
+    private suspend fun remind(q: ConciergeQuery, nowMs: Long): Answer {
+        val target = q.remindAbout?.trim().orEmpty()
+        if (target.isEmpty()) return Answer(emptyList(), emptyList(), empty = "Say a team or a show to be reminded about.")
+        val guard = KidsGuard.forActive(db, prefs.kidsSafeMode.first())
+        val preferred = SportsFinder.decodePreferred(prefs.sportsPreferredNetworks.first())
+        val games = SportsFinder.find(db, GameAlerts.AHEAD_HOURS, preferred).filter { SportsMode.titleHasTeam(it.title, target) }
+        val primary = prefs.serverNickname.first().ifBlank { "Primary" }
+        val cards = ArrayList<Card>()
+        val taken = HashSet<String>()
+        suspend fun channelOf(serverIndex: Int, streamId: Int): Pair<ChannelEntity?, MergedChannelEntity?>? =
+            if (serverIndex == -1) db.channelDao().getChannelsByIds(listOf(streamId)).firstOrNull()?.takeUnless { it.isHidden }?.let { it to null }
+            else db.mergedChannelDao().getByServerAndIds(serverIndex, listOf(streamId)).firstOrNull()?.takeUnless { it.isHidden }?.let { null to it }
+        for (g in games.sortedBy { it.startMs }.take(MAX_REMIND)) {
+            val (ch, mc) = channelOf(g.channel.serverIndex, g.channel.streamId) ?: continue
+            val kind = if (g.isLive(nowMs)) SearchHit.Kind.ON_NOW else SearchHit.Kind.UPCOMING
+            val hit = SearchHit.Program(ch, mc, g.title, g.startMs, g.stopMs, kind, mc?.serverNickname ?: primary)
+            if (guard != null && !guard.allows(hit)) continue
+            taken += "${g.title.lowercase()}@${g.startMs}"
+            cards += Card(hit, facts = listOf(hit.channelName), reasons = listOf("Game · ${g.league}"),
+                remind = Remind(g.channel.serverIndex, g.channel.streamId, hit.channelName, g.title, g.startMs, g.stopMs))
+        }
+        if (games.isEmpty()) {
+            val nowSec = nowMs / 1000
+            val rows = db.epgDao().searchProgramTitles(target, nowSec, nowSec + REMIND_DAYS * 86_400)
+            // The next airing of each title on each channel.
+            val next = rows.filter { ms(it.stopTimestamp) > nowMs }.groupBy { "${it.serverIndex}:${it.streamId}:${it.title.trim().lowercase()}" }
+                .values.map { list -> list.minBy { ms(it.startTimestamp) } }.sortedBy { ms(it.startTimestamp) }
+            for (e in next) {
+                if (cards.size >= MAX_REMIND) break
+                val start = ms(e.startTimestamp)
+                if (!taken.add("${e.title.lowercase()}@$start")) continue
+                val (ch, mc) = channelOf(e.serverIndex, e.streamId) ?: continue
+                val kind = if (start <= nowMs) SearchHit.Kind.ON_NOW else SearchHit.Kind.UPCOMING
+                val hit = SearchHit.Program(ch, mc, e.title, start, ms(e.stopTimestamp), kind, mc?.serverNickname ?: primary)
+                if (guard != null && !guard.allows(hit)) continue
+                cards += Card(hit, facts = listOf(hit.channelName), reasons = listOfNotNull(if (e.isNewEpisode == true) "New episode" else null),
+                    remind = Remind(e.serverIndex, e.streamId, hit.channelName, e.title, start, ms(e.stopTimestamp)))
+            }
+        }
+        val team = games.isNotEmpty()
+        val alreadyOn = if (team) {
+            prefs.gameAlerts.first() && SportsMode.parseTeams(prefs.favoriteTeams.first()).any { it.equals(target, ignoreCase = true) }
+        } else {
+            prefs.getShowAlertKeywords().any { it.equals(target, ignoreCase = true) }
+        }
+        val lines = ArrayList<String>()
+        val guideEnd = db.epgDao().getNewestEpgStopTimestamp(-1)?.let { ms(it) } ?: 0L
+        val until = if (guideEnd > 0) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(guideEnd)) else null
+        val empty = when {
+            cards.isNotEmpty() -> null
+            db.epgDao().getEpgCount() == 0 -> "The TV guide hasn't downloaded, so I can't see when “$target” is on. Fix My MKTV can download it again."
+            until != null -> "“$target” isn't in your TV guide between now and $until."
+            else -> "“$target” isn't in your TV guide."
+        }
+        if (cards.isNotEmpty()) lines += "Pick one to be reminded when it starts. Nothing is set until you say so."
+        return Answer(cards, lines, alertOffer = AlertOffer(if (team) AlertKind.TEAM else AlertKind.SHOW, target, alreadyOn), empty = empty)
+    }
+
+    // ── Smart Channel ────────────────────────────────────────────────────────
+
+    private suspend fun channel(q: ConciergeQuery): Answer {
+        val lines = ArrayList<String>()
+        var extra = emptyList<String>()
+        var lookUp: LookUp? = null
+        if (q.favoriteActors) {
+            val servers = repository.movieChannelExtraServers().associate { it.index to it.key }
+            val favorites = db.vodDao().favoriteRefs() + db.mergedVodDao().favoriteRefs()
+            val keyed = favorites.mapNotNull { r ->
+                val k = if (r.serverIndex < 0) "v${r.id}" else servers[r.serverIndex]?.let { SmartRules.movieKey(it, r.id) }
+                k?.let { it to r }
+            }
+            val casts = movieChannels.get().castOf(keyed.map { it.first })
+            extra = ConciergeMatch.favoriteActors(casts.values)
+            when {
+                favorites.isEmpty() -> lines += "You haven't added any movies to your favorites yet, so I can't tell who your favorite actors are. Pick actors in the builder instead."
+                extra.isEmpty() -> lines += "The cast of your favorite movies hasn't been checked yet."
+                else -> lines += "Your favorite actors, from the ${casts.size} favorite movies whose cast is known: ${SmartRules.joinWords(extra, "and")}. Change them in the builder if they're not right."
+            }
+            val unknown = keyed.filter { it.first !in casts }
+            if (unknown.isNotEmpty() && movieChannels.get().smartLookupsLeft() > 0) {
+                val todo = unknown.take(MAX_TO_LOOK_UP).map { (k, r) ->
+                    MovieChannels.SmartMovie(k, r.serverIndex, if (r.serverIndex < 0) "" else servers[r.serverIndex].orEmpty(), "", r.id, r.name, null, "",
+                        null, null, 0L, false, SmartRules.Verdict.PENDING)
+                }
+                lookUp = LookUp(minOf(MAX_LOOKUPS, todo.size), MovieChannels.SmartScan(emptyList(), emptyList(), todo.size, 0, todo, true))
+                lines += "${unknown.size} favorite movies' cast isn't known yet."
+            }
+        }
+        val rules = q.movieRules(extra)
+        if (rules.isEmpty) {
+            return Answer(emptyList(), lines, lookUp, channelRules = null,
+                empty = "Tell me what the channel should play: an actor, a director, a genre, years or a rating. For example “a channel of 80s action movies”.")
+        }
+        // A look at what it would play, from what's known now (the builder checks more).
+        val guard = KidsGuard.forActive(db, prefs.kidsSafeMode.first())
+        val sample = movies(q.copy(goal = Goal.FIND, favoriteActors = false, actors = rules.actors, allActors = rules.allActors), guard, emptyList())
+        lines += "It would play: " + rules.describe() + " Nothing is saved until you press Create in the builder."
+        if (sample.total == 0) lines += "No movie matches yet from what's known; the builder checks more as you look."
+        return Answer(sample.cards.take(SAMPLE), lines + sample.lines.filter { !it.startsWith("Showing") }, lookUp ?: sample.lookUp, channelRules = rules)
+    }
+
+    private fun ms(t: Long) = if (t < 100_000_000_000L) t * 1000L else t
+
+    companion object {
+        /** Movies looked up per "Check more" tap (Smart Channels' daily allowance still caps it). */
+        const val MAX_LOOKUPS = 40
+        const val MAX_TO_LOOK_UP = 200
+        const val MAX_PLAIN = 60
+        const val MAX_LIVE = 60
+        const val MAX_REMIND = 20
+        const val REMIND_DAYS = 7L
+        const val SAMPLE = 12
+        private const val PAGE = 500
+        private const val KEEP_WHILE_SCANNING = 400
+    }
+}
