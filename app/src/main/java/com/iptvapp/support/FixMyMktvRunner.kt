@@ -56,7 +56,7 @@ object FixMyMktvRunner {
         prefs(c).edit().putBoolean(KEY_AUTO, on).apply()
         // Turned on while MKTV is open: this visit gets its check too, not only the next one.
         if (on && started > 0) scheduleAuto(c.applicationContext)
-        // Turned off: a check waiting or still looking stops (a repair already under way finishes).
+        // Turned off: a check waiting or still looking stops (a repair already under way finishes, see autoRun).
         if (!on) { autoJob?.cancel(); autoJob = null }
     }
 
@@ -207,15 +207,19 @@ object FixMyMktvRunner {
             if (try { deps(app).database().recordingDao().countRecordingNow() > 0 } catch (_: Exception) { true }) return null
             // Counted before it runs: a repair cut short by MKTV closing still waits its turn.
             p.edit().putString(KEY_ATTEMPTS, FixMyMktv.attemptsToJson(FixMyMktv.record(attempts, repair, now, Outcome.UNKNOWN))).apply()
-            val result = fix(app, repair, probe = false) ?: return null
-            val after = FixMyMktv.attemptsFromJson(p.getString(KEY_ATTEMPTS, null))
-            p.edit()
-                .putString(KEY_ATTEMPTS, FixMyMktv.attemptsToJson(FixMyMktv.record(after, repair, now, result.outcome)))
-                .putString(KEY_LOG, FixMyMktv.logToJson(FixMyMktv.logFromJson(p.getString(KEY_LOG, null)) +
-                    FixMyMktv.AutoLog(now, repair, result.outcome)))
-                .apply()
-            com.iptvapp.IptvApplication.logPlaybackEvent(app, "FIX MY MKTV AUTO: ${repair.wire} -> ${result.outcome.name}")
-            result
+            // Once started, a repair finishes and its result is saved, even if MKTV closes or the
+            // switch is turned off meanwhile (only the waiting and the looking are cancelled).
+            withContext(kotlinx.coroutines.NonCancellable) {
+                val result = fix(app, repair, probe = false) ?: return@withContext null
+                val after = FixMyMktv.attemptsFromJson(p.getString(KEY_ATTEMPTS, null))
+                p.edit()
+                    .putString(KEY_ATTEMPTS, FixMyMktv.attemptsToJson(FixMyMktv.record(after, repair, now, result.outcome)))
+                    .putString(KEY_LOG, FixMyMktv.logToJson(FixMyMktv.logFromJson(p.getString(KEY_LOG, null)) +
+                        FixMyMktv.AutoLog(now, repair, result.outcome)))
+                    .apply()
+                com.iptvapp.IptvApplication.logPlaybackEvent(app, "FIX MY MKTV AUTO: ${repair.wire} -> ${result.outcome.name}")
+                result
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             null
