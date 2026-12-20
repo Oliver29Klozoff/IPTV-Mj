@@ -219,7 +219,7 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
                 .first { it.state.isFinished }
         }
         return when {
-            finished == null -> true to "The guide is still refreshing. It will finish by itself."
+            finished == null -> true to GUIDE_STILL_RUNNING
             finished.state == androidx.work.WorkInfo.State.SUCCEEDED -> true to "The TV guide was refreshed."
             else -> false to "The guide refresh didn't finish. Their TV service may not be answering."
         }
@@ -302,6 +302,7 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         @Volatile private var wordsWatch: kotlinx.coroutines.Job? = null
 
         const val GUIDE_WAIT_MS = 4 * 60_000L
+        const val GUIDE_STILL_RUNNING = "The guide is still refreshing. It will finish by itself."
         /** SettingsActivity panel order: Personalize, Playback, Providers, Devices, Backup. */
         const val PANEL_PLAYBACK = 1
         const val PANEL_PROVIDERS = 2

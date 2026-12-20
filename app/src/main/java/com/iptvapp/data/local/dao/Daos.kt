@@ -711,6 +711,10 @@ interface EpgDao {
 
 @Dao
 interface RecordingDao {
+    /** Recordings running right now (Fix My MKTV leaves the device alone while one is). */
+    @Query("SELECT COUNT(*) FROM recordings WHERE status = 'RECORDING'")
+    suspend fun countRecordingNow(): Int
+
     @Query("SELECT * FROM recordings WHERE status = 'DONE' ORDER BY scheduledStartMs DESC LIMIT 20")
     suspend fun launcherRecordings(): List<RecordingEntity>
 
