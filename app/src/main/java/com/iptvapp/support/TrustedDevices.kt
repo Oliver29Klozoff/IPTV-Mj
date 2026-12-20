@@ -485,7 +485,8 @@ object TrustedDevices {
                 error = "No connection"
                 null
             } ?: continue
-            if (!d.exists()) { pr.edit().remove("h_${p.inbox}").remove("ha_${p.inbox}").apply(); continue }
+            // Gone (withdrawn, or mid-replacement): stop showing it, but keep the replay watermark.
+            if (!d.exists()) { pr.edit().remove("h_${p.inbox}").apply(); continue }
             val m = mailOf(box, d)
             val body = TrustedHelp.openMail(p.secret, TrustedHelp.Purpose.HEALTH, m, now, DeviceHealth.MAX_AGE_MS) ?: continue
             if (m.sentAtMs < pr.getLong("ha_${p.inbox}", 0L)) continue
