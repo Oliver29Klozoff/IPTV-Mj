@@ -231,9 +231,17 @@ object TrustedHelpers {
         scope.launch { check(app) }
     }
 
-    private fun canNotify(c: Context): Boolean =
-        (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
-            NotificationManagerCompat.from(c).areNotificationsEnabled()
+    /** Whether a help request notification would actually show (permission, app and channel on). */
+    private fun canNotify(c: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 26) {
+            callsChannel(c)
+            val ch = c.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL_CALLS)
+            if (ch == null || ch.importance == NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return true
+    }
 
     private fun callsChannel(c: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
