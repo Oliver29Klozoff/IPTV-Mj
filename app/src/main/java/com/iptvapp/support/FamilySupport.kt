@@ -353,7 +353,10 @@ object FamilySupport {
 object SupportCopy {
     fun allowQuestion(name: String, check: String) =
         "Only allow this if you know $name and you are talking to them right now.\n\n" +
-            "$name will see how MKTV is working and can ask to fix things. Nothing changes unless you say yes. " +
-            "They never see your passwords, your TV service address or what you watch.\n\n" +
+            "Allow Help: $name sees how MKTV is working and can ask to fix things. Nothing changes unless you say yes. " +
+            "They don't see your passwords, your TV service address or what you watch.\n\n" +
+            "Allow Help and Remote Control: they can also move around MKTV for you and run fixes without asking you. " +
+            "They see a picture of MKTV's screen, menus and channels included, with logins and passwords covered. " +
+            "You can turn it off at any time.\n\n" +
             "Check number: $check. $name sees the same number."
 }

@@ -40,6 +40,44 @@ object SupportPlayer {
     fun register(control: Control) { current = WeakReference(control) }
     fun unregister(control: Control) { if (current?.get() === control) current = null }
     fun control(): Control? = current?.get()
+
+    /**
+     * A home screen's mini player (phone Home, TV Home). The screen keeps one of these as a field
+     * (registration is weak) and registers it between onStart and onStop. [restart] loads the
+     * same channel or video again and says whether it could.
+     */
+    class Mini(
+        private val player: () -> androidx.media3.common.Player?,
+        private val showing: () -> Boolean,
+        private val isVod: () -> Boolean,
+        private val restart: () -> Boolean,
+    ) : Control {
+        override fun supportStatus(): Pair<String, Boolean> {
+            val p = player()
+            if (p == null || !showing()) return "Nothing playing" to true
+            return when {
+                p.playerError != null -> "Stopped: playback error (home screen player)" to false
+                p.playbackState == androidx.media3.common.Player.STATE_BUFFERING -> "Loading (home screen player)" to true
+                p.isPlaying -> (if (isVod()) "Playing a movie or episode" else "Playing a live channel") + " on the home screen" to true
+                p.playbackState == androidx.media3.common.Player.STATE_ENDED -> "Finished" to true
+                p.playbackState == androidx.media3.common.Player.STATE_IDLE -> "Stopped (home screen player)" to true
+                else -> "Paused (home screen player)" to true
+            }
+        }
+
+        override fun supportRetry(): Boolean {
+            val p = player() ?: return false
+            if (!showing()) return false
+            // Only paused: carry on. Otherwise load it again.
+            if (p.playbackState == androidx.media3.common.Player.STATE_READY && !p.isPlaying && p.playerError == null) {
+                p.play()
+                return true
+            }
+            return restart()
+        }
+
+        override fun supportReconnect(): Boolean = player() != null && showing() && restart()
+    }
 }
 
 /**

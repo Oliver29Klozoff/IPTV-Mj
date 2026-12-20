@@ -131,6 +131,26 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     // URL the "account in use" toast was last shown for — once per channel, not once per retry.
     private var miniAccountInUseNoticeUrl = ""
     private var miniPlayJob: kotlinx.coroutines.Job? = null
+    /** Family Support's Retry/Reconnect for the mini player; a field, since SupportPlayer holds it weakly. */
+    private val supportMini = com.iptvapp.support.SupportPlayer.Mini(
+        player = { miniPlayer },
+        showing = { currentMiniUrl.isNotEmpty() && !miniHiddenOnHome() },
+        isVod = { currentMiniIsVod },
+        restart = restart@{
+            val p = miniPlayer ?: return@restart false
+            if (currentMiniUrl.isEmpty() || miniHiddenOnHome()) return@restart false
+            miniPlayJob?.cancel()
+            miniRetryCount = 0
+            if (currentMiniIsVod && p.mediaItemCount > 0) {
+                // A video carries on where it was.
+                if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                p.play()
+            } else {
+                startMini(currentMiniUrl)
+            }
+            true
+        },
+    )
     private var epgRefreshJob: kotlinx.coroutines.Job? = null
     private var searchDebounceJob: kotlinx.coroutines.Job? = null
     private var openPlayerJob: kotlinx.coroutines.Job? = null
@@ -974,6 +994,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     override fun onStart() {
         super.onStart()
+        com.iptvapp.support.SupportPlayer.register(supportMini)
         // Runs before a returning player result restarts the mini player: an audio-only session
         // still playing would be a second stream on a one-stream account.
         com.iptvapp.service.AudioOnlyService.stop(this)
@@ -1079,6 +1100,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     override fun onStop() {
         super.onStop()
+        com.iptvapp.support.SupportPlayer.unregister(supportMini)
         // A Full-Screen Live TV start: the player is over this screen now, so it can show again.
         if (binding.root.alpha < 1f) endStartCover()
         // No Home refreshes while hidden; onResume starts them again while Home shows.

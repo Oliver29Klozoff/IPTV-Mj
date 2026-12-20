@@ -1384,6 +1384,29 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
     // reset by playInMiniPlayer() whenever a *new* channel is chosen.
     private var lastReliabilityOutcomeStreamId: Int = -1
     private var miniPlayJob: kotlinx.coroutines.Job? = null
+    /** Family Support's Retry/Reconnect for the mini player; a field, since SupportPlayer holds it weakly. */
+    private val supportMini = com.iptvapp.support.SupportPlayer.Mini(
+        player = { miniPlayer },
+        showing = { currentMiniUrl.isNotEmpty() && !miniListening },
+        isVod = { currentMiniIsVod },
+        restart = restart@{
+            val p = miniPlayer ?: return@restart false
+            if (currentMiniUrl.isEmpty() || miniListening) return@restart false
+            miniPlayJob?.cancel()
+            miniRetryCount = 0
+            if (currentMiniIsVod && p.mediaItemCount > 0) {
+                // A video carries on where it was.
+                if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                p.play()
+            } else {
+                // A live channel rejoins at the live edge.
+                p.setMediaItem(androidx.media3.common.MediaItem.fromUri(currentMiniUrl))
+                p.prepare()
+                p.playWhenReady = true
+            }
+            true
+        },
+    )
     private var epgRefreshJob: kotlinx.coroutines.Job? = null
     // Favorites' EPG data (both the What's On Now strip and each row's own "NOW: X • NEXT: Y"
     // text) only ever loaded once, on entering/reselecting the tab — a card or row kept showing
@@ -2155,6 +2178,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.iptvapp.support.SupportPlayer.register(supportMini)
         // Listening from the mini player carries on while the app is away. Anything else — an
         // audio-only session from the full-screen player, or listening that was stopped from the
         // notification meanwhile — ends here, since the mini player is about to take the stream.
@@ -2202,6 +2226,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
 
     override fun onStop() {
         super.onStop()
+        com.iptvapp.support.SupportPlayer.unregister(supportMini)
         // No Home refreshes while hidden; onResume starts them again on HOME.
         homeRefreshJob?.cancel()
         if (!isChangingConfigurations) {

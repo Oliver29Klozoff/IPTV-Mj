@@ -4909,7 +4909,6 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     override fun onResume() {
         super.onResume()
-        com.iptvapp.support.SupportPlayer.register(this)
         updateSendButton()
         // Back from Settings (Quick Settings, a picture-in-picture trip): the accent may have changed.
         lifecycleScope.launch {
@@ -4934,7 +4933,6 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     }
 
     override fun onPause() {
-        com.iptvapp.support.SupportPlayer.unregister(this)
         clearDisplayMode()
         super.onPause()
         castContext?.sessionManager?.removeSessionManagerListener(castSessionListener, CastSession::class.java)
@@ -8825,6 +8823,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     override fun onStart() {
         super.onStart()
+        // Family Support: on screen counts, not only in front (picture-in-picture, a dialog over it).
+        com.iptvapp.support.SupportPlayer.register(this)
         // Back to a handoff player whose transfer ended meanwhile (put away before it was confirmed,
         // cancelled, timed out): the sender kept playing, so this one closes instead of restarting.
         handoffTx?.let { tx ->
@@ -8909,6 +8909,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     override fun onStop() {
         super.onStop()
+        com.iptvapp.support.SupportPlayer.unregister(this)
         // Half-typed channel number: forgotten, not tuned on the way out.
         cancelDigitTune()
         tuneTrace.cancel()
