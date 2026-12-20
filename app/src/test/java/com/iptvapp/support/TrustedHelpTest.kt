@@ -59,6 +59,10 @@ class TrustedHelpTest {
         assertNotNull(TrustedHelp.open(secret, ring, now + TrustedHelp.RING_MAX_AGE_MS))
         assertNull(TrustedHelp.open(secret, ring, now + TrustedHelp.RING_MAX_AGE_MS + 1))
         assertNull(TrustedHelp.open(secret, ring, now - 3 * 60_000L))
+        val missed = TrustedHelp.open(secret, ring, now + 60 * 60_000L, TrustedHelp.MISSED_MAX_AGE_MS)
+        assertNotNull(missed)
+        assertFalse(missed!!.live(now + 60 * 60_000L))
+        assertTrue(missed.live(now + 60_000L))
     }
 
     @Test

@@ -262,7 +262,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
                 page = ""; render()
             }
             small(if (on) "Hears help requests within seconds, even when MKTV is closed. Shows a small \u201cListening for help requests\u201d notification."
-                else "Off: requests are heard within seconds while MKTV is open, otherwise within about 15 minutes.")
+                else "Off: requests are heard within seconds while MKTV is open. Otherwise you may only see a missed-request notice later.")
         }
     }
 

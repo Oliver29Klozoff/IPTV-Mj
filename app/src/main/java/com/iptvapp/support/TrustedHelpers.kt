@@ -196,20 +196,25 @@ object TrustedHelpers {
         val pairs = helped(app)
         if (pairs.isEmpty()) return@withLock
         try { signedIn() } catch (_: Exception) { return@withLock }
+        // Without notification permission nothing can be shown: leave the calls where they are.
+        if (!canNotify(app)) return@withLock
         val seen = prefs(app).getStringSet(KEY_SEEN, emptySet()).orEmpty().toMutableSet()
         for (p in pairs) {
             val docs = try {
                 withTimeoutOrNull(15_000L) { rings(p.inbox).get(Source.SERVER).await() }?.documents.orEmpty()
             } catch (_: Exception) { emptyList() }
+            // A device has one help session at a time, so a newer call replaces an older one (its
+            // code is gone): only the newest is shown. One too old to join shows as missed.
             var newest: TrustedHelp.Call? = null
+            val now = System.currentTimeMillis()
             for (d in docs) {
                 val ring = TrustedHelp.Ring(d.id, d.getString("n") ?: "", d.getString("c") ?: "", d.getLong("at") ?: 0L)
-                val call = TrustedHelp.open(p.secret, ring, System.currentTimeMillis())
+                val call = TrustedHelp.open(p.secret, ring, now, TrustedHelp.MISSED_MAX_AGE_MS)
                 if (call != null && d.id !in seen && (newest == null || call.sentAtMs > newest.sentAtMs)) newest = call
                 seen += d.id
                 try { d.reference.delete().await() } catch (_: Exception) { }
             }
-            newest?.let { notifyCall(app, p, it) }
+            newest?.let { if (it.live(now)) notifyCall(app, p, it) else notifyMissed(app, p, it) }
         }
         prefs(app).edit().putStringSet(KEY_SEEN, seen.toList().takeLast(200).toSet()).apply()
     }
@@ -219,16 +224,38 @@ object TrustedHelpers {
         scope.launch { check(app) }
     }
 
-    private fun notifyCall(c: Context, p: TrustedHelp.Pair, call: TrustedHelp.Call) {
-        val nm = NotificationManagerCompat.from(c)
-        if (Build.VERSION.SDK_INT >= 33 &&
-            c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    private fun canNotify(c: Context): Boolean =
+        (Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(c).areNotificationsEnabled()
+
+    private fun callsChannel(c: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             val sys = c.getSystemService(NotificationManager::class.java)
             if (sys.getNotificationChannel(CHANNEL_CALLS) == null) {
                 sys.createNotificationChannel(NotificationChannel(CHANNEL_CALLS, "Family help requests", NotificationManager.IMPORTANCE_HIGH))
             }
         }
+    }
+
+    /** A call found too late to join (the backstop check, or a phone that was off). */
+    private fun notifyMissed(c: Context, p: TrustedHelp.Pair, call: TrustedHelp.Call) {
+        callsChannel(c)
+        val open = PendingIntent.getActivity(c, p.secret.hashCode() xor 1, Intent(c, com.iptvapp.ui.support.FamilySupportActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(call.sentAtMs))
+        val n = NotificationCompat.Builder(c, CHANNEL_CALLS)
+            .setSmallIcon(com.iptvapp.R.drawable.ic_notification)
+            .setContentTitle("Missed help request from ${p.label}")
+            .setContentText("They asked for help at $at. Ask them to press Get help again.")
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        try { NotificationManagerCompat.from(c).notify("support_call", p.secret.hashCode(), n) } catch (_: SecurityException) { }
+    }
+
+    private fun notifyCall(c: Context, p: TrustedHelp.Pair, call: TrustedHelp.Call) {
+        val nm = NotificationManagerCompat.from(c)
+        callsChannel(c)
         val open = Intent(c, com.iptvapp.ui.support.FamilySupportActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_JOIN_CODE, call.code)

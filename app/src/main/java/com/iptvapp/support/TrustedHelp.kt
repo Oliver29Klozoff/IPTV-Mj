@@ -19,6 +19,8 @@ import org.json.JSONObject
 object TrustedHelp {
     /** A call is only good while its code is (SupportSession.CODE_MS), less a margin to join in. */
     const val RING_MAX_AGE_MS = 9 * 60_000L
+    /** An older call is still shown, as a missed request, for this long. */
+    const val MISSED_MAX_AGE_MS = 24 * 60 * 60_000L
     private val SALT = "MKTV trusted helper v1".toByteArray(Charsets.UTF_8)
     private const val LABEL = "MKTV-TH1"
 
@@ -41,7 +43,9 @@ object TrustedHelp {
     data class Ring(val id: String, val nonceHex: String, val cipherHex: String, val sentAtMs: Long)
 
     /** What a call says: the support code, and what the calling device is. */
-    data class Call(val code: String, val device: String, val sentAtMs: Long)
+    data class Call(val code: String, val device: String, val sentAtMs: Long) {
+        fun live(nowMs: Long): Boolean = sentAtMs >= nowMs - RING_MAX_AGE_MS
+    }
 
     fun seal(secret: String, code: String, device: String, nowMs: Long): Ring {
         val body = JSONObject().put("v", 1).put("code", code).put("device", SupportText.clean(device, 60)).toString()
@@ -52,10 +56,11 @@ object TrustedHelp {
 
     /**
      * The call in [ring], or null when it isn't for this pairing, was changed, its code is no
-     * good, or it's too old to join (a caller's clock up to two minutes fast is allowed).
+     * good, or it's older than [maxAgeMs] (a caller's clock up to two minutes fast is allowed).
+     * By default only calls young enough to join; [live] says whether one still is.
      */
-    fun open(secret: String, ring: Ring, nowMs: Long): Call? {
-        if (ring.sentAtMs < nowMs - RING_MAX_AGE_MS || ring.sentAtMs > nowMs + 2 * 60_000L) return null
+    fun open(secret: String, ring: Ring, nowMs: Long, maxAgeMs: Long = RING_MAX_AGE_MS): Call? {
+        if (ring.sentAtMs < nowMs - maxAgeMs || ring.sentAtMs > nowMs + 2 * 60_000L) return null
         val plain = HandoffCrypto.open(key(secret), HandoffCrypto.Sealed(ring.nonceHex, ring.cipherHex),
             aad(inbox(secret), ring.id, ring.sentAtMs)) ?: return null
         return try {

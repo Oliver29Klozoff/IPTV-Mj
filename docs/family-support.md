@@ -105,7 +105,10 @@ No server and no paid Firebase features: everything runs on Firestore (Spark pla
 - **Hearing calls (helper's phone).** It hears a call within seconds while MKTV is open. The
   optional "Background listening" foreground service (type remoteMessaging, with a minimal
   "Listening for help requests" notification, on by default, switch in Family Support) hears it
-  when MKTV is closed. A WorkManager check about every 15 minutes is the backstop. Each call
+  when MKTV is closed. A WorkManager check about every 15 minutes is the backstop. It can come after the 10-minute
+  code has run out, so a call found that late shows as "Missed help request" instead. Calls stay in
+  the mailbox until this device may show notifications. A newer call from the same device
+  replaces an older one, because a device has only one session at a time. Each call
   becomes a "<device> needs help" notification; tapping it joins with the code. Calls are
   deleted once read.
 - **Removing.** Remove a saved device from either list in Family Support. The other side's entry
