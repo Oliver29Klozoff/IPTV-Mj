@@ -134,6 +134,16 @@ class DeviceHealthTest {
     }
 
     @Test
+    fun aProblemThatEasesIsNotToldAgain() {
+        val p = DeviceHealth.AlertPrefs(problemsOnly = false)
+        val (_, keep) = DeviceHealth.alerts(emptySet(), fresh(report(now - h, stalls = 30)), p, 12)
+        val (eased, keep2) = DeviceHealth.alerts(keep, fresh(report(now - h, stalls = 12)), p, 13)
+        assertTrue(eased.isEmpty())
+        assertEquals(setOf("PLAYBACK:A"), keep2)
+        assertEquals(1, DeviceHealth.alerts(keep2, fresh(report(now - h, stalls = 30)), p, 14).first.size)
+    }
+
+    @Test
     fun warningsWaitUnlessAskedForAndOffKindsStaySilent() {
         val amber = fresh(report(now - h, stalls = 12))
         assertTrue(DeviceHealth.alerts(emptySet(), amber, DeviceHealth.AlertPrefs(), 12).first.isEmpty())

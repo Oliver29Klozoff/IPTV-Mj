@@ -253,10 +253,11 @@ object DeviceHealth {
      */
     fun alerts(previous: Set<String>, a: Assessment, prefs: AlertPrefs, hour: Int): Pair<List<Problem>, Set<String>> {
         if (!a.fresh || a.sharing != true) return emptyList<Problem>() to previous
-        val current = a.problems.map { it.key }.toSet()
-        val kept = previous.intersect(current)
+        // A problem easing from red to amber was already told: remember it at its new level.
+        fun told(p: Problem) = p.key in previous || (!p.red && "${p.kind.name}:R" in previous)
+        val kept = a.problems.filter { told(it) }.map { it.key }.toSet()
         if (inQuietHours(prefs, hour)) return emptyList<Problem>() to kept
-        val tell = a.problems.filter { it.key !in previous && it.kind in prefs.kinds && (it.red || !prefs.problemsOnly) }
+        val tell = a.problems.filter { !told(it) && it.kind in prefs.kinds && (it.red || !prefs.problemsOnly) }
         return tell to (kept + tell.map { it.key })
     }
 

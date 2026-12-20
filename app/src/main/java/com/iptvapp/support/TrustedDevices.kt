@@ -223,10 +223,22 @@ object TrustedDevices {
     // ── the person's device: requests and suggestions from helpers ───────────
 
     /** Reads each helper's mail to this device, shows what's still good, and clears it. */
+    /** Set when mail couldn't be read because no screen was in front; read on the next screen. */
+    @Volatile var checkOnResume = false
+        private set
+
     suspend fun checkMessages(c: Context) = inbox.withLock {
         val app = c.applicationContext
         val helpers = TrustedHelpers.helpers(app)
         if (helpers.isEmpty()) return@withLock
+        // Mail is deleted once read, so it's only read when a screen can show it (or it's a car,
+        // where it goes to the saved list): otherwise it stays in the mailbox for the next screen.
+        val front = TrustedHelpers.frontActivity()
+        if ((front == null || front.isFinishing) && !com.iptvapp.screensaver.ScreensaverGate.isCar(app)) {
+            checkOnResume = true
+            return@withLock
+        }
+        checkOnResume = false
         try { TrustedHelpers.signIn() } catch (_: Exception) { return@withLock }
         val seen = prefs(app).getStringSet("seen_msgs", emptySet()).orEmpty().toMutableSet()
         val now = System.currentTimeMillis()
