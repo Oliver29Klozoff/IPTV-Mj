@@ -214,13 +214,52 @@ class SupportRemoteControlTest {
     fun withRemoteControlEveryFixRunsWithoutAQuestion() = runTest {
         val w = World(this)
         val (r, h) = connected(w, withControl = true)
-        val fixes = SupportAction.entries.filter { it != SupportAction.REMOTE_CONTROL }
+        val fixes = SupportAction.entries.filter { it.simpleFix }
         for (a in fixes) {
             assertTrue(h.ask(a))
             runCurrent()
             assertNull(r.pendingAsk.value)
         }
         assertEquals(fixes, w.exec.ran)
+    }
+
+    @Test
+    fun savingATrustedHelperAlwaysAsksAndBothSidesGetTheSameSecret() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = true)
+        assertTrue(h.ask(SupportAction.REMEMBER_HELPER))
+        runCurrent()
+        val ask = r.pendingAsk.value
+        assertEquals(SupportAction.REMEMBER_HELPER, ask?.action)
+        assertNull(r.paired.value)
+        assertNull(h.paired.value)
+        r.answer(ask!!, yes = true)
+        runCurrent()
+        val secret = r.paired.value
+        assertTrue(TrustedHelp.isSecret(secret))
+        assertEquals(secret, h.paired.value)
+        assertTrue(w.exec.ran.isEmpty())
+    }
+
+    @Test
+    fun aNoToSavingLeavesNothingPaired() = runTest {
+        val w = World(this)
+        val (r, h) = connected(w, withControl = false)
+        h.ask(SupportAction.REMEMBER_HELPER)
+        runCurrent()
+        r.answer(r.pendingAsk.value!!, yes = false)
+        runCurrent()
+        assertNull(r.paired.value)
+        assertNull(h.paired.value)
+    }
+
+    @Test
+    fun aHelperCannotSendAPairingSecret() {
+        val m = SupportMessage.Pair("ab".repeat(32))
+        val json = m.toJson()
+        assertNull(SupportMessage.parse(json, from = 'h'))
+        assertEquals(m, SupportMessage.parse(json, from = 'r'))
+        assertNull(SupportMessage.parse(SupportMessage.Pair("xyz").toJson(), from = 'r'))
     }
 
     @Test

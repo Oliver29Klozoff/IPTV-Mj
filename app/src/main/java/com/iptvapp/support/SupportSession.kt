@@ -157,6 +157,13 @@ class SupportSession private constructor(
     /** Helper: the person's screen, as text. */
     private val _screen = MutableStateFlow<SupportScreen?>(null)
     val screen: StateFlow<SupportScreen?> = _screen.asStateFlow()
+    /**
+     * A trusted pairing made in this session (either side): the shared secret, once the person
+     * said yes. FamilySupport keeps it.
+     */
+    private val _paired = MutableStateFlow<String?>(null)
+    val paired: StateFlow<String?> = _paired.asStateFlow()
+
     /** Helper: the latest picture of the person's screen, while Remote Control is on. */
     private val _picture = MutableStateFlow<SupportPicture?>(null)
     val picture: StateFlow<SupportPicture?> = _picture.asStateFlow()
@@ -324,6 +331,16 @@ class SupportSession private constructor(
         scope.launch {
             if (!yes) {
                 send(SupportMessage.Result(ask.id, SupportMessage.Outcome.DECLINED, "They said no."))
+                return@launch
+            }
+            if (ask.action == SupportAction.REMEMBER_HELPER) {
+                val secret = TrustedHelp.newSecret()
+                if (send(SupportMessage.Pair(secret))) {
+                    _paired.value = secret
+                    send(SupportMessage.Result(ask.id, SupportMessage.Outcome.DONE, "Saved. Next time they can call you straight away."))
+                } else {
+                    send(SupportMessage.Result(ask.id, SupportMessage.Outcome.FAILED, "That didn't save. Try again."))
+                }
                 return@launch
             }
             if (ask.action == SupportAction.REMOTE_CONTROL) {
@@ -580,6 +597,7 @@ class SupportSession private constructor(
                         else "Remote control is off.", ok = msg.on)
                 }
                 is SupportMessage.Refused -> addLog(msg.text, ok = false)
+                is SupportMessage.Pair -> if (_paired.value == null) _paired.value = msg.secret
                 is SupportMessage.Result -> {
                     val action = asked[msg.id] ?: return
                     val what = action.button

@@ -88,3 +88,25 @@ on. The helper's "on" message is ignored.
 - Each screen item carries its box on the picture (ten-thousandths). A tap on the picture becomes
   the usual Tap(screenId, index), so every Remote Control check still applies. A picture older
   than the text screen selects nothing ("Their screen is changing").
+
+## Trusted helpers (v8.47)
+
+No server and no paid Firebase features: everything runs on Firestore (Spark plan).
+
+- **Saving.** During a session the helper can send "Save as trusted device". It always asks the
+  person, even with Remote Control on. On yes, the person's MKTV makes a 32-byte secret and sends
+  it over the session's locked messages (`SupportMessage.Pair`, accepted only from the person).
+  Both devices keep it in private preferences (`support_trusted`); the person's list shows
+  "MKTV rep", and the helper's list shows the person's device model.
+- **Calling.** "Get help from MKTV rep" starts an ordinary session and leaves its code, AES-GCM
+  locked, at `support_rings/{inbox}/r/{id}`. Both the inbox name and the key come from the secret
+  through HKDF (`TrustedHelp`). A call expires with its code (10 minutes). The person still taps
+  Allow Help every time.
+- **Hearing calls (helper's phone).** It hears a call within seconds while MKTV is open. The
+  optional "Background listening" foreground service (type remoteMessaging, with a minimal
+  "Listening for help requests" notification, on by default, switch in Family Support) hears it
+  when MKTV is closed. A WorkManager check about every 15 minutes is the backstop. Each call
+  becomes a "<device> needs help" notification; tapping it joins with the code. Calls are
+  deleted once read.
+- **Removing.** Remove a saved device from either list in Family Support. The other side's entry
+  then does nothing, because its calls go to a mailbox nobody reads.

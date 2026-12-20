@@ -38,6 +38,10 @@ enum class SupportAction(
         "Opens Settings at your TV service. Nothing is changed."),
     OPEN_PLAYBACK_SETTINGS("open_playback_settings", "Open playback settings", "Open your playback settings",
         "Opens Settings at Playback. Nothing is changed."),
+    /** Not run by the executor: a yes saves this helper as trusted (SupportSession, TrustedHelp). */
+    REMEMBER_HELPER("remember_helper", "Save as trusted device", "Let MKTV rep connect faster next time",
+        "Next time you need help, press \u201cGet help from MKTV rep\u201d and they're called straight away, no code to read out. " +
+            "You still choose Allow Help every time, and you can remove them in Family Support.", simpleFix = false),
     /** Not run by the executor: a yes turns Remote Control on (SupportSession). */
     REMOTE_CONTROL("remote_control", "Ask for remote control", "Move around MKTV for you",
         "They can go through MKTV's menus, change channels, adjust playback and run fixes like refreshing the guide or opening " +
@@ -73,6 +77,8 @@ sealed class SupportMessage {
     data class Control(val on: Boolean) : SupportMessage()
     /** Person → helper: why a key or tap wasn't used. */
     data class Refused(val text: String) : SupportMessage()
+    /** Person → helper: the secret of a new trusted pairing (only after the person said yes). */
+    data class Pair(val secret: String) : SupportMessage()
 
     enum class Outcome(val wire: String) {
         DONE("done"), FAILED("failed"), DECLINED("declined"), BUSY("busy"), WORKING("working"), UNANSWERED("unanswered");
@@ -92,6 +98,7 @@ sealed class SupportMessage {
             is Screen -> put("t", "screen").put("screen", m.screen.toJson())
             is Control -> put("t", "control").put("on", m.on)
             is Refused -> put("t", "refused").put("text", m.text)
+            is Pair -> put("t", "pair").put("s", m.secret)
         }
     }.toString()
 
@@ -137,6 +144,7 @@ sealed class SupportMessage {
                     else -> null
                 }
                 "refused" -> if (from != 'r') null else Refused(SupportText.clean(o.optString("text"), MAX_RESULT))
+                "pair" -> if (from != 'r') null else o.optString("s").takeIf { TrustedHelp.isSecret(it) }?.let { Pair(it) }
                 else -> null
             }
         } catch (_: Exception) {
