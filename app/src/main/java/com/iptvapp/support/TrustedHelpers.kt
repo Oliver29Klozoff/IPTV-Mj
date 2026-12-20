@@ -428,6 +428,9 @@ class HelpListenService : Service() {
         } catch (_: Exception) {
             stopSelf(); return START_NOT_STICKY
         }
+        // Any start (a queued one after the helper turned instant alerts off included) stops here when off.
+        // It must come after startForeground: a startForegroundService that never calls it crashes MKTV on
+        // Android 12+. The notification is then removed with the service at once.
         if (TrustedHelpers.helped(this).isEmpty() || !TrustedHelpers.listening(this)) { stopSelf(); return START_NOT_STICKY }
         regs.forEach { it.remove() }
         regs = TrustedHelpers.listen(this) { TrustedHelpers.checkSoon(this) }
