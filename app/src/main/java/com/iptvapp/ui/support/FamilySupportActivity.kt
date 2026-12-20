@@ -345,10 +345,8 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         body(SupportCopy.allowQuestion(st.helperName, st.checkNumber))
         button("Allow Help", primary = true) { s.allow() }
         button("Allow Help and Remote Control", primary = true) { s.allow(withControl = true) }
-        small("Remote Control lets ${st.helperName} move around MKTV for you from their device: menus, channels and playback. " +
-            "Fixes like refreshing the guide or opening settings happen without asking you. They see a picture of MKTV's screen, only MKTV " +
-            "and never your other apps. Text boxes, logins and passwords stay covered, and logging out, deleting and MKTV's pop-up " +
-            "questions still ask you first. You can turn it off at any time.")
+        small("With Remote Control they see only MKTV, never your other apps or the video itself. Logging out, deleting and " +
+            "MKTV's pop-up questions still ask you first.")
         button("Decline", danger = true) { s.decline() }
         countdown = small("")
     }
