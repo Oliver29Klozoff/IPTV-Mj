@@ -45,7 +45,7 @@ object FixMyMktvRunner {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val running = Mutex()
-    private var started = 0
+    @Volatile private var started = 0
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun deps(c: Context) = EntryPointAccessors.fromApplication(c.applicationContext, Deps::class.java)
@@ -63,17 +63,17 @@ object FixMyMktvRunner {
      * pressed Check); otherwise providers are judged by what playback here already saw.
      * [guideMatches]: also look for missing listings with a safe match (reads only local data).
      */
-    suspend fun facts(c: Context, probe: Boolean, guideMatches: Boolean): FixMyMktv.Facts {
+    suspend fun facts(c: Context, probe: Boolean, guideMatches: Boolean): FixMyMktv.Facts = withContext(Dispatchers.IO) {
         val app = c.applicationContext
         val ex = AndroidSupportExecutor(app)
         val r = if (probe) ex.report() else ex.healthReport()
         val onScreen = withContext(Dispatchers.Main) { SupportPlayer.control() != null }
-        val free = try {
-            val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
-            stat.availableBlocksLong * stat.blockSizeLong
-        } catch (_: Exception) { -1L }
+        // The app's data and recordings (shared Movies folder) can be on different storage: the smaller counts.
+        val free = listOf(android.os.Environment.getDataDirectory(), android.os.Environment.getExternalStorageDirectory()).mapNotNull { dir ->
+            try { android.os.StatFs(dir.path).let { it.availableBlocksLong * it.blockSizeLong } } catch (_: Exception) { null }
+        }.minOrNull() ?: -1L
         val matches = if (!guideMatches) -1 else safeMatches(app)
-        return FixMyMktv.Facts(
+        FixMyMktv.Facts(
             nowMs = System.currentTimeMillis(),
             internetOk = r.internetOk, internet = r.internet,
             providers = r.providers.map { FixMyMktv.Provider(it.label, it.ok, it.status) },
@@ -110,9 +110,9 @@ object FixMyMktvRunner {
      * Runs [repair] and checks again to see whether it worked. Null when another repair is
      * already running (nothing is started twice).
      */
-    suspend fun fix(c: Context, repair: Repair, probe: Boolean = true): Result? {
+    suspend fun fix(c: Context, repair: Repair, probe: Boolean = true): Result? = withContext(Dispatchers.IO) {
         val app = c.applicationContext
-        if (!running.tryLock()) return null
+        if (!running.tryLock()) return@withContext null
         try {
             val (ok, message, stillRunning) = run(app, repair)
             if (repair == Repair.RECONNECT_STREAM && ok == true) delay(PLAYER_SETTLE_MS)
@@ -122,7 +122,7 @@ object FixMyMktvRunner {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 null
             }
-            return Result(repair, FixMyMktv.verify(repair, ok, stillRunning, after), message, after)
+            Result(repair, FixMyMktv.verify(repair, ok, stillRunning, after), message, after)
         } finally {
             running.unlock()
         }
