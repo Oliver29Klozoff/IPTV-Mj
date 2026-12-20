@@ -73,13 +73,14 @@ object TrustedHelpers {
     }
 
     fun remove(c: Context, secret: String) {
-        pairs(c).firstOrNull { it.secret == secret }?.let { p ->
-            if (p.helper) TrustedDevices.forgetDevice(c, p.inbox) else TrustedDevices.forgetHelper(c, p)
-        }
+        // The pairing goes first, so nothing can still send to it while its report is withdrawn.
+        val gone = pairs(c).firstOrNull { it.secret == secret }
         prefs(c).edit().putString(KEY_PAIRS, TrustedHelp.toJson(pairs(c).filter { it.secret != secret })).apply()
+        gone?.let { p -> if (p.helper) TrustedDevices.forgetDevice(c, p.inbox) else TrustedDevices.forgetHelper(c, p) }
         if (helped(c).isEmpty()) stopWatching(c) else startWatching(c)
         relisten(c)
     }
+
 
     /** The open-app listeners again, after the list of helped devices changed. */
     private fun relisten(c: Context) {

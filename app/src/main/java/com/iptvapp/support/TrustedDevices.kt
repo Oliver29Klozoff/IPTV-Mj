@@ -133,7 +133,8 @@ object TrustedDevices {
     private suspend fun withdraw(app: Context) {
         for ((secret, mode) in withdrawals(app)) {
             val pair = TrustedHelpers.helpers(app).firstOrNull { it.secret == secret }
-            if (pair != null && pair.shareHealth) { setWithdrawal(app, secret, null); continue }
+            // Turned back on before "off" landed: nothing to withdraw. A removal always deletes.
+            if (mode == "off" && pair != null && pair.shareHealth) { setWithdrawal(app, secret, null); continue }
             val ok = if (mode == "off" && pair != null) putHealth(app, pair, offSummary()) == null else deleteHealth(secret)
             if (ok) setWithdrawal(app, secret, null) else retryAt(app, 30 * 60_000L)
         }
