@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.49
+
+- **Fixed:** during Family Support, Retry playback and Reconnect stream said "Nothing is playing" while a channel was playing in the Home screen's mini player (phone and TV) or in picture-in-picture. They now restart what's playing there.
+- **Clearer Allow Help question:** it now explains both choices. Allow Help: nothing changes unless you say yes. Allow Help and Remote Control: your helper can move around MKTV and run fixes without asking, and sees MKTV's screen with logins and passwords covered.
+
 ## v8.48
 
 - **Device Center** (Family Support, for MKTV reps): every trusted device at a glance. Totals for healthy, needs attention, updates and help requests; cards or a compact list; search, sort, filters, household groups and favorites. Each device shows its MKTV version and update status, how old its last report is, and whether it's asking for help or in a session. Nothing old is ever shown as live.

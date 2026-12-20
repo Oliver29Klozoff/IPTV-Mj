@@ -1,7 +1,7 @@
 {
-  "versionCode": 686,
-  "versionName": "8.48",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.48/MKTV.apk",
-  "apkSha256": "0e29f7944ca996b84f67718148833d9b726ca06e5332e123056a8ca94b45c7c1",
-  "changelog": "Device Center for MKTV reps: see every trusted device at a glance, with opt-in health sharing (off until the person turns it on), support requests they approve, tips, update suggestions, optional alerts and local support history."
+  "versionCode": 687,
+  "versionName": "8.49",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.49/MKTV.apk",
+  "apkSha256": "fd002ac921199f73fcc9332cbb7698fdbfa9c7f686faa63931cb1dd7c87a9e39",
+  "changelog": "Family Support fix: Retry playback and Reconnect stream now reach the Home screen mini player and picture-in-picture, and the Allow Help question explains both choices clearly."
 }
