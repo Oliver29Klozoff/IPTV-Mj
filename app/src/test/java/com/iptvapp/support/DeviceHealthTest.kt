@@ -57,6 +57,14 @@ class DeviceHealthTest {
     }
 
     @Test
+    fun aReportThatCouldNotBeCollectedIsGreyNotHealthy() {
+        val a = DeviceHealth.assess(summary(now - h, r = null), now, 686)
+        assertEquals(Level.GRAY, a.level)
+        assertFalse(a.fresh)
+        assertEquals("Health details couldn't be collected", a.headline)
+    }
+
+    @Test
     fun anOldReportIsGreyWithItsAgeAndNeverLive() {
         val at = now - 5 * 24 * h
         val a = DeviceHealth.assess(summary(at, r = report(at, stalls = 30)), now, 686)

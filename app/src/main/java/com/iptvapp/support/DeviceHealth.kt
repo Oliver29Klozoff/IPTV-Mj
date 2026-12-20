@@ -170,6 +170,11 @@ object DeviceHealth {
             return Assessment(Level.GRAY, emptyList(), s.sentAtMs, false, versionStatus(knownVersionCode, latestCode), false,
                 "Health sharing is off on this device")
         }
+        if (s.report == null) {
+            // Sharing is on but the device couldn't gather its details: unknown, never "healthy".
+            return Assessment(Level.GRAY, problems(s, latestCode), s.sentAtMs, true, versionStatus(s.versionCode, latestCode), false,
+                "Health details couldn't be collected")
+        }
         val age = nowMs - s.sentAtMs
         val problems = problems(s, latestCode)
         val version = versionStatus(s.versionCode, latestCode)
