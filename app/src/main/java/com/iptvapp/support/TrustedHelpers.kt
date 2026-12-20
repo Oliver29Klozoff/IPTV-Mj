@@ -113,20 +113,27 @@ object TrustedHelpers {
         var sent = false
         try {
             signedIn()
-            for (p in helpers) {
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return false
+        }
+        // Each helper on its own: one that can't be reached doesn't stop the others.
+        for (p in helpers) {
+            val ok = try {
                 val now = System.currentTimeMillis()
                 val r = TrustedHelp.seal(p.secret, code, device, now)
-                val ok = withTimeoutOrNull(15_000L) {
+                withTimeoutOrNull(15_000L) {
                     rings(p.inbox).document(r.id).set(mapOf(
                         "n" to r.nonceHex, "c" to r.cipherHex, "at" to r.sentAtMs,
                         "exp" to Timestamp(Date(now + SupportSession.CODE_MS)),
                     )).await()
                     true
                 } ?: false
-                sent = sent || ok
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                false
             }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            sent = sent || ok
         }
         return sent
     }
