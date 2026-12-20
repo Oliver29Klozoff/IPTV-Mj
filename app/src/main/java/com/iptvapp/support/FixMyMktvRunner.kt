@@ -56,6 +56,8 @@ object FixMyMktvRunner {
         prefs(c).edit().putBoolean(KEY_AUTO, on).apply()
         // Turned on while MKTV is open: this visit gets its check too, not only the next one.
         if (on && started > 0) scheduleAuto(c.applicationContext)
+        // Turned off: a check waiting or still looking stops (a repair already under way finishes).
+        if (!on) { autoJob?.cancel(); autoJob = null }
     }
 
     /** This visit's automatic check; cancelled when MKTV closes (a guide download already queued finishes by itself). */
@@ -201,7 +203,8 @@ object FixMyMktvRunner {
             val recording = try { deps(app).database().recordingDao().countRecordingNow() > 0 } catch (_: Exception) { true }
             val attempts = FixMyMktv.attemptsFromJson(p.getString(KEY_ATTEMPTS, null))
             val repair = FixMyMktv.autoRepair(FixMyMktv.diagnose(facts), attempts, now, recording) ?: return null
-            // Checked again just before starting: a recording may have begun while the check ran.
+            // Checked again just before starting: turned off, or a recording begun, while the check ran.
+            if (!auto(app)) return null
             if (try { deps(app).database().recordingDao().countRecordingNow() > 0 } catch (_: Exception) { true }) return null
             // Counted before it runs: a repair cut short by MKTV closing still waits its turn.
             p.edit().putString(KEY_ATTEMPTS, FixMyMktv.attemptsToJson(FixMyMktv.record(attempts, repair, now, Outcome.UNKNOWN))).apply()
