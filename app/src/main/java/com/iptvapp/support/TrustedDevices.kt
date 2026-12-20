@@ -636,7 +636,7 @@ object TrustedDevices {
         val outcome = SupportText.clean(reason.message, 80)
         saveHistory(c, DeviceHealth.addHistory(history(c), DeviceHealth.HistoryEntry(
             HandoffCrypto.randomHex(8), device, System.currentTimeMillis(), DeviceHealth.category(report, System.currentTimeMillis()),
-            actions, outcome)))
+            actions, outcome, inbox = pair?.inbox.orEmpty())))
     }
 }
 

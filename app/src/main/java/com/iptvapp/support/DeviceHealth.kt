@@ -353,6 +353,8 @@ object DeviceHealth {
     data class HistoryEntry(
         val id: String, val device: String, val atMs: Long, val category: String,
         val actions: List<String>, val outcome: String, val note: String = "",
+        /** The saved device's call inbox (a stable id that survives renaming), or "" if not saved. */
+        val inbox: String = "",
     )
 
     /** The kind of problem a session was about, from what the helper saw at its start. */
@@ -366,7 +368,7 @@ object DeviceHealth {
     fun historyToJson(list: List<HistoryEntry>): String = JSONArray().apply {
         list.forEach { h ->
             put(JSONObject().put("id", h.id).put("d", h.device).put("at", h.atMs).put("c", h.category)
-                .put("a", JSONArray(h.actions)).put("o", h.outcome).put("n", h.note))
+                .put("a", JSONArray(h.actions)).put("o", h.outcome).put("n", h.note).put("i", h.inbox))
         }
     }.toString()
 
@@ -383,6 +385,7 @@ object DeviceHealth {
                 actions = (0 until minOf(acts.length(), 8)).map { SupportText.clean(acts.optString(it), 80) },
                 outcome = SupportText.clean(o.optString("o"), 80),
                 note = SupportText.clean(o.optString("n"), 300),
+                inbox = o.optString("i").takeIf { it.matches(Regex("^[0-9a-f]{64}$")) }.orEmpty(),
             )
         }.take(MAX_HISTORY)
     } catch (_: Exception) {

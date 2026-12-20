@@ -286,6 +286,8 @@ class DeviceHealthTest {
         assertEquals("id${DeviceHealth.MAX_HISTORY + 4}", list.first().id)
         val back = DeviceHealth.historyFromJson(DeviceHealth.historyToJson(list.take(2)))
         assertEquals(list.take(2), back)
+        val tied = list.first().copy(inbox = TrustedHelp.inbox(secret))
+        assertEquals(tied, DeviceHealth.historyFromJson(DeviceHealth.historyToJson(listOf(tied))).single())
         assertTrue(DeviceHealth.historyFromJson("[{}]").isEmpty())
         assertEquals("Guide problems", DeviceHealth.category(report(now, guideUntil = now - h), now))
         assertEquals("General help", DeviceHealth.category(null, now))

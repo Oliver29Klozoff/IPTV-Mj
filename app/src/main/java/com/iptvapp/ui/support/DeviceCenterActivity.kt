@@ -393,11 +393,12 @@ class DeviceCenterActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensa
         title(if (p != null) "Support history: ${p.label}" else "Support history")
         small("Kept only on this phone: the device, date, kind of problem, fixes they approved, how it ended and your notes. " +
             "No screen pictures, logs, logins or what they watch.")
-        val list = TrustedDevices.history(this).filter { p == null || it.device == p.label }
+        val list = TrustedDevices.history(this).filter { p == null || (if (it.inbox.isNotEmpty()) it.inbox == p.inbox else it.device == p.label) }
         if (list.isEmpty()) body("No sessions yet.")
         list.forEach { h ->
             val box = section()
-            box.addView(text("${h.device} · ${fmt(h.atMs)}", 18f, Color.WHITE, bold = true), matchWrap())
+            val name = TrustedHelpers.helped(this).firstOrNull { it.inbox == h.inbox && h.inbox.isNotEmpty() }?.label ?: h.device
+            box.addView(text("$name · ${fmt(h.atMs)}", 18f, Color.WHITE, bold = true), matchWrap())
             box.addView(text(h.category, 16f, ACCENT), matchWrap())
             if (h.actions.isNotEmpty()) box.addView(text("Fixes: " + h.actions.joinToString("; "), 15f, MUTED), matchWrap())
             box.addView(text("Outcome: ${h.outcome}", 15f, MUTED), matchWrap())
