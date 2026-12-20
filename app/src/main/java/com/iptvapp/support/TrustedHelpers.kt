@@ -329,7 +329,7 @@ object TrustedHelpers {
     /** A call found too late to join (the backstop check, or a phone that was off). */
     private fun notifyMissed(c: Context, p: TrustedHelp.Pair, call: TrustedHelp.Call) {
         callsChannel(c)
-        TrustedDevices.markPending(c, p.inbox, call.sentAtMs)
+        // Too late to join: not shown as a waiting request in Device Center, only this notice.
         if (!TrustedDevices.helpAlerts(c)) return
         val open = PendingIntent.getActivity(c, p.secret.hashCode() xor 1, Intent(c, com.iptvapp.ui.support.FamilySupportActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)

@@ -590,6 +590,7 @@ object TrustedDevices {
 
     private fun notifyHealth(c: Context, p: TrustedHelp.Pair, problems: List<DeviceHealth.Problem>): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        if (!NotificationManagerCompat.from(c).areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= 26) {
             val sys = c.getSystemService(NotificationManager::class.java)
             if (sys.getNotificationChannel(CHANNEL_HEALTH) == null) {
