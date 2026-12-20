@@ -17,6 +17,7 @@ class ProviderStatusWordsTest {
     @Test fun anInactiveAccountAnsweredButHasAProblem() {
         assertEquals("Answering, but the account is expired", providerStatus(false, 200, "Account status: Expired — check with your provider"))
         assertEquals("Answering, but the account is not active", providerStatus(false, 200, "Account status: 123"))
+        assertEquals("Answering, but the account is not active", providerStatus(false, 200, "Account status: secret.example — check"))
     }
 
     @Test fun realFailuresSayWhyInFixedWords() {

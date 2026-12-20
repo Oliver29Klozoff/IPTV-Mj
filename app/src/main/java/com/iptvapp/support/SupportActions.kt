@@ -316,9 +316,21 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
                     "Answering, all its connections in use (a channel playing here or on another device)"
                 reachable -> if (responseMs != null) "Answering ($responseMs ms)" else "Answering"
                 // The provider answered, but the account isn't active: never shown as "not answering".
-                e.startsWith("Account status:") -> "Answering, but the account is " +
-                    (com.iptvapp.util.LoginProblem.statusWord(e.removePrefix("Account status:").trim().substringBefore(' '))?.lowercase() ?: "not active")
+                e.startsWith("Account status:") -> "Answering, but the account is " + accountWord(e.removePrefix("Account status:").trim())
                 else -> "Not answering (${probeReason(e)})"
+            }
+        }
+
+        /** The provider's account status as one of a few fixed words; anything else is "not active". */
+        fun accountWord(status: String): String {
+            val w = status.substringBefore(' ').lowercase()
+            return when {
+                w.startsWith("expired") -> "expired"
+                w.startsWith("disabled") -> "disabled"
+                w.startsWith("banned") -> "banned"
+                w.startsWith("suspended") -> "suspended"
+                w.startsWith("trial") -> "a trial that has ended"
+                else -> "not active"
             }
         }
 
