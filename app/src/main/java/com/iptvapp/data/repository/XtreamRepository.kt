@@ -2614,7 +2614,7 @@ class XtreamRepository @Inject constructor(
                     info.status != "Active" -> ConnectionTestResult(false, elapsed, "Account status: ${info.status} — check with your provider (expired, disabled, or suspended)")
                     info.maxConnections.toIntOrNull() != null && info.activeCons.toIntOrNull() != null &&
                         info.activeCons.toInt() >= info.maxConnections.toInt() ->
-                        ConnectionTestResult(false, elapsed, "Max connections reached (${info.activeCons}/${info.maxConnections}) — another device is already using this account's connection limit")
+                        ConnectionTestResult(false, elapsed, "$MAX_CONNECTIONS_PREFIX (${info.activeCons}/${info.maxConnections}) — another device is already using this account's connection limit")
                     else -> ConnectionTestResult(true, elapsed, null)
                 }
             }
@@ -2640,7 +2640,10 @@ class XtreamRepository @Inject constructor(
         allConfiguredServers().filter { it.type != "m3u" }.map { server ->
             async {
                 val result = testProviderConnection(server.serverUrl, server.username, server.password)
-                ProviderHealthStatus(server.serverIndex, server.nickname, server.serverUrl, result.reachable, result.responseMs, result.error)
+                // Every connection in use (a channel playing here or elsewhere) means the provider
+                // answered and the account works: it's up, not down. The note stays in error.
+                val busy = result.error?.startsWith(MAX_CONNECTIONS_PREFIX) == true
+                ProviderHealthStatus(server.serverIndex, server.nickname, server.serverUrl, result.reachable || busy, result.responseMs, result.error)
             }
         }.awaitAll()
     }
@@ -4129,6 +4132,9 @@ class XtreamRepository @Inject constructor(
             Regex("""^Server returned \d{3}$""").matches(error) -> error.replaceFirst("Server", "server")
             else -> "didn't download"
         }
+
+        /** testProviderConnection's note when the account's connections are all in use. */
+        const val MAX_CONNECTIONS_PREFIX = "Max connections reached"
 
         /** Why a channel download stopped part way: the provider was changed meanwhile. */
         const val PROVIDER_CHANGED = "Provider changed, so the old channel download was stopped"

@@ -86,7 +86,9 @@ object FixMyMktv {
             out += Finding(Area.PROVIDER, Status.UNKNOWN, "Couldn't be checked", "No TV service answered the check.")
         } else for (p in f.providers) out += when (p.ok) {
             true -> Finding(Area.PROVIDER, Status.OK, "${p.label}: answering", p.status)
-            false -> Finding(Area.PROVIDER, Status.PROBLEM, "${p.label} isn't answering",
+            false -> if (p.status.startsWith("Answering")) Finding(Area.PROVIDER, Status.PROBLEM, "${p.label}: account problem",
+                "${p.status}. Contact whoever sold you the service. MKTV keeps your channels and guide meanwhile.")
+            else Finding(Area.PROVIDER, Status.PROBLEM, "${p.label} isn't answering",
                 "${p.status}. This is usually on your TV service's side, not your device. MKTV keeps your channels and guide " +
                     "until it answers again.")
             null -> Finding(Area.PROVIDER, Status.UNKNOWN, "${p.label}: couldn't be checked", p.status)
