@@ -307,14 +307,17 @@ class ConciergeEngine @Inject constructor(
         val favMerged = db.mergedChannelDao().getAllFavorites().first()
         val favIds = favMain.map { -1 to it.streamId }.toHashSet() + favMerged.map { it.serverIndex to it.streamId }
         val rows = ArrayList<Pair<EpgEntity, String?>>()  // programme, why it was picked
-        val games = HashMap<Pair<Int, Int>, String>()
+        // The games themselves (every feed carrying one), by channel and title: other programmes on those channels aren't games.
+        val games = HashMap<String, String>()
+        fun gameKey(serverIndex: Int, streamId: Int, title: String) = "$serverIndex:$streamId:${title.trim().lowercase()}"
         if (q.sports || (!q.favoritesOnly && q.words == null)) {
             val preferred = SportsFinder.decodePreferred(prefs.sportsPreferredNetworks.first())
-            val hours = (((window.last - nowMs) / 3_600_000L) + 1).toInt().coerceIn(1, GameAlerts.AHEAD_HOURS)
+            // The finder looks ahead from the clock, so the hours are counted from it too.
+            val hours = (((window.last - System.currentTimeMillis()) / 3_600_000L) + 1).toInt().coerceIn(1, GameAlerts.AHEAD_HOURS)
             SportsFinder.find(db, hours, preferred)
                 .filter { it.stopMs > window.first && it.startMs <= window.last }
                 .filter { g -> q.words == null || SportsMode.titleHasTeam(g.title, q.words) || ConciergeMatch.titleFits(q, g.title) }
-                .forEach { g -> games[g.channel.serverIndex to g.channel.streamId] = g.league }
+                .forEach { g -> g.feeds.forEach { feed -> games[gameKey(feed.serverIndex, feed.streamId, g.title)] = g.league } }
         }
         when {
             q.words != null -> {
@@ -338,10 +341,10 @@ class ConciergeEngine @Inject constructor(
                     }
                 }
                 if (!q.favoritesOnly || q.sports) {
-                    games.keys.groupBy { it.first }.forEach { (idx, keys) ->
-                        keys.map { it.second }.chunked(500).forEach { ids ->
+                    games.keys.map { it.split(':') }.groupBy { it[0].toInt() }.forEach { (idx, keys) ->
+                        keys.map { it[1].toInt() }.distinct().chunked(500).forEach { ids ->
                             db.epgDao().getProgramsBetween(ids, idx, window.first, window.last)
-                                .filter { e -> SportsFinder.leagueOf(e.title) != null || games.containsKey(idx to e.streamId) }
+                                .filter { e -> games.containsKey(gameKey(idx, e.streamId, e.title)) }
                                 .forEach { rows += it to "Live game" }
                         }
                     }
@@ -367,7 +370,10 @@ class ConciergeEngine @Inject constructor(
             if (ch?.isHidden == true || mc?.isHidden == true) continue
             val start = ms(e.startTimestamp)
             val stop = ms(e.stopTimestamp)
-            if (q.sports && SportsFinder.leagueOf(e.title) == null && !games.containsKey(e.serverIndex to e.streamId)) continue
+            val league = games[gameKey(e.serverIndex, e.streamId, e.title)]
+            if (q.sports && league == null) continue
+            // "Favorites only" holds for every route, title searches included.
+            if (q.favoritesOnly && (e.serverIndex to e.streamId) !in favIds) continue
             if (!seen.add("${e.serverIndex}:${e.streamId}:$start:${e.title.trim().lowercase()}")) continue
             val kind = if (start <= nowMs && stop > nowMs) SearchHit.Kind.ON_NOW else SearchHit.Kind.UPCOMING
             if (stop <= nowMs) continue
@@ -377,7 +383,8 @@ class ConciergeEngine @Inject constructor(
             why?.let { reasons += it }
             val key = e.serverIndex to e.streamId
             if (key in favIds && why != "On a favorite channel") reasons += "On a favorite channel"
-            SportsFinder.leagueOf(e.title)?.let { if ("Live game" !in reasons) reasons += "Game · $it" else reasons[reasons.indexOf("Live game")] = "Game · $it" }
+            reasons.remove("Live game")
+            league?.let { reasons += "Game · $it" }
             if (e.isNewEpisode == true) reasons += "New episode"
             val sort = (if (kind == SearchHit.Kind.ON_NOW) 0L else start) + (if (key in favIds) 0L else 1L)
             cards += Card(hit, facts = listOf(hit.channelName), reasons = reasons) to sort

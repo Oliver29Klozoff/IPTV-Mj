@@ -147,6 +147,7 @@ class ConciergeEngineTest {
     private fun guide() = runBlocking {
         db.epgDao().upsertEpg(listOf(
             EpgEntity(-1, "g1", 100, "MLB Baseball: Yankees at Red Sox", "", at(19), at(22), 0, 0),
+            EpgEntity(-1, "g0", 100, "SportsCenter", "", at(18), at(19), 0, 0),
             EpgEntity(-1, "c1", 101, "The Daily Show", "", at(11, 50), at(12, 20), 1, 0),
             EpgEntity(-1, "c2", 101, "Late Laughs", "", at(20), at(21), 0, 0, isNewEpisode = true),
             EpgEntity(-1, "f1", 103, "Chopped", "", at(21), at(22), 0, 0),
@@ -247,6 +248,20 @@ class ConciergeEngineTest {
         val game = a.cards.first { it.title.startsWith("MLB") }
         assertTrue(game.reasons.any { it.startsWith("Game") })
         assertTrue(a.cards.first { it.title == "Late Laughs" }.reasons.contains("New episode"))
+    }
+
+    @Test fun gamesTonightAreOnlyTheGames() = runBlocking {
+        guide()
+        val a = engine.answer(ConciergeParser.parse("games tonight", null, 2026).query, noon, zone)
+        assertEquals("a studio show on the game's channel isn't a game", listOf("MLB Baseball: Yankees at Red Sox"), a.cards.map { it.title })
+        assertTrue(a.cards[0].reasons.contains("Game · MLB"))
+    }
+
+    @Test fun favoritesOnlyHoldsForTitleSearches() = runBlocking {
+        guide()
+        val q = ConciergeQuery(words = "chopped", favoritesOnly = true, time = TimeWindow.TONIGHT, types = setOf(ContentType.LIVE))
+        assertTrue("Food Network isn't a favorite", engine.answer(q, noon, zone).cards.isEmpty())
+        assertEquals(listOf("Chopped"), engine.answer(q.copy(favoritesOnly = false), noon, zone).cards.map { it.title })
     }
 
     @Test fun guideCantAnswerGenres() = runBlocking {
