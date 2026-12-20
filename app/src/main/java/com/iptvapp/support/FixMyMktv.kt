@@ -70,6 +70,9 @@ object FixMyMktv {
     const val STORAGE_WARN = 1_500_000_000L
     const val STALLS_WARN = 5
 
+    /** The provider answered but refused the account (expired, disabled), as opposed to not answering. */
+    private fun accountProblem(p: Provider) = p.status.startsWith("Answering")
+
     fun diagnose(f: Facts): List<Finding> {
         val out = mutableListOf<Finding>()
         val online = f.internetOk
@@ -86,15 +89,20 @@ object FixMyMktv {
             out += Finding(Area.PROVIDER, Status.UNKNOWN, "Couldn't be checked", "No TV service answered the check.")
         } else for (p in f.providers) out += when (p.ok) {
             true -> Finding(Area.PROVIDER, Status.OK, "${p.label}: answering", p.status)
-            false -> if (p.status.startsWith("Answering")) Finding(Area.PROVIDER, Status.PROBLEM, "${p.label}: account problem",
+            false -> if (accountProblem(p)) Finding(Area.PROVIDER, Status.PROBLEM, "${p.label}: account problem",
                 "${p.status}. Contact whoever sold you the service. MKTV keeps your channels and guide meanwhile.")
             else Finding(Area.PROVIDER, Status.PROBLEM, "${p.label} isn't answering",
                 "${p.status}. This is usually on your TV service's side, not your device. MKTV keeps your channels and guide " +
                     "until it answers again.")
             null -> Finding(Area.PROVIDER, Status.UNKNOWN, "${p.label}: couldn't be checked", p.status)
         }
-        val serviceDown = f.providers.any { it.ok == false }
-        val mayFail = if (serviceDown) " It may not work until your TV service answers again." else ""
+        val accountIssue = f.providers.any { it.ok == false && accountProblem(it) }
+        val serviceDown = f.providers.any { it.ok == false && !accountProblem(it) }
+        val mayFail = when {
+            serviceDown -> " It may not work until your TV service answers again."
+            accountIssue -> " It may not work until the TV service account problem is sorted out."
+            else -> ""
+        }
 
         out += when {
             f.channels < 0 -> Finding(Area.CHANNELS, Status.UNKNOWN, "Couldn't be read", "The channel list couldn't be read on this device.")
@@ -204,8 +212,11 @@ object FixMyMktv {
             steps += "Restart your router: unplug it for 30 seconds, plug it back in, and wait two minutes."
             steps += "Check that other devices in the house can use the internet."
         }
-        if (bad.any { it.area == Area.PROVIDER }) {
+        val provider = bad.filter { it.area == Area.PROVIDER }
+        if (provider.any { it.title.endsWith("isn't answering") }) {
             steps += "Your TV service isn't answering. Wait 30 minutes and try again: it's often busy or down for a while."
+        }
+        if (provider.isNotEmpty()) {
             steps += "Check that your TV service subscription is paid up. If it keeps happening, contact whoever sold it to you."
         }
         if (bad.any { it.area == Area.PLAYBACK }) steps += "Try another channel. If only one channel fails, that channel is usually down at the TV service."

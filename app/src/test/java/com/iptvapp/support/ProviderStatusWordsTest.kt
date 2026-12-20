@@ -39,4 +39,12 @@ class ProviderStatusWordsTest {
         val p = FixMyMktv.diagnose(f).first { it.area == FixMyMktv.Area.PROVIDER }
         assertEquals("Main provider: account problem", p.title)
     }
+
+    @Test fun anAccountProblemIsNotAdvisedAsAnOutage() {
+        val f = FixMyMktvTest.healthy().copy(guideUntil = 0L, providers = listOf(FixMyMktv.Provider("Main provider", false, "Answering, but the account is expired")))
+        val d = FixMyMktv.diagnose(f)
+        assertFalse(d.any { it.detail.contains("answers again") })
+        assertTrue(d.first { it.area == FixMyMktv.Area.GUIDE }.detail.contains("account problem"))
+        assertFalse(FixMyMktv.nextSteps(d).any { it.contains("isn't answering") })
+    }
 }
