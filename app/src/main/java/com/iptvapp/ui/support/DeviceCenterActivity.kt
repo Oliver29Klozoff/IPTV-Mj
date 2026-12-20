@@ -353,7 +353,7 @@ class DeviceCenterActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensa
                 delay(20_000L)
                 TrustedDevices.checkAnswer(this@DeviceCenterActivity, p)
                 when (TrustedDevices.requestAnswer(this@DeviceCenterActivity, p.inbox)) {
-                    "declined" -> { requestNote = "They chose Not Now."; render(); return@launch }
+                    "declined" -> { requestNote = "They couldn't take it now: they chose Not Now, or they're already being helped."; render(); return@launch }
                     "accepted" -> { requestNote = "They allowed help. Connecting as soon as their MKTV calls you…"; render() }
                 }
             }

@@ -186,6 +186,28 @@ object DeviceHealth {
         return Assessment(level, problems, s.sentAtMs, true, version, age <= ALERT_FRESH_MS, headline)
     }
 
+    /**
+     * What makes a summary worth sending before its 12 hours are up: the version, the problems,
+     * and coarse steps of the numbers behind them (stalls and retries 0/10/20/40/80+, whole GB
+     * free under 4 GB, channels present, internet). Small wobbles don't count: they would only
+     * add writes without telling the helper anything new.
+     */
+    fun digest(s: Summary): String {
+        val r = s.report
+        fun step(n: Int) = listOf(80, 40, 20, 10).firstOrNull { n >= it } ?: 0
+        val parts = mutableListOf("v${s.versionCode}")
+        parts += problems(s, 0).map { it.key }.sorted()
+        if (r != null) {
+            parts += "st${step(r.stalls24h)}"
+            parts += "re${step(r.retries24h)}"
+            parts += "gb${freeGb(r.storageFree)?.let { if (it < 4) it.toInt().toString() else "4+" } ?: "?"}"
+            parts += "ch${r.channels > 0}"
+            parts += "net${r.internetOk}"
+            parts += "pr" + r.providers.joinToString("") { if (it.ok == false) "x" else "o" }
+        }
+        return parts.joinToString(",")
+    }
+
     // ── alerts ───────────────────────────────────────────────────────────────
 
     /** The helper's notification choices. Quiet hours hold health alerts back (help requests still ring). */

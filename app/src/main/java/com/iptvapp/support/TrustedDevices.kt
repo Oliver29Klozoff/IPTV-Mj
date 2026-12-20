@@ -159,8 +159,7 @@ object TrustedDevices {
     }
 
     /** What decides whether a summary is worth sending again before 12 hours are up. */
-    private fun digest(s: DeviceHealth.Summary) =
-        (listOf("v${s.versionCode}") + DeviceHealth.problems(s, 0).map { it.key }.sorted()).joinToString(",")
+    private fun digest(s: DeviceHealth.Summary) = DeviceHealth.digest(s)
 
     /**
      * Sends the summary to each helper that may have it, when it's due: [force] (just turned
@@ -299,7 +298,8 @@ object TrustedDevices {
         }
         when (m.kind) {
             MessageKind.HELP -> {
-                if (FamilySupport.busy) return
+                // Already being helped: say so rather than leave the helper waiting.
+                if (FamilySupport.busy) { reply(app, p, MessageKind.DECLINED, m.requestId); return }
                 AlertDialog.Builder(a)
                     .setTitle("Your $name would like to help you.")
                     .setMessage("If you allow it, MKTV calls $name and they connect. You'll see who it is and can end help at any time.")

@@ -102,6 +102,15 @@ class DeviceHealthTest {
         assertNull(DeviceHealth.Summary.fromJson("nope", now))
     }
 
+    @Test
+    fun onlySignificantChangesAreSentEarly() {
+        val a = summary(now, r = report(now, stalls = 21, storage = "2.4 GB"))
+        assertEquals(DeviceHealth.digest(a), DeviceHealth.digest(summary(now, r = report(now, stalls = 25, storage = "2.9 GB"))))
+        assertNotEquals(DeviceHealth.digest(a), DeviceHealth.digest(summary(now, r = report(now, stalls = 45, storage = "2.4 GB"))))
+        assertNotEquals(DeviceHealth.digest(a), DeviceHealth.digest(summary(now, r = report(now, stalls = 21, storage = "1.8 GB"))))
+        assertNotEquals(DeviceHealth.digest(a), DeviceHealth.digest(summary(now, vc = 687, r = report(now, stalls = 21, storage = "2.4 GB"))))
+    }
+
     // ── alerts ───────────────────────────────────────────────────────────────
 
     private fun fresh(r: SupportReport, vc: Int = 686) = DeviceHealth.assess(summary(r.collectedAt, vc = vc, r = r), now, 686)
