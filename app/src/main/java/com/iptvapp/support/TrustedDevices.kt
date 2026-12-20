@@ -269,11 +269,27 @@ object TrustedDevices {
         prefs(c).edit().putString("queued", JSONArray(list).toString()).apply()
     }
 
+    /** Messages read before any MKTV screen was in front: shown when one is (main thread only). */
+    private val waiting = mutableListOf<Pair<TrustedHelp.Pair, DeviceHealth.Message>>()
+
+    /** A screen came to the front: show what was waiting for one. */
+    fun showWaiting(c: Context) {
+        if (waiting.isEmpty()) return
+        val list = waiting.toList()
+        waiting.clear()
+        list.forEach { (p, m) -> show(c.applicationContext, p, m) }
+    }
+
     private fun show(app: Context, p: TrustedHelp.Pair, m: DeviceHealth.Message) {
         val name = SupportSession.HELPER_NAME
         val a = TrustedHelpers.frontActivity()
         val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(Date())
-        if (a == null || a.isFinishing || com.iptvapp.screensaver.ScreensaverGate.isCar(a)) {
+        if (!com.iptvapp.screensaver.ScreensaverGate.isCar(app) && (a == null || a.isFinishing)) {
+            // MKTV is opening (or between screens): keep it for the next screen, at most 10.
+            if (waiting.size < 10) waiting += p to m
+            return
+        }
+        if (a == null || com.iptvapp.screensaver.ScreensaverGate.isCar(a)) {
             queue(app, when (m.kind) {
                 MessageKind.HELP -> "$at: $name asked to help you. Open Family Support and choose Get help from $name."
                 MessageKind.TIP -> "$at: $name suggests: ${m.text}"

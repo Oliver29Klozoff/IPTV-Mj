@@ -190,7 +190,10 @@ object TrustedHelpers {
                 }
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
-            override fun onActivityResumed(activity: Activity) { front = java.lang.ref.WeakReference(activity) }
+            override fun onActivityResumed(activity: Activity) {
+                front = java.lang.ref.WeakReference(activity)
+                TrustedDevices.showWaiting(activity)
+            }
             override fun onActivityPaused(activity: Activity) { if (front?.get() === activity) front = null }
             override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
             override fun onActivityDestroyed(activity: Activity) {}
