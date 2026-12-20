@@ -149,7 +149,6 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         val device = intent.getStringExtra(TrustedHelpers.EXTRA_JOIN_DEVICE) ?: "Their MKTV"
         val inbox = intent.getStringExtra(TrustedHelpers.EXTRA_JOIN_INBOX)
         intent.removeExtra(TrustedHelpers.EXTRA_JOIN_CODE)
-        inbox?.let { TrustedDevices.clearPending(this, it) }
         if (FamilySupport.busy || connecting) {
             Toast.makeText(this, "Finish the help you're giving now, then try again.", Toast.LENGTH_LONG).show()
             return
@@ -159,7 +158,8 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         lifecycleScope.launch {
             val join = FamilySupport.helpSomeone(this@FamilySupportActivity, code, SupportSession.HELPER_NAME, inbox)
             connecting = false
-            if (join != SupportSession.Join.OK) showForm("Couldn't connect to $device: ${join.message}") else render()
+            if (join != SupportSession.Join.OK) showForm("Couldn't connect to $device: ${join.message}")
+            else { inbox?.let { TrustedDevices.clearPending(this@FamilySupportActivity, it) }; render() }
         }
     }
 

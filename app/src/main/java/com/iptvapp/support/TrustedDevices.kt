@@ -110,7 +110,10 @@ object TrustedDevices {
         scheduleSharing(app)
         scope.launch {
             val p = TrustedHelpers.helpers(app).firstOrNull { it.secret == secret } ?: return@launch
-            if (on) publish(app, force = true) else putHealth(app, p, offSummary(app))
+            // Under the same lock as publishing, so a summary already on its way can't land after "off".
+            if (on) publish(app, force = true) else publishing.withLock {
+                if (TrustedHelpers.helpers(app).none { it.secret == secret && it.shareHealth }) putHealth(app, p, offSummary(app))
+            }
         }
     }
 
@@ -120,11 +123,13 @@ object TrustedDevices {
         prefs(app).edit().remove("pub_${p.secret}").remove("pubd_${p.secret}").remove("pubb_${p.secret}").apply()
         scheduleSharing(app)
         scope.launch {
-            try {
-                TrustedHelpers.signIn()
-                withTimeoutOrNull(15_000L) { items(TrustedHelp.box(p.secret, TrustedHelp.Purpose.HEALTH)).document(TrustedHelp.healthItemId(p.secret)).delete().await() }
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
+            publishing.withLock {
+                try {
+                    TrustedHelpers.signIn()
+                    withTimeoutOrNull(15_000L) { items(TrustedHelp.box(p.secret, TrustedHelp.Purpose.HEALTH)).document(TrustedHelp.healthItemId(p.secret)).delete().await() }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                }
             }
         }
     }
@@ -177,6 +182,8 @@ object TrustedDevices {
             val changed = p0.getString("pubd_${p.secret}", null) != d
             val wanted = force || (changed && now - last >= PUBLISH_CHANGED_MS) || now - last >= PUBLISH_ANYWAY_MS
             if (!wanted) continue
+            // Sharing may have been turned off or the helper removed while the summary was built.
+            if (TrustedHelpers.helpers(app).none { it.secret == p.secret && it.shareHealth }) continue
             val ok = putHealth(app, p, s)
             val e = p0.edit()
             if (ok == null) {

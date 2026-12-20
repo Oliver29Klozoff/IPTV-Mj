@@ -68,7 +68,8 @@ object TrustedHelpers {
 
     fun save(c: Context, p: TrustedHelp.Pair) {
         prefs(c).edit().putString(KEY_PAIRS, TrustedHelp.toJson(TrustedHelp.add(pairs(c), p))).apply()
-        if (p.helper) { startWatching(c); relisten(c) }
+        if (p.helper) startWatching(c)
+        relisten(c)
     }
 
     fun remove(c: Context, secret: String) {
@@ -85,6 +86,8 @@ object TrustedHelpers {
         val app = c.applicationContext
         openRegs.forEach { it.remove() }
         openRegs = if (started > 0) listen(app) { checkSoon(app) } else emptyList()
+        personRegs.forEach { it.remove() }
+        personRegs = if (started > 0) listenPerson(app) else emptyList()
     }
 
     fun rename(c: Context, secret: String, label: String) {
