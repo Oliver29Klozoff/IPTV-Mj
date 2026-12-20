@@ -156,10 +156,9 @@ object FixMyMktvRunner {
                 }
                 Repair.APPLY_GUIDE_MATCHES -> {
                     val epg = deps(c).epgRepair()
-                    val report = epg.report ?: run {
-                        withTimeoutOrNull(60_000L) { epg.scan().join() }
-                        epg.report
-                    }
+                    // Always a fresh scan: a correction made since the check must not be overwritten.
+                    val done = withTimeoutOrNull(60_000L) { epg.scan().join() } != null
+                    val report = if (done) epg.report else null
                     if (report == null) Triple(false, "The guide couldn't be checked. Try again.", false)
                     else epg.applySafeMatches(report).let { Triple(it.applied > 0, it.message, false) }
                 }
