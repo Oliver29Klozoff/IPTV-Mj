@@ -210,7 +210,11 @@ object FixMyMktvRunner {
             // Once started, a repair finishes and its result is saved, even if MKTV closes or the
             // switch is turned off meanwhile (only the waiting and the looking are cancelled).
             withContext(kotlinx.coroutines.NonCancellable) {
-                val result = fix(app, repair, probe = false) ?: return@withContext null
+                val result = fix(app, repair, probe = false) ?: run {
+                    // Another repair held the lock, so this one never ran: no cooldown for it.
+                    p.edit().putString(KEY_ATTEMPTS, FixMyMktv.attemptsToJson(attempts)).apply()
+                    return@withContext null
+                }
                 val after = FixMyMktv.attemptsFromJson(p.getString(KEY_ATTEMPTS, null))
                 p.edit()
                     .putString(KEY_ATTEMPTS, FixMyMktv.attemptsToJson(FixMyMktv.record(after, repair, now, result.outcome)))
