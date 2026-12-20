@@ -308,10 +308,42 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         const val PANEL_PLAYBACK = 1
         const val PANEL_PROVIDERS = 2
 
-        fun providerStatus(reachable: Boolean?, responseMs: Long?, error: String?): String = when (reachable) {
-            null -> "Playlist (no login to check)"
-            true -> if (responseMs != null) "Answering ($responseMs ms)" else "Answering"
-            false -> "Not answering (${XtreamRepository.shortReason(error.orEmpty())})"
+        fun providerStatus(reachable: Boolean?, responseMs: Long?, error: String?): String {
+            val e = error.orEmpty()
+            return when {
+                reachable == null -> "Playlist (no login to check)"
+                e.startsWith(XtreamRepository.MAX_CONNECTIONS_PREFIX) ->
+                    "Answering, all its connections in use (a channel playing here or on another device)"
+                reachable -> if (responseMs != null) "Answering ($responseMs ms)" else "Answering"
+                // The provider answered, but the account isn't active: never shown as "not answering".
+                e.startsWith("Account status:") -> "Answering, but the account is " + accountWord(e.removePrefix("Account status:").trim())
+                else -> "Not answering (${probeReason(e)})"
+            }
+        }
+
+        /** The provider's account status as one of a few fixed words; anything else is "not active". */
+        fun accountWord(status: String): String {
+            val w = status.substringBefore(' ').lowercase()
+            return when {
+                w.startsWith("expired") -> "expired"
+                w.startsWith("disabled") -> "disabled"
+                w.startsWith("banned") -> "banned"
+                w.startsWith("suspended") -> "suspended"
+                w.startsWith("trial") -> "a trial that has ended"
+                else -> "not active"
+            }
+        }
+
+        /** Why the provider check failed, in fixed words: never a URL, host or login. */
+        fun probeReason(error: String): String = when {
+            error == "Timed out" -> "timed out"
+            Regex("""^Server returned \d{3}$""").matches(error) -> error.replaceFirst("Server", "server")
+            error.startsWith("HTTP 401") -> "server returned 401"
+            error == "Empty response from server" -> "empty reply"
+            error.contains("Unable to resolve host", ignoreCase = true) -> "server address not found"
+            error.contains("Failed to connect", ignoreCase = true) || error.contains("Connection refused", ignoreCase = true) -> "couldn't connect"
+            error.contains("SSL", ignoreCase = false) || error.contains("certificate", ignoreCase = true) -> "secure connection failed"
+            else -> "unexpected reply"
         }
 
         fun deviceName(): String {
