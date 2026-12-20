@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.48
+
+- **Device Center** (Family Support, for MKTV reps): every trusted device at a glance. Totals for healthy, needs attention, updates and help requests; cards or a compact list; search, sort, filters, household groups and favorites. Each device shows its MKTV version and update status, how old its last report is, and whether it's asking for help or in a session. Nothing old is ever shown as live.
+- **Device health sharing** (off until you turn it on, per helper, in Family Support): MKTV now and then sends your helper a short, locked summary: version, guide, channels, playback problems, storage. Never your channels, viewing, provider address, logins or passwords. Turn it off or remove the helper at any time.
+- **From a device card:** Request Support Session (they see "Your MKTV rep would like to help you" and choose Allow Help or Not Now), send a troubleshooting tip, suggest an update (Android still asks before installing), and see support history.
+- **Optional alerts** for help requests, repeated playback problems, guide problems, low storage or an older version. Choose which ones, set quiet hours, and pick problems only or warnings too. Each problem is told once, and a sleeping TV is never reported as a fault.
+
 ## v8.47
 
 - **Get help from MKTV rep with one press.** During a help session, MKTV rep can ask to save your device as trusted (you're always asked). After that, Family Support shows **Get help from MKTV rep**: it calls them straight away, with no number to read out. You still choose Allow Help every time.
