@@ -310,6 +310,10 @@ class DeviceCenterActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensa
         val waiting = TrustedDevices.outstandingRequest(this, p.inbox) > 0L
         button(if (waiting) "Request sent: waiting for them" else "Request Support Session", primary = true, tag = "request") {
             if (FamilySupport.busy) { toast("Finish the help you're giving now first."); return@button }
+            // One request at a time: a second would make their answer to the first one go unseen.
+            if (TrustedDevices.outstandingRequest(this, p.inbox) > 0L && TrustedDevices.requestAnswer(this, p.inbox) == null) {
+                toast("Your request is still waiting for them (up to 15 minutes)."); return@button
+            }
             lifecycleScope.launch {
                 requestNote = if (TrustedDevices.requestSupport(this@DeviceCenterActivity, p)) {
                     watchAnswer(p)
