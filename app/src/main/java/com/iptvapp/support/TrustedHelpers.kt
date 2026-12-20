@@ -122,9 +122,9 @@ object TrustedHelpers {
 
     private fun rings(inbox: String) = FirebaseFirestore.getInstance().collection(COLLECTION).document(inbox).collection(RINGS)
 
-    /** Leaves [code] for every trusted helper. True when at least one call went out. */
-    suspend fun call(c: Context, code: String): Boolean {
-        val helpers = helpers(c)
+    /** Leaves [code] for every trusted helper, or only the one with [onlyInbox]. True when at least one call went out. */
+    suspend fun call(c: Context, code: String, onlyInbox: String? = null): Boolean {
+        val helpers = helpers(c).filter { onlyInbox == null || it.inbox == onlyInbox }
         if (helpers.isEmpty()) return false
         val device = Build.MODEL.orEmpty().ifEmpty { "MKTV" }
         var sent = false

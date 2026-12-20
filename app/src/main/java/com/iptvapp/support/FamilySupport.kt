@@ -91,7 +91,7 @@ object FamilySupport {
     @Volatile var callResult = CallResult.NONE
         private set
 
-    suspend fun getHelp(activity: Activity, callHelpers: Boolean = false): SupportSession {
+    suspend fun getHelp(activity: Activity, callHelpers: Boolean = false, onlyInbox: String? = null): SupportSession {
         callResult = CallResult.NONE
         install(activity.application)
         front = WeakReference(activity)
@@ -100,7 +100,7 @@ object FamilySupport {
         adopt(s)
         if (callHelpers) {
             val code = (s.state.value as? SupportState.ShowingCode)?.code
-            callResult = if (code != null && TrustedHelpers.call(activity, code)) CallResult.CALLED else CallResult.FAILED
+            callResult = if (code != null && TrustedHelpers.call(activity, code, onlyInbox)) CallResult.CALLED else CallResult.FAILED
         }
         return s
     }

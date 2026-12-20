@@ -112,7 +112,7 @@ object TrustedDevices {
             val p = TrustedHelpers.helpers(app).firstOrNull { it.secret == secret } ?: return@launch
             // Under the same lock as publishing, so a summary already on its way can't land after "off".
             if (on) publish(app, force = true) else publishing.withLock {
-                if (TrustedHelpers.helpers(app).none { it.secret == secret && it.shareHealth }) putHealth(app, p, offSummary(app))
+                if (TrustedHelpers.helpers(app).none { it.secret == secret && it.shareHealth }) putHealth(app, p, offSummary())
             }
         }
     }
@@ -144,8 +144,8 @@ object TrustedDevices {
         }
     }
 
-    private fun offSummary(c: Context) =
-        DeviceHealth.Summary(false, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, deviceType(c), AndroidSupportExecutor.deviceName(), null, System.currentTimeMillis())
+    /** Sharing off: only the marker, no device details at all. */
+    private fun offSummary() = DeviceHealth.Summary(false, 0, "", "", "", null, System.currentTimeMillis())
 
     private suspend fun summary(c: Context): DeviceHealth.Summary {
         val report = try {
@@ -305,8 +305,9 @@ object TrustedDevices {
                     .setMessage("If you allow it, MKTV calls $name and they connect. You'll see who it is and can end help at any time.")
                     .setPositiveButton("Allow Help") { _, _ ->
                         reply(app, p, MessageKind.ACCEPTED, m.requestId)
+                        // Only the helper who asked is called, not every trusted helper.
                         a.startActivity(Intent(a, com.iptvapp.ui.support.FamilySupportActivity::class.java)
-                            .putExtra(com.iptvapp.ui.support.FamilySupportActivity.EXTRA_CALL_HELPER, true))
+                            .putExtra(com.iptvapp.ui.support.FamilySupportActivity.EXTRA_CALL_HELPER, p.inbox))
                     }
                     .setNegativeButton("Not Now") { _, _ -> reply(app, p, MessageKind.DECLINED, m.requestId) }
                     .show()

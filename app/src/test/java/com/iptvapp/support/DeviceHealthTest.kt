@@ -95,8 +95,9 @@ class DeviceHealthTest {
         val s = summary(now)
         val back = DeviceHealth.Summary.fromJson(s.toJson(), now)
         assertEquals(s, back)
-        val off = summary(now, sharing = false)
+        val off = DeviceHealth.Summary(false, 0, "", "", "", null, now)
         assertFalse(off.toJson().contains("report"))
+        assertFalse(off.toJson().contains("SHIELD"))
         assertNull(DeviceHealth.Summary.fromJson("""{"v":2}""", now))
         assertNull(DeviceHealth.Summary.fromJson("nope", now))
     }

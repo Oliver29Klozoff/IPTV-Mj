@@ -167,7 +167,7 @@ object DeviceHealth {
                 "Health sharing off or not available")
         }
         if (!s.sharing) {
-            return Assessment(Level.GRAY, emptyList(), s.sentAtMs, false, versionStatus(s.versionCode, latestCode), false,
+            return Assessment(Level.GRAY, emptyList(), s.sentAtMs, false, versionStatus(knownVersionCode, latestCode), false,
                 "Health sharing is off on this device")
         }
         val age = nowMs - s.sentAtMs

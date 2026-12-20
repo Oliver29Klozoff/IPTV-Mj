@@ -140,9 +140,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
 
     /** The helper tapped a "needs help" notification: connect with the code it carried. */
     private fun joinFromCall(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_CALL_HELPER, false) == true) {
+        intent?.getStringExtra(EXTRA_CALL_HELPER)?.let { only ->
             intent.removeExtra(EXTRA_CALL_HELPER)
-            if (!FamilySupport.busy) startGetHelp(call = true)
+            if (!FamilySupport.busy) startGetHelp(call = true, onlyInbox = only)
             return
         }
         val code = intent?.getStringExtra(TrustedHelpers.EXTRA_JOIN_CODE) ?: return
@@ -300,10 +300,10 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             .show()
     }
 
-    private fun startGetHelp(call: Boolean = false) {
+    private fun startGetHelp(call: Boolean = false, onlyInbox: String? = null) {
         if (FamilySupport.busy) return
         lifecycleScope.launch {
-            val s = FamilySupport.getHelp(this@FamilySupportActivity, callHelpers = call)
+            val s = FamilySupport.getHelp(this@FamilySupportActivity, callHelpers = call, onlyInbox = onlyInbox)
             if (s.isOver) render() else if (call) { page = ""; render() }
         }
         if (call) message("Calling ${SupportSession.HELPER_NAME}…", "This takes a few seconds.")
@@ -755,7 +755,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     }
 
     companion object {
-        /** The person allowed a Device Center request: call their helpers straight away. */
+        /** The person allowed a Device Center request: call that helper (its call inbox) straight away. */
         const val EXTRA_CALL_HELPER = "support_call_helper"
         private val BG = Color.parseColor("#0F1317")
         private val CARD = Color.parseColor("#1C232B")
