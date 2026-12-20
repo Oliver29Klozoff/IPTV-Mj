@@ -344,6 +344,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("New Episode Notifications", null, R.id.switchNewEpisodeNotifications),
             SettingSearchEntry("Cross-Device Sync", null, R.id.switchSyncEnabled),
             SettingSearchEntry("Family Support (get help / help someone)", null, R.id.rowFamilySupport),
+            SettingSearchEntry("Fix My MKTV (check and repair problems)", null, R.id.rowFixMyMktv),
             SettingSearchEntry("Device Center (trusted devices, health, help requests)", null, R.id.rowFamilySupport),
             SettingSearchEntry("Interactive Screensaver (screen saver, dashboard, clock, weather)", null, R.id.rowScreensaver),
             SettingSearchEntry("Start screensaver now", null, R.id.rowScreensaverStart),
@@ -627,6 +628,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.btnNavCheckUpdate.setOnClickListener { checkForUpdate() }
         binding.btnNavFamilySupport.setOnClickListener { com.iptvapp.support.FamilySupport.open(this) }
         binding.rowFamilySupport.setOnClickListener { com.iptvapp.support.FamilySupport.open(this) }
+        binding.rowFixMyMktv.setOnClickListener {
+            startActivity(android.content.Intent(this, com.iptvapp.ui.support.FixMyMktvActivity::class.java))
+        }
         binding.rowScreensaver.setOnClickListener {
             startActivity(android.content.Intent(this, com.iptvapp.ui.screensaver.ScreensaverSettingsActivity::class.java))
         }

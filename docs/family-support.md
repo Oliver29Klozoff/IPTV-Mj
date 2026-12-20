@@ -103,9 +103,11 @@ No server and no paid Firebase features: everything runs on Firestore (Spark pla
   through HKDF (`TrustedHelp`). A call expires with its code (10 minutes). The person still taps
   Allow Help every time.
 - **Hearing calls (helper's phone).** It hears a call within seconds while MKTV is open. The
-  optional "Background listening" foreground service (type remoteMessaging, with a minimal
-  "Listening for help requests" notification, on by default, switch in Family Support) hears it
-  when MKTV is closed. A WorkManager check about every 15 minutes is the backstop. It can come after the 10-minute
+  optional foreground service (type remoteMessaging, "Instant alerts when MKTV is closed" in Family
+  Support) hears it when MKTV is closed. Since v8.50 it is **off by default**, because Android
+  requires its "Listening for help requests" notification the whole time it runs. The v8.47 setting
+  (key `listen`, default on) is no longer read, so an upgraded phone stops the listener. A sticky
+  restart after the update stops before any notification is shown. A WorkManager check about every 15 minutes is the backstop. It can come after the 10-minute
   code has run out, so a call found that late shows as "Missed help request" instead. Calls stay in
   the mailbox until this device may show notifications. A newer call from the same device
   replaces an older one, because a device has only one session at a time. Each call
@@ -113,6 +115,49 @@ No server and no paid Firebase features: everything runs on Firestore (Spark pla
   deleted once read.
 - **Removing.** Remove a saved device from either list in Family Support. The other side's entry
   then does nothing, because its calls go to a mailbox nobody reads.
+
+## Quiet by default and no push (v8.50)
+
+- **Why there's no instant push.** Firebase Cloud Messaging is free to receive, but a message has
+  to be sent by a trusted server holding the project's credentials. On Firebase that means Cloud
+  Functions, which need the paid Blaze plan. MKTV stays on the free Spark plan, and a sender key
+  can't be put in the app, so there's no push.
+- **What happens instead.** While MKTV is open on the helper's phone, a request shows within
+  seconds. When it's closed, the quiet WorkManager check runs about every 15 minutes (Android
+  can delay it longer, for example in Doze), so a request can arrive after its 10-minute code ended. It then
+  shows as "Missed help request from <device>", and tapping it opens that device in Device Center,
+  where Request Support Session asks the person to connect again. The person's "Get help" screen
+  says the request may take 15 minutes or more and to phone the helper with the code if needed.
+- **Limits.** Without Google services, if MKTV is force-stopped, or with notifications turned off,
+  nothing can show until MKTV is opened. Instant alerts (the opt-in listener) remain for helpers
+  who want them, with Android's required notification.
+
+## Fix My MKTV (v8.50)
+
+In Settings → Devices and on the Family Support home screen. It works with touch and the D-pad.
+
+- **One check.** It uses the same report Family Support sends (`AndroidSupportExecutor`): the
+  internet, a reachability check of each TV service (only when Check is pressed), channels, the
+  guide's end time and last refresh, the player on screen (`SupportPlayer`), playback stalls in
+  the last 24 hours (`ProviderHealth`), free space (the smaller of app storage and the shared
+  Movies storage), and EPG Health's safe matches (a local scan). A service that couldn't be checked
+  shows "Couldn't check", never "Not working". Without internet, nothing is blamed on the service.
+- **Safe repairs.** Reconnect the channel on screen (only when it has failed; paused or finished
+  video is left alone), download the channel list, download the guide (the existing unique
+  `EpgRefreshWorker`), and apply EPG Health's exact matches (undo in Guide Health). One repair runs
+  at a time. Each is judged on a fresh check afterwards: Fixed, Didn't fix it, Still working (a
+  guide download that continues by itself) or Couldn't tell. Failed downloads keep the old data.
+- **Still not working?** Plain next steps (router, TV service, another channel, space, restart),
+  then "Get help from MKTV rep".
+- **Automatic fixes** (off until turned on). A while after MKTV opens, then hourly while it stays open, it
+  checks without asking the TV service anything. If the guide or channel list is clearly broken,
+  it downloads that one again. It never runs while recording, offline, or while the service is
+  known to be failing, and never touches playback. A repair rests 6 hours after a try, doubling
+  after each one that didn't help, up to 48 hours. The last ten are listed on the screen and kept
+  on the device only.
+- **Not covered.** A player behind the Fix My MKTV screen is stopped (MKTV releases it), so
+  Reconnect only applies to a player still on screen (picture-in-picture, or run by MKTV rep in a
+  Family Support session). The player already reconnects by itself when a channel stops.
 
 ## Device Center (v8.48)
 

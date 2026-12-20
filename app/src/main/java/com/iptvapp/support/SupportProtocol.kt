@@ -244,7 +244,11 @@ data class SupportReport(
         out += Line("Channels", if (channels >= 0) channels.toString() else "unknown", warn = channels == 0)
         out += Line("Guide last refreshed", ago(guideRefreshedAt), warn = guideRefreshedAt <= 0L || nowMs - guideRefreshedAt > 3 * 86_400_000L)
         out += Line("Guide automatic refresh", guideAutoRefresh)
-        out += Line("Guide runs until", if (guideUntil > 0) formatTime(guideUntil) else "no guide", warn = guideUntil < nowMs + 2 * 3_600_000L)
+        out += Line("Guide runs until", when {
+            guideUntil > 0 -> formatTime(guideUntil)
+            guideUntil < 0 -> "couldn't be read"
+            else -> "no guide"
+        }, warn = guideUntil < nowMs + 2 * 3_600_000L)
         out += Line("Playing now", playback, warn = !playbackOk)
         out += Line("Playback problems (24 h)", "$stalls24h stalls, $retries24h automatic retries", warn = stalls24h >= 10)
         out += Line("Free storage", storageFree)

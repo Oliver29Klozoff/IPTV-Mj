@@ -58,6 +58,8 @@ class IptvApplication : Application(), Configuration.Provider {
         com.iptvapp.handoff.Handoff.init(this)
         // Family Support trusted helpers: hears help requests while MKTV is open (helper's phone).
         com.iptvapp.support.TrustedHelpers.install(this)
+        // Fix My MKTV's automatic repairs: only when the person turned them on (off by default).
+        com.iptvapp.support.FixMyMktvRunner.install(this)
         // The base theme (Settings → Appearance) on every screen as it comes forward.
         com.iptvapp.util.ThemeEngine.install(this, prefs)
         // Settings → Accessibility (text size, bold focus, touch targets) on every screen.

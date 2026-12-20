@@ -235,6 +235,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private fun homePage() {
         title("Family Support")
         body("Get help with MKTV from someone you trust, or help someone else. It works over the internet, so you don't need to be in the same house.")
+        bigButton("Fix My MKTV", "Check what's wrong and fix it yourself, in a minute.") {
+            startActivity(Intent(this, FixMyMktvActivity::class.java))
+        }
         if (TrustedHelpers.helped(this).isNotEmpty()) {
             bigButton("Device Center", "See how the devices you help are doing, and offer help.") {
                 startActivity(Intent(this, DeviceCenterActivity::class.java))
@@ -242,7 +245,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         }
         val helpers = TrustedHelpers.helpers(this)
         if (helpers.isNotEmpty()) {
-            bigButton("Get help from ${SupportSession.HELPER_NAME}", "Calls them straight away. No code to read out.") { startGetHelp(call = true) }
+            bigButton("Get help from ${SupportSession.HELPER_NAME}", "Sends them a request. No code to read out.") { startGetHelp(call = true) }
         }
         bigButton("Get Help", "Get a code to read to the person helping you.") { startGetHelp() }
         bigButton("Help Someone", "Type in the code they read to you.") {
@@ -282,12 +285,15 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
                 button("Remove ${p.label}") { confirmRemove(p, "You won't hear when ${p.label} asks for help.") }
             }
             val on = TrustedHelpers.listening(this)
-            button(if (on) "Background listening: On" else "Background listening: Off") {
+            button(if (on) "Instant alerts when MKTV is closed: On" else "Instant alerts when MKTV is closed: Off") {
                 TrustedHelpers.setListening(this, !on)
                 page = ""; render()
             }
-            small(if (on) "Hears help requests within seconds, even when MKTV is closed. Shows a small \u201cListening for help requests\u201d notification."
-                else "Off: requests are heard within seconds while MKTV is open. Otherwise you may only see a missed-request notice later.")
+            small(if (on) "Requests show within seconds even when MKTV is closed. While this is on, Android requires a " +
+                "\u201cListening for help requests\u201d notification. Turn it off to remove it."
+                else "Off (quiet, no notification while nobody needs help): requests show within seconds while MKTV is open on this device. " +
+                    "When it's closed, this device checks about every 15 minutes, and Android can wait longer, so a request may arrive " +
+                    "as missed. Tap a missed request to ask them to connect again.")
         }
     }
 
@@ -313,8 +319,9 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private fun codePage(st: SupportState.ShowingCode) {
         title("Get Help")
         when (FamilySupport.callResult) {
-            FamilySupport.CallResult.CALLED -> body("${SupportSession.HELPER_NAME} has been called. When they connect, MKTV asks you whether to let them help. " +
-                "If they don't answer, you can read them this number instead:").setTextColor(GOOD)
+            FamilySupport.CallResult.CALLED -> body("Your request was sent to ${SupportSession.HELPER_NAME}. If MKTV is open on their device they see it " +
+                "within seconds; otherwise it can take 15 minutes or more. When they connect, MKTV asks you whether to let them help. " +
+                "If they don't answer, phone them and read them this number:").setTextColor(GOOD)
             FamilySupport.CallResult.FAILED -> body("Couldn't reach ${SupportSession.HELPER_NAME}. Read this number to them instead:").setTextColor(WARN)
             FamilySupport.CallResult.NONE -> body("Read this number to the person helping you:")
         }

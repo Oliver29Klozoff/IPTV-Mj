@@ -130,7 +130,7 @@ object DeviceHealth {
             if (failing.isNotEmpty()) out += Problem(Kind.PROVIDER, true, "${failing.joinToString { it.label }}: ${failing.first().status}")
             val guideOut = r.guideUntil in 1 until at
             when {
-                r.channels > 0 && r.guideUntil <= 0L -> out += Problem(Kind.GUIDE, true, "No guide")
+                r.channels > 0 && r.guideUntil == 0L -> out += Problem(Kind.GUIDE, true, "No guide")
                 guideOut -> out += Problem(Kind.GUIDE, true, "The guide had run out")
                 r.guideRefreshedAt > 0L && at - r.guideRefreshedAt > 3 * 86_400_000L ->
                     out += Problem(Kind.GUIDE, false, "Guide not refreshed for ${(at - r.guideRefreshedAt) / 86_400_000L} days")

@@ -269,6 +269,11 @@
             android:exported="false"
             android:screenOrientation="unspecified"
             android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity
+            android:name=".ui.support.FixMyMktvActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
             android:name=".ui.epg.EpgHealthActivity"

@@ -120,7 +120,8 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         }
         val channels = try { db.channelDao().getCount() } catch (_: Exception) { -1 }
         // Panels store guide times in seconds or milliseconds; the report is always milliseconds.
-        val guideUntil = try { epochMs(db.epgDao().guideEndsAt(-1) ?: 0L) } catch (_: Exception) { 0L }
+        // -1: the guide couldn't be read (not the same as no listings, which is 0).
+        val guideUntil = try { epochMs(db.epgDao().guideEndsAt(-1) ?: 0L) } catch (_: Exception) { -1L }
         val autoHours = try { prefs.epgAutoRefreshHours.first() } catch (_: Exception) { 0 }
         val health = try {
             com.iptvapp.util.ProviderHealth.build(app, db, prefs)
@@ -219,7 +220,7 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
                 .first { it.state.isFinished }
         }
         return when {
-            finished == null -> true to "The guide is still refreshing. It will finish by itself."
+            finished == null -> true to GUIDE_STILL_RUNNING
             finished.state == androidx.work.WorkInfo.State.SUCCEEDED -> true to "The TV guide was refreshed."
             else -> false to "The guide refresh didn't finish. Their TV service may not be answering."
         }
@@ -302,6 +303,7 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         @Volatile private var wordsWatch: kotlinx.coroutines.Job? = null
 
         const val GUIDE_WAIT_MS = 4 * 60_000L
+        const val GUIDE_STILL_RUNNING = "The guide is still refreshing. It will finish by itself."
         /** SettingsActivity panel order: Personalize, Playback, Providers, Devices, Backup. */
         const val PANEL_PLAYBACK = 1
         const val PANEL_PROVIDERS = 2

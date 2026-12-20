@@ -46,7 +46,11 @@ import java.util.concurrent.TimeUnit
 object TrustedHelpers {
     private const val PREFS = "support_trusted"
     private const val KEY_PAIRS = "pairs"
-    private const val KEY_LISTEN = "listen"
+    /**
+     * Continuous listening, opt-in since v8.50. The v8.47 key ("listen", on by default) is no longer
+     * read, so an upgraded phone stops the listener and its notification unless this is turned on.
+     */
+    private const val KEY_LISTEN = "listen_always"
     private const val KEY_SEEN = "seen"
     const val CHANNEL_CALLS = "support_calls"
     const val CHANNEL_LISTEN = "support_listen"
@@ -104,8 +108,12 @@ object TrustedHelpers {
         prefs(c).edit().putString(KEY_PAIRS, TrustedHelp.toJson(list.map { if (it.secret == secret) change(it).copy(secret = secret, helper = it.helper) else it })).apply()
     }
 
-    /** Helper's phone: keep listening in the background (default on once a device is saved). */
-    fun listening(c: Context): Boolean = prefs(c).getBoolean(KEY_LISTEN, true)
+    /**
+     * Helper's phone: keep listening while MKTV is closed. Off by default: Android requires a
+     * notification for as long as it runs. Off, requests are heard while MKTV is open and by the
+     * quiet check about every 15 minutes.
+     */
+    fun listening(c: Context): Boolean = prefs(c).getBoolean(KEY_LISTEN, false)
 
     fun setListening(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean(KEY_LISTEN, on).apply()
@@ -331,13 +339,15 @@ object TrustedHelpers {
         callsChannel(c)
         // Too late to join: not shown as a waiting request in Device Center, only this notice.
         if (!TrustedDevices.helpAlerts(c)) return
-        val open = PendingIntent.getActivity(c, p.secret.hashCode() xor 1, Intent(c, com.iptvapp.ui.support.FamilySupportActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        // Opens that device in Device Center, where Request Support Session asks them to connect again.
+        val open = PendingIntent.getActivity(c, p.secret.hashCode() xor 1, Intent(c, com.iptvapp.ui.support.DeviceCenterActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(TrustedDevices.EXTRA_DEVICE, p.inbox), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(call.sentAtMs))
         val n = NotificationCompat.Builder(c, CHANNEL_CALLS)
             .setSmallIcon(com.iptvapp.R.drawable.ic_notification)
             .setContentTitle("Missed help request from ${p.label}")
-            .setContentText("They asked for help at $at. Ask them to press Get help again.")
+            .setContentText("They asked for help at $at. Tap to ask them to connect again.")
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
@@ -391,6 +401,11 @@ class HelpListenService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Restarted by Android (no intent: the v8.47 sticky listener after an update) while it's
+        // off: stop without ever showing the notification. Only startForegroundService needs one.
+        if (intent == null && (TrustedHelpers.helped(this).isEmpty() || !TrustedHelpers.listening(this))) {
+            stopSelf(); return START_NOT_STICKY
+        }
         if (Build.VERSION.SDK_INT >= 26) {
             val sys = getSystemService(NotificationManager::class.java)
             if (sys.getNotificationChannel(TrustedHelpers.CHANNEL_LISTEN) == null) {
@@ -413,6 +428,9 @@ class HelpListenService : Service() {
         } catch (_: Exception) {
             stopSelf(); return START_NOT_STICKY
         }
+        // Any start (a queued one after the helper turned instant alerts off included) stops here when off.
+        // It must come after startForeground: a startForegroundService that never calls it crashes MKTV on
+        // Android 12+. The notification is then removed with the service at once.
         if (TrustedHelpers.helped(this).isEmpty() || !TrustedHelpers.listening(this)) { stopSelf(); return START_NOT_STICKY }
         regs.forEach { it.remove() }
         regs = TrustedHelpers.listen(this) { TrustedHelpers.checkSoon(this) }
