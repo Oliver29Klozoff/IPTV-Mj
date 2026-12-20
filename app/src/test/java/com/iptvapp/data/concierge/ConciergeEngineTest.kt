@@ -56,7 +56,7 @@ class ConciergeEngineTest {
     private val providerCalls = AtomicInteger()
 
     /** What the fake provider says about each movie: running time (s) and cast. */
-    private val info = mapOf(
+    private val info = mutableMapOf(
         1 to (5400 to "Tom Hanks, Meg Ryan"),
         2 to (7200 to "Someone Else"),
         3 to (6000 to "Tom Hanks, Bruce Willis"),
@@ -198,6 +198,26 @@ class ConciergeEngineTest {
         assertTrue("90 minutes", after.contains("Funny One (1994)"))
         assertFalse("2 hours", after.contains("Funny Two (1996)"))
         assertTrue("83 minutes", after.contains("Funny Three (1995)"))
+    }
+
+    @Test fun aFilmCountsWhenAnyCopyFits() = runBlocking {
+        // Two copies of one film: the HD one is too long, the 4K one isn't.
+        info[1] = 7800 to "Tom Hanks"
+        val q = ConciergeQuery(genres = listOf("comedy"), types = setOf(ContentType.MOVIES), maxMinutes = 100)
+        // The first check finds the HD copy too long; the 4K copy is still offered for checking, then fits.
+        engine.lookUp(engine.answer(q, noon, zone).lookUp!!)
+        val again = engine.answer(q, noon, zone)
+        assertFalse(movieTitles(again).any { it.startsWith("Funny One") })
+        engine.lookUp(again.lookUp!!)
+        assertTrue(movieTitles(engine.answer(q, noon, zone)).contains("Funny One (1994) [4K]"))
+        // Starred only as the 4K copy: still a favorite film.
+        db.vodDao().upsertVod(listOf(
+            movie(1, "Funny One (1994)", "10", "7.5").copy(isFavorite = false),
+            movie(7, "Funny One (1994) [4K]", "12", "7.5").copy(isFavorite = true),
+            movie(3, "Action Hero (1988)", "11", "8.0").copy(isFavorite = false),
+        ))
+        val favs = movieTitles(engine.answer(ConciergeQuery(types = setOf(ContentType.MOVIES), favoritesOnly = true, genres = listOf("comedy")), noon, zone))
+        assertEquals(listOf("Funny One (1994) [4K]"), favs)
     }
 
     @Test fun kidsProfileSeesNothingAdult() = runBlocking {

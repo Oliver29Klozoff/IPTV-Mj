@@ -1646,8 +1646,16 @@ class MovieChannels @Inject constructor(
      * Every movie of the providers [rules] allow (Kids-safe and US ONLY applied, as on every
      * automatic channel), judged by what's known now. Reads the catalog a page at a time; asks the
      * provider nothing. Cancelling the caller stops it between pages.
+     *
+     * [keep] drops matching copies before one copy per film is chosen, and [rank] (lower first)
+     * picks among the copies left, ahead of the usual main-provider-and-HD order: the Concierge
+     * uses them so a film starred, or short enough, on one provider isn't lost to another's copy.
      */
-    suspend fun scanSmart(rules: SmartRules): SmartScan = withContext(Dispatchers.IO) {
+    suspend fun scanSmart(
+        rules: SmartRules,
+        keep: ((SmartMovie) -> Boolean)? = null,
+        rank: ((SmartMovie) -> Int)? = null,
+    ): SmartScan = withContext(Dispatchers.IO) {
         val provider = repository.movieChannelProvider() ?: return@withContext SmartScan.EMPTY
         details.use(provider)
         loadRuntimes(provider)
@@ -1663,9 +1671,11 @@ class MovieChannels @Inject constructor(
         val unknown = HashMap<String, SmartMovie>()
         val excluded = ArrayList<SmartMovie>()
         var missing = 0
-        fun better(a: SmartMovie, b: SmartMovie): Boolean =
+        fun better(a: SmartMovie, b: SmartMovie): Boolean {
+            if (rank != null) { val ra = rank(a); val rb = rank(b); if (ra != rb) return ra < rb }
             // The main provider's copy first, then an HD one before 4K.
-            (a.serverIndex < 0 && b.serverIndex >= 0) || (a.serverIndex < 0 == b.serverIndex < 0 && !a.is4k && b.is4k)
+            return (a.serverIndex < 0 && b.serverIndex >= 0) || (a.serverIndex < 0 == b.serverIndex < 0 && !a.is4k && b.is4k)
+        }
         fun judge(key: String, serverIndex: Int, serverKey: String, providerName: String, streamId: Int, name: String,
                   icon: String?, ext: String, ratingRaw: String?, addedRaw: String?, category: String) {
             val d = details.get(key)?.takeUnless { it.failed }
@@ -1688,7 +1698,7 @@ class MovieChannels @Inject constructor(
                 addedRaw?.trim()?.toLongOrNull() ?: 0L, MovieGenres.is4k(category), v, lengths[key]?.takeIf { it >= 0 })
             val film = MovieGenres.sameFilmKey(name).ifEmpty { "#$key" }
             when (v) {
-                SmartRules.Verdict.MATCH -> { val held = best[film]; if (held == null || better(m, held)) best[film] = m }
+                SmartRules.Verdict.MATCH -> if (keep == null || keep(m)) { val held = best[film]; if (held == null || better(m, held)) best[film] = m }
                 // Unticked ones show in the preview (to tick again); after DESELECT ALL that can be every match.
                 SmartRules.Verdict.EXCLUDED -> if (excluded.size < SmartRules.MAX_UNTICKED_SHOWN) excluded += m
                 SmartRules.Verdict.PENDING -> { val held = unknown[film]; if (held == null || better(m, held)) unknown[film] = m }

@@ -154,7 +154,6 @@ class ConciergeEngine @Inject constructor(
     private suspend fun movies(q: ConciergeQuery, guard: KidsGuard?, extraActors: List<String>): MovieResult {
         val mc = movieChannels.get()
         val rules = q.movieRules(extraActors)
-        val scan = mc.scanSmart(rules)
         val servers = repository.movieChannelExtraServers()
         val keyOfServer = servers.associate { it.index to it.key }
         fun keyOf(serverIndex: Int, id: Int) = if (serverIndex < 0) "v$id" else keyOfServer[serverIndex]?.let { SmartRules.movieKey(it, id) }
@@ -167,6 +166,10 @@ class ConciergeEngine @Inject constructor(
         val favorites = db.vodDao().favoriteRefs() + db.mergedVodDao().favoriteRefs()
         val favKeys = favorites.mapNotNull { keyOf(it.serverIndex, it.id) }.toHashSet()
         val primary = prefs.serverNickname.first().ifBlank { "Primary" }
+        // Copies are judged before one per film is kept: a film starred, or the right length, on one provider counts.
+        val scan = mc.scanSmart(rules,
+            keep = { m -> (!q.favoritesOnly || m.key in favKeys) && ConciergeMatch.runtimeFit(q, m.runtimeSec) != Fit.NO },
+            rank = { m -> (if (ConciergeMatch.runtimeFit(q, m.runtimeSec) == Fit.YES) 0 else 2) + (if (m.key in favKeys) 0 else 1) })
 
         val kept = ArrayList<MovieChannels.SmartMovie>()
         val noLength = ArrayList<MovieChannels.SmartMovie>()
