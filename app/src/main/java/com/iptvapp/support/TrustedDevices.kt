@@ -240,7 +240,8 @@ object TrustedDevices {
         val done = withTimeoutOrNull(20_000L) {
             // Items can't be changed (rules), so the old summary is deleted and the new one added.
             ref.delete().await()
-            ref.set(mailMap(m, now + DeviceHealth.MAX_AGE_MS)).await()
+            // A day inside the rules' 8-day limit: a TV clock running fast must not get every write refused.
+            ref.set(mailMap(m, now + 7 * 24 * 3_600_000L)).await()
             true
         }
         if (done == true) null else false
