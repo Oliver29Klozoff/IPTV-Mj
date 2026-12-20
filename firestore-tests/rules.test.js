@@ -292,6 +292,28 @@ function check(name, got, want) {
     check('the TV deletes what it added', await call('DELETE', item(id1), 'tv'), 200);
     check('signed out cannot delete', await call('DELETE', item(id2), null), 403);
 
+    console.log('Family Support trusted helper calls:');
+    const inbox = 'cd'.repeat(32);
+    const ring = (id) => '/support_rings/' + inbox + '/r/' + id;
+    const ringDoc = (extra = {}) => doc({ n: 'a1'.repeat(12), c: 'b2'.repeat(90), at: Date.now(),
+        exp: new Date(Date.now() + 10 * 60 * 1000), ...extra });
+    check('a person calls their helper', await call('PATCH', ring(id1), 'person', ringDoc()), 200);
+    check('signed out cannot call', await call('PATCH', ring(id2), null, ringDoc()), 403);
+    check('an extra field in a call is refused', await call('PATCH', ring(id2), 'person', ringDoc({ code: '123456789' })), 403);
+    check('a call box that is not 64 hex is refused', await call('PATCH', '/support_rings/mike/r/' + id2, 'person', ringDoc()), 403);
+    check('a call id that is not 32 hex is refused', await call('PATCH', '/support_rings/' + inbox + '/r/hello', 'person', ringDoc()), 403);
+    check('a call that lasts past 11 minutes is refused', await call('PATCH', ring(id2), 'person',
+        ringDoc({ exp: new Date(Date.now() + 12 * 60 * 1000) })), 403);
+    check('an expired call is refused', await call('PATCH', ring(id2), 'person', ringDoc({ exp: new Date(Date.now() - 1000) })), 403);
+    check('a big call is refused', await call('PATCH', ring(id2), 'person', ringDoc({ c: 'c'.repeat(4002) })), 403);
+    check('a call cannot be changed', await call('PATCH', ring(id1), 'person', ringDoc()), 403);
+    check('the helper lists their calls', await call('GET', '/support_rings/' + inbox + '/r?pageSize=20', 'helper'), 200);
+    check('a call box that is not a digest cannot be listed', await call('GET', '/support_rings/mike/r?pageSize=20', 'helper'), 403);
+    check('signed out cannot list calls', await call('GET', '/support_rings/' + inbox + '/r?pageSize=20', null), 403);
+    check('no listing across every call box', await call('POST', ':runQuery', 'attacker',
+        { structuredQuery: { from: [{ collectionId: 'r', allDescendants: true }], limit: 20 } }), 403);
+    check('the helper clears a call', await call('DELETE', ring(id1), 'helper'), 200);
+
     console.log('Family Support sessions:');
     const tag = (uid) => require('crypto').createHash('sha256').update(uid).digest('hex');
     const sha = (t) => require('crypto').createHash('sha256').update(t).digest('hex');

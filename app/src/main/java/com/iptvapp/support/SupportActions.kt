@@ -146,8 +146,8 @@ class AndroidSupportExecutor(context: Context) : SupportExecutor {
         SupportAction.OPEN_GUIDE_HELP -> open(Intent(app, com.iptvapp.ui.epg.EpgHealthActivity::class.java), "Guide Health is open on their screen.")
         SupportAction.OPEN_PROVIDER_SETTINGS -> open(settings(PANEL_PROVIDERS), "Their provider settings are open.")
         SupportAction.OPEN_PLAYBACK_SETTINGS -> open(settings(PANEL_PLAYBACK), "Their playback settings are open.")
-        // Turned on by SupportSession itself; never reaches here.
-        SupportAction.REMOTE_CONTROL -> false to ""
+        // Handled by SupportSession itself; never reach here.
+        SupportAction.REMOTE_CONTROL, SupportAction.REMEMBER_HELPER -> false to ""
     }
 
     private suspend fun refreshGuide(): Pair<Boolean, String> {

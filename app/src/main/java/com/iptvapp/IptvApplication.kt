@@ -56,6 +56,8 @@ class IptvApplication : Application(), Configuration.Provider {
         super.onCreate()
         // Playback handoff between paired devices; listens only once a TV is paired (phones).
         com.iptvapp.handoff.Handoff.init(this)
+        // Family Support trusted helpers: hears help requests while MKTV is open (helper's phone).
+        com.iptvapp.support.TrustedHelpers.install(this)
         // The base theme (Settings → Appearance) on every screen as it comes forward.
         com.iptvapp.util.ThemeEngine.install(this, prefs)
         // Settings → Accessibility (text size, bold focus, touch targets) on every screen.

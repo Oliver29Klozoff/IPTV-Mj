@@ -23,6 +23,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -35,6 +36,8 @@ import com.iptvapp.support.SupportKey
 import com.iptvapp.support.SupportRole
 import com.iptvapp.support.SupportSession
 import com.iptvapp.support.SupportState
+import com.iptvapp.support.TrustedHelp
+import com.iptvapp.support.TrustedHelpers
 import com.iptvapp.util.isLargeScreenDevice
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -120,11 +123,35 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
             FamilySupport.session.flatMapLatest { s ->
                 if (s == null) flowOf(Unit)
                 else combine(s.state, s.pendingAsk, s.notes, s.report, s.log, s.awaiting, s.offline, s.peerQuiet,
-                    s.control, s.screen, s.pendingPress, s.picture) { Unit }
+                    s.control, s.screen, s.pendingPress, s.picture, s.paired) { Unit }
             }.collectLatest { render() }
         }
         tickJob = lifecycleScope.launch {
             while (true) { updateClock(); delay(1000) }
+        }
+        joinFromCall(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        joinFromCall(intent)
+    }
+
+    /** The helper tapped a "needs help" notification: connect with the code it carried. */
+    private fun joinFromCall(intent: Intent?) {
+        val code = intent?.getStringExtra(TrustedHelpers.EXTRA_JOIN_CODE) ?: return
+        val device = intent.getStringExtra(TrustedHelpers.EXTRA_JOIN_DEVICE) ?: "Their MKTV"
+        intent.removeExtra(TrustedHelpers.EXTRA_JOIN_CODE)
+        if (FamilySupport.busy || connecting) {
+            Toast.makeText(this, "Finish the help you're giving now, then try again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        connecting = true
+        render()
+        lifecycleScope.launch {
+            val join = FamilySupport.helpSomeone(this@FamilySupportActivity, code, SupportSession.HELPER_NAME)
+            connecting = false
+            if (join != SupportSession.Join.OK) showForm("Couldn't connect to $device: ${join.message}") else render()
         }
     }
 
@@ -200,26 +227,72 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
     private fun homePage() {
         title("Family Support")
         body("Get help with MKTV from someone you trust, or help someone else. It works over the internet, so you don't need to be in the same house.")
+        val helpers = TrustedHelpers.helpers(this)
+        if (helpers.isNotEmpty()) {
+            bigButton("Get help from ${SupportSession.HELPER_NAME}", "Calls them straight away. No code to read out.") { startGetHelp(call = true) }
+        }
         bigButton("Get Help", "Get a code to read to the person helping you.") { startGetHelp() }
         bigButton("Help Someone", "Type in the code they read to you.") {
             showForm(null)
         }
         small("Your helper can see how MKTV is working and ask to fix things. Nothing happens unless you say yes, and you can end it at any time. " +
             "They never see your passwords, your TV service address or what you watch. Help ends by itself after an hour.")
+        trustedLists()
     }
 
-    private fun startGetHelp() {
+    /** Saved trusted helpers, and the devices this one helps, each with Remove. */
+    private fun trustedLists() {
+        val helpers = TrustedHelpers.helpers(this)
+        val helped = TrustedHelpers.helped(this)
+        if (helpers.isNotEmpty()) {
+            heading("Your trusted helpers")
+            helpers.forEach { p ->
+                button("Remove ${p.label}") { confirmRemove(p, "${p.label} won't be called when you press Get help. You can still read them a code.") }
+            }
+        }
+        if (helped.isNotEmpty()) {
+            heading("Devices you help")
+            small("When one of these asks for help, this device shows a notification. Tap it to connect; they still choose Allow Help.")
+            helped.forEach { p ->
+                button("Remove ${p.label}") { confirmRemove(p, "You won't hear when ${p.label} asks for help.") }
+            }
+            val on = TrustedHelpers.listening(this)
+            button(if (on) "Background listening: On" else "Background listening: Off") {
+                TrustedHelpers.setListening(this, !on)
+                page = ""; render()
+            }
+            small(if (on) "Hears help requests within seconds, even when MKTV is closed. Shows a small \u201cListening for help requests\u201d notification."
+                else "Off: requests are heard within seconds while MKTV is open. Otherwise you may only see a missed-request notice later.")
+        }
+    }
+
+    private fun confirmRemove(p: TrustedHelp.Pair, text: String) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Remove ${p.label}?")
+            .setMessage(text)
+            .setPositiveButton("Remove") { _, _ -> TrustedHelpers.remove(this, p.secret); page = ""; render() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun startGetHelp(call: Boolean = false) {
         if (FamilySupport.busy) return
         lifecycleScope.launch {
-            val s = FamilySupport.getHelp(this@FamilySupportActivity)
-            if (s.isOver) render()
+            val s = FamilySupport.getHelp(this@FamilySupportActivity, callHelpers = call)
+            if (s.isOver) render() else if (call) { page = ""; render() }
         }
-        message("Making your code…", "This takes a few seconds.")
+        if (call) message("Calling ${SupportSession.HELPER_NAME}…", "This takes a few seconds.")
+        else message("Making your code…", "This takes a few seconds.")
     }
 
     private fun codePage(st: SupportState.ShowingCode) {
         title("Get Help")
-        body("Read this number to the person helping you:")
+        when (FamilySupport.callResult) {
+            FamilySupport.CallResult.CALLED -> body("${SupportSession.HELPER_NAME} has been called. When they connect, MKTV asks you whether to let them help. " +
+                "If they don't answer, you can read them this number instead:").setTextColor(GOOD)
+            FamilySupport.CallResult.FAILED -> body("Couldn't reach ${SupportSession.HELPER_NAME}. Read this number to them instead:").setTextColor(WARN)
+            FamilySupport.CallResult.NONE -> body("Read this number to the person helping you:")
+        }
         column.addView(TextView(this).apply {
             text = SupportCrypto.formatCode(st.code)
             textSize = if (isTv) 56f else 44f
@@ -376,7 +449,13 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
 
     // ── live updates ─────────────────────────────────────────────────────────
 
+    private var askedNotifications = false
+
     private fun refreshLive(s: SupportSession) {
+        if (s.role != SupportRole.RECIPIENT && s.paired.value != null && !askedNotifications) {
+            askedNotifications = true
+            TrustedHelpers.askForNotifications(this)
+        }
         statusLine?.text = when {
             s.offline.value -> "Connection lost. Trying again…"
             s.peerQuiet.value -> "Their device hasn't answered for a while. It may be off or offline."
@@ -504,7 +583,8 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         askHint?.text = if (s.control.value) "Remote control is on, so these run on their MKTV straight away."
             else "They see each request on their screen and choose yes or no."
         actionButtons.forEachIndexed { i, b ->
-            val off = waiting || (SupportAction.entries[i] == SupportAction.REMOTE_CONTROL && s.control.value)
+            val off = waiting || (SupportAction.entries[i] == SupportAction.REMOTE_CONTROL && s.control.value) ||
+                (SupportAction.entries[i] == SupportAction.REMEMBER_HELPER && s.paired.value != null)
             b.isEnabled = !off; b.alpha = if (off) 0.45f else 1f
         }
         logBox?.let { box ->

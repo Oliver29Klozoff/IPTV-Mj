@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
@@ -54,7 +55,11 @@ object FamilySupport {
 
     fun frontActivity(): Activity? = front?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
 
+    private var pairJob: kotlinx.coroutines.Job? = null
+    private var appContext: android.content.Context? = null
+
     private fun install(app: Application) {
+        appContext = app
         if (installed) return
         installed = true
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
@@ -80,12 +85,23 @@ object FamilySupport {
     val busy: Boolean get() = _session.value?.isOver == false
 
     /** Get Help. The new session (possibly already Ended(FAILED)). */
-    suspend fun getHelp(activity: Activity): SupportSession {
+    enum class CallResult { NONE, CALLED, FAILED }
+
+    /** Whether the last Get Help called the trusted helpers, for the code page. */
+    @Volatile var callResult = CallResult.NONE
+        private set
+
+    suspend fun getHelp(activity: Activity, callHelpers: Boolean = false): SupportSession {
+        callResult = CallResult.NONE
         install(activity.application)
         front = WeakReference(activity)
         _session.value?.takeUnless { it.isOver }?.let { return it }
         val s = SupportSession.getHelp(FirestoreSupportStore(), scope, System::currentTimeMillis, AndroidSupportExecutor(activity))
         adopt(s)
+        if (callHelpers) {
+            val code = (s.state.value as? SupportState.ShowingCode)?.code
+            callResult = if (code != null && TrustedHelpers.call(activity, code)) CallResult.CALLED else CallResult.FAILED
+        }
         return s
     }
 
@@ -112,6 +128,14 @@ object FamilySupport {
 
     private fun adopt(s: SupportSession) {
         _session.value = s
+        pairJob?.cancel()
+        pairJob = scope.launch {
+            val secret = s.paired.first { it != null } ?: return@launch
+            val app = appContext ?: return@launch
+            val helper = s.role != SupportRole.RECIPIENT
+            val label = if (helper) s.report.value?.device?.takeIf { it.isNotBlank() } ?: "Their MKTV" else SupportSession.HELPER_NAME
+            TrustedHelpers.save(app, TrustedHelp.Pair(secret, label, helper, System.currentTimeMillis()))
+        }
         watchJob?.cancel()
         watchJob = scope.launch {
             kotlinx.coroutines.flow.combine(s.state, s.pendingAsk, s.notes, s.offline, s.peerQuiet, s.control, s.pendingPress) { it[0] as SupportState }.collect { st ->

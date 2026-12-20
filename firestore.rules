@@ -102,6 +102,33 @@ service cloud.firestore {
       allow delete: if request.auth != null && box.matches('^[0-9a-f]{64}$');
     }
 
+    // ─── Family Support trusted helpers (v8.47) ──────────────────────────────
+    // "Get help from MKTV rep": the person's MKTV leaves its support code, AES-GCM locked, in a
+    // box named by a secret only the person and their saved helper hold (support/TrustedHelp.kt).
+    // The helper's phone lists and deletes its boxes. Calls are small, can't be changed, and
+    // expire with the code (11 minutes at most). No listing across boxes.
+    function supportRing(inbox, id) {
+      let d = request.resource.data;
+      return request.auth != null
+        && inbox.matches('^[0-9a-f]{64}$')
+        && id.matches('^[0-9a-f]{32}$')
+        && d.keys().hasOnly(['n', 'c', 'at', 'exp'])
+        && d.keys().hasAll(['n', 'c', 'at', 'exp'])
+        && d.n is string && d.n.matches('^[0-9a-f]{24}$')
+        && d.c is string && d.c.size() >= 34 && d.c.size() <= 4000
+        && d.at is int && d.at > 0 && d.at < 4102444800000
+        && d.exp is timestamp && d.exp > request.time
+        && d.exp <= request.time + duration.value(11, 'm');
+    }
+
+    match /support_rings/{inbox}/r/{id} {
+      allow create: if supportRing(inbox, id);
+      allow list: if request.auth != null && inbox.matches('^[0-9a-f]{64}$');
+      allow get: if request.auth != null;
+      allow update: if false;
+      allow delete: if request.auth != null && inbox.matches('^[0-9a-f]{64}$');
+    }
+
     // ─── Family Support (v8.39) ──────────────────────────────────────────────
     // A person who needs help makes a short-lived session named by a hash of a 9-digit code
     // they read to their helper. The helper claims it once (st open -> asked) with a public key;
