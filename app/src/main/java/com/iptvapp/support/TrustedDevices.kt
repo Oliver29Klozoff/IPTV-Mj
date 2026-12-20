@@ -117,6 +117,9 @@ object TrustedDevices {
      * note in place of the summary, "del" deletes it (helper removed). Retried by the next publish
      * run, the retry job and the 12-hour job, so a failed write can't leave an old report readable.
      */
+    /** Whether a withdrawal still has to reach Firestore. */
+    fun withdrawalsPending(c: Context): Boolean = withdrawals(c).isNotEmpty()
+
     private fun withdrawals(c: Context): Map<String, String> =
         prefs(c).getStringSet("withdraw", emptySet()).orEmpty().mapNotNull { e ->
             e.split('|').takeIf { it.size == 2 && TrustedHelp.isSecret(it[0]) }?.let { it[0] to it[1] }
@@ -641,6 +644,7 @@ object TrustedDevices {
 class HealthShareWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         TrustedDevices.publish(applicationContext)
-        return Result.success()
+        // A report still to withdraw is retried by WorkManager too, not only by the next run.
+        return if (TrustedDevices.withdrawalsPending(applicationContext)) Result.retry() else Result.success()
     }
 }
