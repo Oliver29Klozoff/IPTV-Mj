@@ -1,7 +1,7 @@
 {
-  "versionCode": 684,
-  "versionName": "8.46",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.46/MKTV.apk",
-  "apkSha256": "9c84c9d9cc0b126f3b3b74ea27d3e9b0bb73773504aa3ecbeb5170391d634cec",
-  "changelog": "With Remote Control on, every fix the MKTV rep picks runs straight away, including opening your TV service settings. Logins stay hidden; logging out and deleting still ask you."
+  "versionCode": 685,
+  "versionName": "8.47",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.47/MKTV.apk",
+  "apkSha256": "701b8aeabe149fc1a7584d130d8a17ebc6610e50a1020623c4ed62735e2d6916",
+  "changelog": "Get help from MKTV rep with one press: save MKTV rep as a trusted helper once, then call them with no number to read out. The helper gets a notification and taps to connect."
 }

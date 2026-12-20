@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.47
+
+- **Get help from MKTV rep with one press.** During a help session, MKTV rep can ask to save your device as trusted (you're always asked). After that, Family Support shows **Get help from MKTV rep**: it calls them straight away, with no number to read out. You still choose Allow Help every time.
+- **For the helper:** your phone shows "<device> needs help". Tap it to connect. **Background listening** (on by default, switch in Family Support) hears requests even when MKTV is closed; it keeps a small "Listening for help requests" notification. A request found too late shows as missed.
+- Remove a saved helper or device in Family Support at any time.
+
 ## v8.46 - 2026-12-19
 - **Changed**: With Remote Control on, every fix the MKTV rep picks runs straight away, opening your
   TV service settings included. The rep's list is called "Fixes" while Remote Control is on.
