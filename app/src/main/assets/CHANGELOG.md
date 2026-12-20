@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.50
+
+- **Fix My MKTV** (Settings → Devices, and Family Support): one button checks the internet, your TV service, the channel list, the TV guide, playback and storage, and says what it found in plain words. Each safe fix (reconnect a failed channel, download the channel list or guide again, apply exact guide matches) is checked afterwards: Fixed, Didn't fix it, Still working or Couldn't tell. Nothing is deleted, no settings change, you stay logged in, and a paused or healthy channel is left alone. Still stuck? It lists next steps and Get help from MKTV rep.
+- **Fix problems automatically** (off until you turn it on): MKTV quietly re-downloads a clearly broken guide or channel list, at most once an hour, never while recording, and waits longer each time a fix didn't help.
+- **Quieter Family Support for helpers:** no more permanent "Listening for help requests" notification. Requests show within seconds while MKTV is open; when it's closed, MKTV checks about every 15 minutes, so a request may arrive as missed: tap it to ask them to connect again. Want instant alerts with MKTV closed? Turn on "Instant alerts when MKTV is closed" in Family Support (Android then shows its notification).
+
 ## v8.49
 
 - **Fixed:** during Family Support, Retry playback and Reconnect stream said "Nothing is playing" while a channel was playing in the Home screen's mini player (phone and TV) or in picture-in-picture. They now restart what's playing there.
