@@ -149,7 +149,7 @@ In Settings → Devices and on the Family Support home screen. It works with tou
   guide download that continues by itself) or Couldn't tell. Failed downloads keep the old data.
 - **Still not working?** Plain next steps (router, TV service, another channel, space, restart),
   then "Get help from MKTV rep".
-- **Automatic fixes** (off until turned on). A while after MKTV opens, at most once an hour, it
+- **Automatic fixes** (off until turned on). A while after MKTV opens, then hourly while it stays open, it
   checks without asking the TV service anything. If the guide or channel list is clearly broken,
   it downloads that one again. It never runs while recording, offline, or while the service is
   known to be failing, and never touches playback. A repair rests 6 hours after a try, doubling

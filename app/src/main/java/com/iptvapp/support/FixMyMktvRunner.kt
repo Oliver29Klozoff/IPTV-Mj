@@ -67,7 +67,11 @@ object FixMyMktvRunner {
         autoJob?.cancel()
         autoJob = scope.launch {
             delay(AUTO_DELAY_MS)
-            if (started > 0) autoRun(app)
+            // A TV can keep MKTV open for days: the quiet local check repeats hourly while it's open.
+            while (started > 0 && auto(app)) {
+                autoRun(app)
+                delay(FixMyMktv.AUTO_CHECK_GAP_MS)
+            }
         }
     }
     fun autoLog(c: Context) = FixMyMktv.logFromJson(prefs(c).getString(KEY_LOG, null)).reversed()
@@ -171,7 +175,7 @@ object FixMyMktvRunner {
 
     // ── automatic (opt-in) ───────────────────────────────────────────────────
 
-    /** Once per MKTV visit, a while after it opens: one bounded repair, if one is clearly needed. */
+    /** A while after MKTV opens, then hourly while it stays open: at most one bounded repair, if one is clearly needed. */
     fun install(app: android.app.Application) {
         app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
