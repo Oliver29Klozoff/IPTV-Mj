@@ -52,7 +52,18 @@ object FixMyMktvRunner {
 
     /** Fix problems automatically: off until the person turns it on. */
     fun auto(c: Context) = prefs(c).getBoolean(KEY_AUTO, false)
-    fun setAuto(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_AUTO, on).apply()
+    fun setAuto(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean(KEY_AUTO, on).apply()
+        // Turned on while MKTV is open: this visit gets its check too, not only the next one.
+        if (on && started > 0) scheduleAuto(c.applicationContext)
+    }
+
+    private fun scheduleAuto(app: Context) {
+        scope.launch {
+            delay(AUTO_DELAY_MS)
+            if (started > 0) autoRun(app)
+        }
+    }
     fun autoLog(c: Context) = FixMyMktv.logFromJson(prefs(c).getString(KEY_LOG, null)).reversed()
 
     /** A repair is running (from the screen or by itself). */
@@ -160,11 +171,7 @@ object FixMyMktvRunner {
         app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 if (started++ > 0) return
-                if (!auto(app)) return
-                scope.launch {
-                    delay(AUTO_DELAY_MS)
-                    if (started > 0) autoRun(app)
-                }
+                if (auto(app)) scheduleAuto(app)
             }
             override fun onActivityStopped(activity: Activity) { if (started > 0) started-- }
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
