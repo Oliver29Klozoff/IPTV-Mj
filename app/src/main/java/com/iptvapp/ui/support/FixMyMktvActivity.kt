@@ -22,6 +22,7 @@ import com.iptvapp.support.FixMyMktv.Status
 import com.iptvapp.support.FixMyMktvRunner
 import com.iptvapp.support.SupportSession
 import com.iptvapp.util.isLargeScreenDevice
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -87,8 +88,11 @@ class FixMyMktvActivity : com.iptvapp.ui.MktvActivity() {
                 working = r
                 queued = queued - r
                 render()
-                val res = FixMyMktvRunner.fix(this@FixMyMktvActivity, r)
-                    ?: FixMyMktvRunner.Result(r, Outcome.UNKNOWN, "Another repair is already running. Try again in a minute.", null)
+                // A repair that started finishes even if this screen closes; the ones still waiting don't start.
+                val res = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    FixMyMktvRunner.fix(applicationContext, r)
+                } ?: FixMyMktvRunner.Result(r, Outcome.UNKNOWN, "Another repair is already running. Try again in a minute.", null)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 results.removeAll { it.repair == r }
                 results += res
                 res.after?.let { after ->
@@ -141,7 +145,7 @@ class FixMyMktvActivity : com.iptvapp.ui.MktvActivity() {
             val box = section()
             box.addView(text(busy.doing, 18f, Color.WHITE, bold = true))
             queued.forEach { box.addView(text("${it.label}: ${Outcome.QUEUED.label}", 15f, MUTED)) }
-            box.addView(text("You can keep this screen open or go back; a guide download carries on by itself.", 15f, MUTED))
+            box.addView(text("If you leave this screen, the fix under way still finishes, but fixes still waiting won't start.", 15f, MUTED))
         } else if (repairs.size > 1) {
             button("Fix everything safe (${repairs.size})", primary = true, tag = "fixall") { fix(repairs) }
         }
