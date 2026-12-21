@@ -53,6 +53,8 @@ object LiveChannelPreviewPlayer {
     private var lingerJob: Job? = null
     private var activeView: PlayerView? = null
     private var activeKey: String? = null
+    // The screen that asked for the pending or playing preview (PreviewOwner).
+    private val owner = PreviewOwner()
 
     private fun ensurePlayer(context: Context): ExoPlayer {
         player?.let { return it }
@@ -79,6 +81,7 @@ object LiveChannelPreviewPlayer {
     ) {
         if (key == activeKey) return
         cancelPending()
+        owner.set(context)
         pendingJob = scope.launch {
             delay(SETTLE_DELAY_MS)
             val url = urlProvider() ?: return@launch
@@ -103,6 +106,7 @@ object LiveChannelPreviewPlayer {
         lingerJob = null
         if (key == activeKey) return
         cancelPending()
+        owner.set(context)
         pendingJob = scope.launch {
             delay(SETTLE_DELAY_MS)
             val url = urlProvider() ?: return@launch
@@ -159,6 +163,22 @@ object LiveChannelPreviewPlayer {
      * as opposed to still pending. Lets a caller distinguish "held long enough to see a preview"
      * from "tapped and released before the settle delay" without its own separate timer. */
     fun isActive(key: String): Boolean = activeKey == key
+
+    /**
+     * The screen that asked for the preview went out of sight (another screen opened over it, Home,
+     * the device sleeping): stop it. Nothing else would, and a muted preview kept streaming in the
+     * background held a second provider connection, which a one-stream account then refused to the
+     * player opened from that same row. A preview still waiting out its settle delay never starts.
+     */
+    fun onScreenStopped(activity: android.app.Activity) {
+        if (!owner.isOwnedBy(activity)) return
+        stopActive()
+        LiveChannelPreviewBubble.dismiss()
+        owner.clear()
+    }
+
+    /** A preview is waiting out its settle delay. Tests only. */
+    internal fun isPendingForTest(): Boolean = pendingJob?.isActive == true
 
     private fun startPreview(context: Context, key: String, playerView: PlayerView, url: String) {
         stopActive()

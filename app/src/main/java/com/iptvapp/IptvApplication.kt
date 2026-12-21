@@ -58,6 +58,8 @@ class IptvApplication : Application(), Configuration.Provider {
         com.iptvapp.handoff.Handoff.init(this)
         // Counts MKTV screens on show from the start, for the car box pairing listener.
         com.iptvapp.remote.CarBoxPairing.install(this)
+        // Focus previews stop with the screen that showed them (no hidden second stream).
+        com.iptvapp.ui.home.PreviewOwner.install(this)
         // Family Support trusted helpers: hears help requests while MKTV is open (helper's phone).
         com.iptvapp.support.TrustedHelpers.install(this)
         // Fix My MKTV's automatic repairs: only when the person turned them on (off by default).
@@ -78,6 +80,9 @@ class IptvApplication : Application(), Configuration.Provider {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
         com.iptvapp.tv.TvHomeIntegration.start(this, db, prefs, launcherRepository)
         setupCrashHandler()
+        // A minute up without crashing: starts are normal again (CrashGuard).
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+            { com.iptvapp.util.CrashGuard.markStable(this) }, com.iptvapp.util.CrashGuard.STABLE_AFTER_MS)
         applyCrashReportingPreference()
         createNotificationChannels()
         // Cast and the download listener both touch Play services / Media3. Doing that inside
@@ -167,6 +172,8 @@ class IptvApplication : Application(), Configuration.Provider {
                 // Synchronous: the process is about to die. Writes any queued playback events first.
                 com.iptvapp.util.CrashLog.appendNow(this, logEntry)
             } catch (_: Exception) {}
+            // The next start doesn't open a channel full screen by itself (CrashGuard).
+            try { com.iptvapp.util.CrashGuard.recordCrash(this) } catch (_: Exception) {}
             // Crashlytics only ever sees the sanitized message, never the raw throwable's own
             // message (which could itself carry an unredacted stream URL) — same
             // credential-safety rule as the local log file above.

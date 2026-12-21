@@ -95,6 +95,9 @@ data class ServerCredentials(
     val isLoggedIn: Boolean
 )
 
+// PreferencesManager.livePlaybackActiveServerIndex: one per process, gone with it.
+private val livePlaybackNow = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+
 @Singleton
 class PreferencesManager @Inject constructor(
     @ApplicationContext private val context: Context
@@ -1340,11 +1343,19 @@ class PreferencesManager @Inject constructor(
         }
     }
 
-    val livePlaybackActiveServerIndex: Flow<Int?> = context.dataStore.data.map { it[Keys.LIVE_PLAYBACK_ACTIVE_SERVER_INDEX] }
+    /**
+     * The provider a live channel is playing from right now, in this process. Kept in memory: it
+     * was saved, and only the player's onDestroy cleared it, so after a crash, a force-stop or
+     * Android ending MKTV in the background it said "playing" for good, and every recording on
+     * that provider warned about a live channel nobody was watching.
+     */
+    val livePlaybackActiveServerIndex: Flow<Int?> get() = livePlaybackNow
     suspend fun setLivePlaybackActive(serverIndex: Int) {
-        context.dataStore.edit { it[Keys.LIVE_PLAYBACK_ACTIVE_SERVER_INDEX] = serverIndex }
+        livePlaybackNow.value = serverIndex
     }
     suspend fun clearLivePlaybackActive() {
+        livePlaybackNow.value = null
+        // A value an older version saved: nothing reads it any more.
         context.dataStore.edit { it.remove(Keys.LIVE_PLAYBACK_ACTIVE_SERVER_INDEX) }
     }
 

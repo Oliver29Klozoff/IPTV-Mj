@@ -2452,6 +2452,13 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (!fullScreenStartPending) return
         miniPlayJob?.join()
         fullScreenStartPending = false
+        // MKTV crashed last time: stay on this screen rather than risk the same crash again on
+        // every start (CrashGuard). The next normal start opens full screen as usual.
+        if (com.iptvapp.util.CrashGuard.safeStart(this)) {
+            endStartCover()
+            Toast.makeText(this, "MKTV closed unexpectedly last time, so it opened here instead of full screen.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (currentMiniUrl.isNotEmpty()) {
             // The cover lifts in onStop, once the player is over this screen.
             binding.tvMiniPlayerContainer.performClick()

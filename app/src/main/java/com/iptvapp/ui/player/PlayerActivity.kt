@@ -4279,11 +4279,16 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 // actual change to react to.
                 if (previous == null) return
                 if (previous == network) return
-                com.iptvapp.IptvApplication.logPlaybackEvent(
-                    applicationContext,
-                    "NETWORK CHANGED: streamId=$streamId reconnecting proactively"
-                )
                 runOnUiThread {
+                    // Out of sight (asleep, in the background) the player is released, and onStart
+                    // opens a fresh one. A reconnect queued meanwhile captured no position and fired
+                    // into that new player: a movie started over from the beginning.
+                    if (!NetworkReconnect.shouldReconnect(previous, network, playerOpen = player != null,
+                            inSight = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))) return@runOnUiThread
+                    com.iptvapp.IptvApplication.logPlaybackEvent(
+                        applicationContext,
+                        "NETWORK CHANGED: streamId=$streamId reconnecting proactively"
+                    )
                     retryJob?.cancel()
                     retryCount = 0
                     scheduleRetry()
@@ -8838,6 +8843,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             }
         }
         if (player == null) {
+            // A new player is a new session: an earlier one's failed attempts, and any reconnect it
+            // left queued, don't carry over (a stale reconnect would reload over this one).
+            retryJob?.cancel()
+            retryCount = 0
             if (audioOnly) {
                 // Still playing in the background: stay on the audio panel. If it was stopped from
                 // the notification meanwhile, come back with the picture instead.
