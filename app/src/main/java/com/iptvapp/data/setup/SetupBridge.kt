@@ -20,6 +20,7 @@ import com.iptvapp.handoff.AppHandoffCatalog
 import com.iptvapp.handoff.Handoff
 import com.iptvapp.handoff.HandoffCrypto
 import com.iptvapp.sync.LocalSyncManager
+import com.iptvapp.util.isLargeScreenDevice
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -63,7 +64,8 @@ class SetupBridge @Inject constructor(
         val active = ProfileStore.activeNow(prefs)
         TargetInfo(
             deviceName = Handoff.selfName(context),
-            isTv = Handoff.isTv(context),
+            // The screen layout, not the pairing role: a paired car box keeps its phone-layout choices.
+            isTv = context.isLargeScreenDevice(),
             profileName = active.name,
             isPrimaryProfile = active.id == Profile.PRIMARY_ID,
             isKidsProfile = prefs.kidsSafeMode.first(),
@@ -143,7 +145,7 @@ class SetupBridge @Inject constructor(
             // Through the codec and back: exactly what a receiver would read, nothing more.
             val pkg = SetupPackage(
                 id = SetupFiles.newId(), kind = kind, name = SetupText.clean(name, SetupCodec.MAX_SETUP_NAME).ifEmpty { "My MKTV setup" },
-                createdAtMs = System.currentTimeMillis(), sourceName = Handoff.selfName(context), sourceTv = Handoff.isTv(context),
+                createdAtMs = System.currentTimeMillis(), sourceName = Handoff.selfName(context), sourceTv = context.isLargeScreenDevice(),
                 appVersion = com.iptvapp.BuildConfig.VERSION_CODE, sections = wanted, tagKey = tagKey, providers = providers,
                 settings = settings, favorites = favorites.take(SetupCodec.MAX_FAVORITES), folders = folders.take(SetupCodec.MAX_FOLDERS),
                 numbers = numbers.take(SetupCodec.MAX_NUMBERS), myChannels = myChannels, pickNames = pickNames, categoryNames = categoryNames,

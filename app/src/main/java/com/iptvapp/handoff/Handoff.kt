@@ -74,7 +74,8 @@ object Handoff {
         return id
     }
 
-    fun isTv(context: Context) = context.isLargeScreenDevice()
+    /** Takes the TV's side: a TV, or a phone-layout car box with "Let my phone pair with this device" on. */
+    fun isTv(context: Context) = context.isLargeScreenDevice() || com.iptvapp.remote.CarBoxPairing.isEnabled(context)
 
     fun selfName(context: Context): String {
         val name = runCatching { Settings.Global.getString(context.contentResolver, "device_name") }.getOrNull()

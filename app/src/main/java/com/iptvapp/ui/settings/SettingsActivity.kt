@@ -351,6 +351,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("Paired MKTV Devices (Send to TV / phone)", null, R.id.rowPairedDevices),
             SettingSearchEntry("Easy Transfer & Setup Profiles (copy to a new device, undo an import)", null, R.id.rowEasyTransfer),
             SettingSearchEntry("Setup Profiles (Simple TV, Movie Lover, Sports Fan)", null, R.id.rowEasyTransfer),
+            SettingSearchEntry("Let my phone pair with this device (car box, tablet)", null, R.id.rowCarBoxPairing),
             SettingSearchEntry("Push to Cloud", null, R.id.btnSyncUp),
             SettingSearchEntry("Pull from Cloud", null, R.id.btnSyncDown),
             SettingSearchEntry("Pairing Code", null, R.id.etPairingCode),
@@ -405,7 +406,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 else settingSearchIndex.filter {
                     it.label.contains(query, ignoreCase = true) &&
                         // Customize Sidebar is TV only: off a TV its row is hidden, so search skips it.
-                        (it.targetId != R.id.rowCustomizeSidebar || isLargeScreenDevice())
+                        (it.targetId != R.id.rowCustomizeSidebar || isLargeScreenDevice()) &&
+                        // Car box pairing is the phone layout's; a TV hides that row.
+                        (it.targetId != R.id.rowCarBoxPairing || binding.rowCarBoxPairing.visibility == View.VISIBLE)
                 }
             resultsList.adapter = android.widget.ArrayAdapter(
                 this, android.R.layout.simple_list_item_1, currentMatches.map { it.label }
@@ -1727,6 +1730,34 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
     // the Switch or toggle CheckBox inside it, which fires the same OnCheckedChangeListener that
     // tapping the toggle itself always did. The row also tells TalkBack it's a switch and whether
     // it's on, since the toggle inside is no longer focusable on its own.
+    /**
+     * "Let my phone pair with this device" (CarBoxPairing): only on the phone layout, since a TV
+     * already accepts pairing. With it on, the helper line shows the address to type on the phone.
+     */
+    private fun setupCarBoxPairing() {
+        if (isLargeScreenDevice() && !com.iptvapp.remote.CarBoxPairing.isEnabled(this)) {
+            binding.rowCarBoxPairing.visibility = View.GONE
+            return
+        }
+        fun describe(on: Boolean) {
+            binding.textCarBoxPairing.text = if (!on) {
+                "For a car box or tablet. While MKTV is open here, your phone pairs from its Remote screen (PICK TV). Leave off on your own phone."
+            } else {
+                val address = com.iptvapp.remote.CarBoxPairing.localAddress()
+                "On. Open MKTV's home screen here, then on your phone tap the remote icon › PICK TV." +
+                    (address?.let { " If this device isn't listed, choose \"Type the TV's address\" and enter $it." }
+                        ?: " Connect this device to Wi-Fi or your phone's hotspot first.")
+            }
+        }
+        val on = com.iptvapp.remote.CarBoxPairing.isEnabled(this)
+        binding.switchCarBoxPairing.isChecked = on
+        describe(on)
+        binding.switchCarBoxPairing.setOnCheckedChangeListener { _, enabled ->
+            com.iptvapp.remote.CarBoxPairing.setEnabled(this, enabled)
+            describe(enabled)
+        }
+    }
+
     private fun wireToggleRows(root: View) {
         if (root.tag == TAG_TOGGLE_ROW && root is ViewGroup) {
             val toggle = findCompoundButton(root) ?: return
@@ -4640,6 +4671,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rowEpgHealth.setOnClickListener { startActivity(com.iptvapp.ui.epg.EpgHealthActivity.intent(this)) }
         binding.rowPairedDevices.setOnClickListener { com.iptvapp.ui.handoff.PairedDevicesUi.show(this) }
         binding.rowEasyTransfer.setOnClickListener { startActivity(com.iptvapp.ui.setup.EasyTransferActivity.intent(this)) }
+        setupCarBoxPairing()
         binding.switchSeekPreview.setOnCheckedChangeListener { _, enabled ->
             lifecycleScope.launch { prefs.setSeekPreviewPictures(enabled) }
         }

@@ -56,6 +56,8 @@ class IptvApplication : Application(), Configuration.Provider {
         super.onCreate()
         // Playback handoff between paired devices; listens only once a TV is paired (phones).
         com.iptvapp.handoff.Handoff.init(this)
+        // Counts MKTV screens on show from the start, for the car box pairing listener.
+        com.iptvapp.remote.CarBoxPairing.install(this)
         // Family Support trusted helpers: hears help requests while MKTV is open (helper's phone).
         com.iptvapp.support.TrustedHelpers.install(this)
         // Fix My MKTV's automatic repairs: only when the person turned them on (off by default).
