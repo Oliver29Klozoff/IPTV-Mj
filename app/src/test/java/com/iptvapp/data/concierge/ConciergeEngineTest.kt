@@ -312,6 +312,17 @@ class ConciergeEngineTest {
         assertTrue(engine.answer(q, noon, zone).cards.map { it.title }.contains("MLB Baseball: Yankees at Red Sox"))
     }
 
+    @Test fun excludedWordsHoldOnFavoritesAndGames() = runBlocking {
+        guide()
+        val q = ConciergeQuery(time = TimeWindow.TONIGHT, types = setOf(ContentType.LIVE), favoritesOnly = true)
+        val all = engine.answer(q, noon, zone).cards.map { it.title }
+        assertTrue(all.contains("Late Laughs"))
+        val without = engine.answer(q.copy(excludeWords = listOf("laughs")), noon, zone).cards.map { it.title }
+        assertFalse(without.contains("Late Laughs"))
+        val games = engine.answer(ConciergeQuery(time = TimeWindow.TONIGHT, types = setOf(ContentType.LIVE), sports = true, excludeWords = listOf("yankees")), noon, zone)
+        assertTrue(games.cards.none { it.title.contains("Yankees") })
+    }
+
     @Test fun favoritesOnlyHoldsForTitleSearches() = runBlocking {
         guide()
         val q = ConciergeQuery(words = "chopped", favoritesOnly = true, time = TimeWindow.TONIGHT, types = setOf(ContentType.LIVE))

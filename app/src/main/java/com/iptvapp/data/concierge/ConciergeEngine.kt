@@ -375,6 +375,8 @@ class ConciergeEngine @Inject constructor(
             val mc: MergedChannelEntity? = if (e.serverIndex != -1) merged[e.serverIndex to e.streamId] else null
             if (ch == null && mc == null) continue
             if (ch?.isHidden == true || mc?.isHidden == true) continue
+            // Title words and "not …" hold for every route (favorites and games too).
+            if (!ConciergeMatch.titleFits(q, e.title)) continue
             val start = ms(e.startTimestamp)
             val stop = ms(e.stopTimestamp)
             val league = games[gameKey(e.serverIndex, e.streamId, e.title)]
