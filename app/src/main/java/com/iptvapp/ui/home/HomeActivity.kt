@@ -2161,6 +2161,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             val exact = com.iptvapp.remote.RemoteControlServer.pendingTuneTarget
             com.iptvapp.remote.RemoteControlServer.pendingTune = null
             com.iptvapp.remote.RemoteControlServer.pendingTuneTarget = null
+            // The resume further down would start the last channel again over this one; it reads
+            // and clears this flag later in this same onResume (unless a tune already owns the
+            // player and it returns first, which would leave the flag set for the next resume).
+            if (!tuneInFlight) suppressMiniAutoResume = true
             lifecycleScope.launch { remoteTune(name, exact) }
         }
         // Back from watching something: Continue Watching and Recently Watched have moved on.
