@@ -1,7 +1,7 @@
 {
-  "versionCode": 694,
-  "versionName": "8.56",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.56/MKTV.apk",
-  "apkSha256": "6adfe6e148a17eb8185cdbfe9a7155420ab8310909fad60f5d667bba27c3102a",
-  "changelog": "New: Easy Mode, an optional simple home with big buttons for Live TV, Movies, Series, Favorites, Continue Watching and Get Help. Turn it on when setup finishes or in Settings > Personalize > Easy Mode; switch back to Full MKTV any time."
+  "versionCode": 695,
+  "versionName": "8.57",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.57/MKTV.apk",
+  "apkSha256": "c3e0c547b87e5a49200c87aa7c7db51ccfc483eeeb57bac9c7a7652b88ae74f2",
+  "changelog": "Stability fixes: previews no longer keep a hidden second stream, movies no longer restart after sleep, no false Live Channel Playing warning, and no crash loop when starting full screen."
 }
