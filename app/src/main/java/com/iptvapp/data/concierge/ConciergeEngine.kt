@@ -307,7 +307,7 @@ class ConciergeEngine @Inject constructor(
         if (db.epgDao().getEpgCount() == 0) {
             return emptyList<Card>() to listOf("The TV guide hasn't downloaded, so nothing on TV can be shown yet. Fix My MKTV can download it again.")
         }
-        val guideEnd = listOfNotNull(db.epgDao().getNewestEpgStopTimestamp(-1)).map { ms(it) }.maxOrNull() ?: 0L
+        val guideEnd = guideEnd()
         if (guideEnd in 1 until window.last) {
             lines += "Your TV guide only runs until ${java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(guideEnd))}, so later programmes can't be shown."
         }
@@ -421,7 +421,8 @@ class ConciergeEngine @Inject constructor(
         suspend fun channelOf(serverIndex: Int, streamId: Int): Pair<ChannelEntity?, MergedChannelEntity?>? =
             if (serverIndex == -1) db.channelDao().getChannelsByIds(listOf(streamId)).firstOrNull()?.takeUnless { it.isHidden }?.let { it to null }
             else db.mergedChannelDao().getByServerAndIds(serverIndex, listOf(streamId)).firstOrNull()?.takeUnless { it.isHidden }?.let { null to it }
-        for (g in games.sortedBy { it.startMs }.take(MAX_REMIND)) {
+        for (g in games.sortedBy { it.startMs }) {
+            if (cards.size >= MAX_REMIND) break
             val kind = if (g.isLive(nowMs)) SearchHit.Kind.ON_NOW else SearchHit.Kind.UPCOMING
             // The best feed this viewer can watch: a hidden or blocked one gives way to the next.
             for (feed in g.feeds) {
@@ -460,7 +461,7 @@ class ConciergeEngine @Inject constructor(
             prefs.getShowAlertKeywords().any { it.equals(target, ignoreCase = true) }
         }
         val lines = ArrayList<String>()
-        val guideEnd = db.epgDao().getNewestEpgStopTimestamp(-1)?.let { ms(it) } ?: 0L
+        val guideEnd = guideEnd()
         val until = if (guideEnd > 0) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(guideEnd)) else null
         val empty = when {
             cards.isNotEmpty() -> null
@@ -550,6 +551,12 @@ class ConciergeEngine @Inject constructor(
     )
 
     private fun ms(t: Long) = if (t < 100_000_000_000L) t * 1000L else t
+
+    /** Where the furthest guide ends, over the main provider and every other one searched (0 = none). */
+    private suspend fun guideEnd(): Long {
+        val servers = listOf(-1) + db.mergedChannelDao().getServerSummaries().first().map { it.serverIndex }
+        return servers.distinct().mapNotNull { db.epgDao().getNewestEpgStopTimestamp(it)?.let(::ms) }.maxOrNull() ?: 0L
+    }
 
     /**
      * Guide programmes in [fromMs]..[toMs] that may have every word of [words] in the title: found
