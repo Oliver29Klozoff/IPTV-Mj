@@ -82,6 +82,23 @@ class EasyHomeActivityTest {
         c.pause().stop().destroy()
     }
 
+    @Test fun hidingMoviesInSettingsTakesItsButtonAwayOnReturn() {
+        val c = Robolectric.buildActivity(EasyHomeActivity::class.java).setup()
+        idle()
+        assertNotNull(c.get().window.decorView.findViewWithTag<View>("movies"))
+        c.pause().stop()
+        kotlinx.coroutines.runBlocking { c.get().prefs.setShowMovies(false) }
+        try {
+            c.restart().resume()
+            idle()
+            assertNull(c.get().window.decorView.findViewWithTag<View>("movies"))
+            assertNotNull(c.get().window.decorView.findViewWithTag<View>("live"))
+        } finally {
+            kotlinx.coroutines.runBlocking { c.get().prefs.setShowMovies(true) }
+            c.pause().stop().destroy()
+        }
+    }
+
     @Test fun oneBackDoesNotCloseMktv() {
         val c = Robolectric.buildActivity(EasyHomeActivity::class.java).setup()
         idle()

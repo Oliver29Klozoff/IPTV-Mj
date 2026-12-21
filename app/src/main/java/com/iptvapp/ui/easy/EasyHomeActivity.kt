@@ -49,7 +49,7 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
     private var lastTile: String? = null
     private var lastBack = 0L
     /** Bigger text and buttons (High-Visibility mode) makes this screen bigger too. */
-    private val scale by lazy { if (prefs.seniorModeEnabledNow()) 1.25f else 1f }
+    private var scale = 1f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,7 +91,7 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
                 }
             }
         })
-        render(focus = savedInstanceState == null)
+        // The buttons are drawn in onResume, so they follow Settings changed meanwhile.
         // Watch Live TV from first-time setup with Easy Mode chosen.
         if (savedInstanceState == null) intent.getStringExtra(EXTRA_OPEN_TILE)?.let { EasyMode.Tile.of(it) }?.let { open(it) }
     }
@@ -104,8 +104,9 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
             finish()
             return
         }
-        // Back from a screen: the button that opened it has the focus again (remote and D-pad).
-        lastTile?.let { id -> column.findViewWithTag<View>(id)?.requestFocus() }
+        // Drawn again on every return, so Show Movies / Series / Watching and Bigger text changed
+        // in All settings apply at once; the button that was used gets the focus again.
+        render()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -123,8 +124,9 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
-    private fun render(focus: Boolean) {
+    private fun render() {
         lifecycleScope.launch {
+            scale = if (prefs.seniorModeEnabledNow()) 1.25f else 1f
             // The phone layout hides its Watching tab with "Show Watching tab"; the TV has no such tab.
             val tiles = EasyMode.tiles(prefs.showMovies.first(), prefs.showSeries.first(), isTv || prefs.showWatching.first())
             column.removeAllViews()
@@ -147,7 +149,7 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
             bottom.addView(smallButton("Switch to Full MKTV", TAG_FULL) { confirmFull() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             column.addView(bottom, matchWrap().apply { topMargin = dp(26) })
             val target = lastTile?.let { column.findViewWithTag<View>(it) } ?: column.findViewWithTag<View>(tiles.first().id)
-            if (focus || lastTile != null) target?.requestFocus()
+            target?.requestFocus()
         }
     }
 
