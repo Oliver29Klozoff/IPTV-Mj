@@ -3,12 +3,7 @@ package com.iptvapp.ui.concierge
 import android.content.res.Configuration
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import com.iptvapp.data.local.PrefsSnapshot
-import com.iptvapp.data.local.dataStore
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -20,19 +15,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ConciergeActivityTest {
-
-    /**
-     * The app-wide settings snapshot may still be catching up with an earlier test's settings (for
-     * example a larger text size); a screen built in between is rebuilt as it comes forward, which
-     * Robolectric can't do part way through setup(). Wait until it agrees with the stored settings.
-     */
-    @Before fun settledSettings() = runBlocking {
-        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val stored = app.dataStore.data.first()
-        PrefsSnapshot.read(app) { }
-        kotlinx.coroutines.withTimeoutOrNull(5_000) { PrefsSnapshot.awaitForTest { it == stored } }
-        Unit
-    }
 
     @Test fun opensEmpty() {
         val c = Robolectric.buildActivity(ConciergeActivity::class.java).setup()
