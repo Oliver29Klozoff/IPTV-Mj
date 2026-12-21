@@ -16,6 +16,7 @@ import com.iptvapp.handoff.Resolution
 import com.iptvapp.handoff.StartPlan
 import com.iptvapp.handoff.Target
 import com.iptvapp.ui.player.PlayerActivity
+import com.iptvapp.util.isLargeScreenDevice
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -63,7 +64,12 @@ class HandoffAcceptActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screens
             finish()
             return
         }
-        val here = if (Handoff.isTv(this)) "this TV" else "this phone"
+        // A paired car box takes the TV's side but isn't a TV.
+        val here = when {
+            isLargeScreenDevice() -> "this TV"
+            Handoff.isTv(this) -> "this device"
+            else -> "this phone"
+        }
         val replace = if (Handoff.playerActive) "\n\nThis replaces what's playing here." else ""
         val title = "Continue watching from ${inc.peerName}?"
         val b = AlertDialog.Builder(this).setTitle(title).setOnCancelListener { decline() }

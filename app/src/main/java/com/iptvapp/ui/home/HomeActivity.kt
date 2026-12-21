@@ -74,7 +74,7 @@ import java.util.Locale
 
 @AndroidEntryPoint
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-class HomeActivity : com.iptvapp.ui.MktvActivity() {
+class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner {
 
     private var searchDebounceJob: kotlinx.coroutines.Job? = null
     private var openPlayerJob: kotlinx.coroutines.Job? = null
@@ -1215,20 +1215,51 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
                 Toast.makeText(this@HomeActivity, "Couldn't find a channel or show for \"${heard.first()}\"", Toast.LENGTH_LONG).show()
                 return@launch
             }
-            Toast.makeText(
-                this@HomeActivity,
-                target.showTitle?.let { "$it — on ${target.channelName}" } ?: "Tuning ${target.channelName}",
-                Toast.LENGTH_SHORT
-            ).show()
-            if (target.serverIndex == -1) {
-                val ch = viewModel.getChannelById(target.streamId) ?: return@launch
-                playInMiniPlayer(ch)
-                viewModel.markChannelWatched(ch.streamId)
-                viewModel.setCurrentlyPlaying(ch.streamId)
-            } else {
-                viewModel.getMergedChannelByIndexAndId(target.serverIndex, target.streamId)?.let { playMergedChannel(it) }
-            }
+            playTuneTarget(target)
         }
+    }
+
+    private suspend fun playTuneTarget(target: com.iptvapp.util.VoiceTuner.Target) {
+        Toast.makeText(
+            this@HomeActivity,
+            target.showTitle?.let { "$it — on ${target.channelName}" } ?: "Tuning ${target.channelName}",
+            Toast.LENGTH_SHORT
+        ).show()
+        if (target.serverIndex == -1) {
+            val ch = viewModel.getChannelById(target.streamId) ?: return
+            playInMiniPlayer(ch)
+            viewModel.markChannelWatched(ch.streamId)
+            viewModel.setCurrentlyPlaying(ch.streamId)
+        } else {
+            viewModel.getMergedChannelByIndexAndId(target.serverIndex, target.streamId)?.let { playMergedChannel(it) }
+        }
+    }
+
+    // ── A paired phone (car box with "Let my phone pair with this device" on) ──
+
+    private var pairingServerOn = false
+
+    /** Runs the pairing server while this screen is alive, when the switch is on (CarBoxPairing). */
+    private fun syncPairingServer() {
+        val want = com.iptvapp.remote.CarBoxPairing.isEnabled(this) && !isLargeScreenDevice()
+        if (want && !pairingServerOn) {
+            com.iptvapp.remote.RemoteControlServer.start(this)
+            pairingServerOn = true
+        } else if (!want && pairingServerOn) {
+            com.iptvapp.remote.RemoteControlServer.stop()
+            pairingServerOn = false
+        }
+    }
+
+    /** A channel picked on the paired phone: plays here in the mini player, like a voice tune. */
+    override suspend fun remoteTune(name: String, exact: com.iptvapp.util.VoiceTuner.Target?): Boolean {
+        val target = exact ?: viewModel.resolveVoice(listOf(name))
+        if (target == null) {
+            Toast.makeText(this, "Couldn't find \"$name\" here", Toast.LENGTH_LONG).show()
+            return true
+        }
+        playTuneTarget(target)
+        return true
     }
 
     private fun startVoiceTune() {
@@ -2123,6 +2154,15 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
             intent.removeExtra(TvHomeActivity.EXTRA_REMOTE_GUIDE)
             remoteGuide()
         }
+        // A paired car box: the pairing server follows the switch in Settings, and a channel the
+        // phone picked while another screen was in front plays now that home is back.
+        syncPairingServer()
+        com.iptvapp.remote.RemoteControlServer.pendingTune?.takeIf { pairingServerOn }?.let { name ->
+            val exact = com.iptvapp.remote.RemoteControlServer.pendingTuneTarget
+            com.iptvapp.remote.RemoteControlServer.pendingTune = null
+            com.iptvapp.remote.RemoteControlServer.pendingTuneTarget = null
+            lifecycleScope.launch { remoteTune(name, exact) }
+        }
         // Back from watching something: Continue Watching and Recently Watched have moved on.
         if (binding.tabLayout.selectedTabPosition == TAB_HOME && binding.rvChannels.adapter === homeAdapter) refreshHome()
         lifecycleScope.launch {
@@ -2205,6 +2245,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (pairingServerOn) {
+            com.iptvapp.remote.RemoteControlServer.stop()
+            pairingServerOn = false
+        }
         cancelContentAutoCollapse()
         // Survives into the next HomeActivity instance via the ViewModel when this destroy
         // is a rotation-triggered recreation (a true app exit just leaves this unread, since

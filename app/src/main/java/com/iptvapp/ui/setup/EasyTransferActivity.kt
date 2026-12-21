@@ -225,7 +225,7 @@ class EasyTransferActivity : com.iptvapp.ui.MktvActivity() {
         heading("Send to")
         val peers = Handoff.registry(this).all().sortedBy { it.label.lowercase() }
         if (peers.isEmpty()) {
-            small(if (isTv) "No paired phones yet. Pair one from MKTV › Remote on the phone." else "No paired TVs yet. Phones pair with a TV from MKTV › Remote.")
+            small(if (Handoff.isTv(this)) "No paired phones yet. Pair one from MKTV › Remote on the phone." else "No paired TVs yet. Phones pair with a TV from MKTV › Remote.")
         }
         peers.forEach { p ->
             button("Send to ${p.label} (${if (p.isTv) "TV" else "phone"})", primary = true, tag = "to:${p.deviceId.ifEmpty { p.label }}") {

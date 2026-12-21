@@ -17,6 +17,11 @@ your TV provider login. Every import shows a preview first and can be undone.
    - **Paired device on the same Wi-Fi:** choose it and press Send. The setup travels locked
      with the pairing's key (Settings → Devices → Paired MKTV Devices). The other device shows
      it and nothing changes there until someone says yes.
+   - **A car box or tablet with the phone layout** can be paired too (v8.55): on it, turn on
+     Settings → Devices → **Let my phone pair with this device** and keep MKTV open there; on
+     the phone, Remote › PICK TV (or "Type the TV's address" with the address the setting shows,
+     which a phone's own hotspot often needs). With the switch on, that device takes the TV's
+     side of pairing, Play on TV and sending; its screens stay the phone layout. Off by default.
    - **Anywhere else:** save a setup file and open it on the other device (Easy Transfer → Open
      a setup file). There is no internet relay.
    - **Watch progress / Continue Watching** is off unless you tick it, and only lands on the same

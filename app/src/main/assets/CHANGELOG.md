@@ -1,5 +1,9 @@
 # IPTV App - Changelog
 
+## v8.55
+
+- **Pair your phone with a car box:** a car box or tablet that shows MKTV's phone layout can now be paired, so your phone can send it a setup (Easy Transfer), Play on TV, and use it as a remote. On the car box, turn on Settings → Devices → **Let my phone pair with this device**, keep MKTV open there, then on your phone tap the remote icon › PICK TV. If the car box isn't listed (common on a phone's hotspot), choose "Type the TV's address" and enter the address the setting shows. Confirm the same number on both screens. Off by default; leave it off on your own phone.
+
 ## v8.54
 
 - **Easy Transfer & Setup Profiles** (Settings → Devices): copy your MKTV to another of your devices, or give someone a ready-made setup. Your TV provider login, passwords and keys are never copied.

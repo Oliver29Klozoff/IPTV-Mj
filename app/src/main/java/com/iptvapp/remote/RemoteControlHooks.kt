@@ -81,6 +81,13 @@ object RemoteControlHooks {
                         if (activity is com.iptvapp.ui.home.TvHomeActivity) {
                             // Movies / Series browsing are views inside this screen, not screens of their own.
                             activity.remoteHome()
+                        } else if (activity is com.iptvapp.ui.home.HomeActivity) {
+                            // A paired car box with the phone layout: already home.
+                        } else if (!activity.isLargeScreenDevice()) {
+                            activity.startActivity(
+                                Intent(activity, com.iptvapp.ui.home.HomeActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            )
                         } else {
                             activity.startActivity(
                                 Intent(activity, com.iptvapp.ui.home.TvHomeActivity::class.java)
@@ -134,8 +141,11 @@ object RemoteControlHooks {
         RemoteControlServer.pendingTuneTarget = exact
         RemoteControlServer.pendingTune = name
         val context = activity ?: app
+        // A paired car box with the phone layout goes back to that home screen, which plays it too.
+        val home = if (context.isLargeScreenDevice()) com.iptvapp.ui.home.TvHomeActivity::class.java
+            else com.iptvapp.ui.home.HomeActivity::class.java
         context.startActivity(
-            Intent(context, com.iptvapp.ui.home.TvHomeActivity::class.java)
+            Intent(context, home)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .apply { if (activity == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
         )
