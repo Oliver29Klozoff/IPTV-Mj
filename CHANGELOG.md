@@ -1,5 +1,9 @@
 # IPTV App - Changelog
 
+## v8.53
+
+- **Fixed:** opening the MKTV Concierge (the new chat button on the phone's Home screen, the TV sidebar entry, or ✦ ASK in Search) closed the app. It now opens.
+
 ## v8.52
 
 - **MKTV Concierge:** ask for something to watch in everyday words, typed or spoken: "funny movies from the 90s under two hours", "what's on my favorite channels tonight", "remind me when the Yankees play", "make a channel of 80s action movies". It's on the phone's Home screen, in the TV sidebar under Search, and beside the mic in Search (✦ ASK). Ordinary Search is unchanged.
