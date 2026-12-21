@@ -1785,15 +1785,18 @@ class MovieChannels @Inject constructor(
      * Looks up the details of up to [max] of [scan]'s unknown movies, most promising first: never
      * more than today's allowance, a few at a time beside the schedules' own requests, stopping
      * when the provider keeps failing. A failed one is tried again tomorrow, not now. Returns how
-     * many were looked up.
+     * many were looked up. [runtimes]: a movie whose details are known but whose running time
+     * isn't kept is looked up too (the Concierge's running-time filter needs it).
      */
-    suspend fun learnSmart(scan: SmartScan, max: Int): Int = withContext(Dispatchers.IO) {
+    suspend fun learnSmart(scan: SmartScan, max: Int, runtimes: Boolean = false): Int = withContext(Dispatchers.IO) {
         val provider = repository.movieChannelProvider() ?: return@withContext 0
         details.use(provider)
         loadRuntimes(provider)
         val today = today()
         if (max <= 0 || lookupsLeft(provider, today) <= 0) return@withContext 0
-        val todo = scan.toLookUp.asSequence().filter { details.needsLookup(it.key, today) && lookingUp.add(it.key) }.take(max).toList()
+        val timed = if (runtimes) runtimesLock.withLock { this@MovieChannels.runtimes.filterValues { it >= 0 }.keys.toHashSet() } else emptySet()
+        val todo = scan.toLookUp.asSequence()
+            .filter { (details.needsLookup(it.key, today) || (runtimes && it.key !in timed)) && lookingUp.add(it.key) }.take(max).toList()
         val allowed = reserveLookups(provider, today, todo.size)
         // Over the allowance (another pass took some meanwhile): the rest are let go for later.
         todo.drop(allowed).forEach { lookingUp.remove(it.key) }

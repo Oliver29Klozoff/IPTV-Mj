@@ -90,7 +90,7 @@ class ConciergeEngine @Inject constructor(
         }
 
     /** Looks up [l]'s movies (up to [MAX_LOOKUPS], within the daily allowance). Returns how many were looked up. */
-    suspend fun lookUp(l: LookUp): Int = movieChannels.get().learnSmart(l.scan, MAX_LOOKUPS)
+    suspend fun lookUp(l: LookUp): Int = movieChannels.get().learnSmart(l.scan, MAX_LOOKUPS, runtimes = true)
 
     // ── Find ─────────────────────────────────────────────────────────────────
 

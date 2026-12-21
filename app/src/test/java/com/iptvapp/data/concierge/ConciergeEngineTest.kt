@@ -200,6 +200,21 @@ class ConciergeEngineTest {
         assertTrue("83 minutes", after.contains("Funny Three (1995)"))
     }
 
+    @Test fun aKnownCastWithoutARunningTimeIsStillChecked() = runBlocking {
+        val q = ConciergeQuery(genres = listOf("comedy"), types = setOf(ContentType.MOVIES), maxMinutes = 100)
+        engine.lookUp(engine.answer(q, noon, zone).lookUp!!)
+        // The running times are lost (an older save); the cast and genres are still known.
+        context.filesDir.resolve("movie_channels").listFiles()!!.filter { it.name.startsWith("runtimes-") }.forEach { it.delete() }
+        mc = MovieChannels(context, repository).also { it.usOnly = false }
+        engine = ConciergeEngine(repository, db, prefs, UniversalSearch(repository, db, prefs) { mc }) { mc }
+        val lost = engine.answer(q, noon, zone)
+        assertTrue(movieTitles(lost).isEmpty())
+        val before = providerCalls.get()
+        assertTrue(engine.lookUp(lost.lookUp!!) > 0)
+        assertTrue(providerCalls.get() > before)
+        assertTrue(movieTitles(engine.answer(q, noon, zone)).contains("Funny One (1994)"))
+    }
+
     @Test fun aFilmCountsWhenAnyCopyFits() = runBlocking {
         // Two copies of one film: the HD one is too long, the 4K one isn't.
         info[1] = 7800 to "Tom Hanks"
