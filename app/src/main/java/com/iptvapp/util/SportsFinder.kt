@@ -195,6 +195,10 @@ object SportsFinder {
     private class Candidates(val atMs: Long, val rows: List<com.iptvapp.data.local.entities.EpgTitleRow>)
     @Volatile private var candidates: Candidates? = null
 
+    /** Tests: forget the short list kept for a minute (each test has its own guide). */
+    @androidx.annotation.VisibleForTesting
+    internal fun forgetCandidates() { candidates = null }
+
     /**
      * The guide rows that could be games: a league named, or teams named ("A vs B"), which
      * today's team names may still claim. A full guide is a big table, and the Sports screen

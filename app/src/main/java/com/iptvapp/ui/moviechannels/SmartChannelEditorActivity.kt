@@ -135,7 +135,11 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
                 go(Step.RULES)
             } else {
                 draft = draft.copy(createdDay = todayNumber())
-                go(Step.START)
+                // From the Concierge: its rules to start from, still a new channel that only CREATE saves.
+                val start = intent.getStringExtra(EXTRA_RULES)?.let { raw ->
+                    try { SmartRules.fromJson(org.json.JSONObject(raw)) } catch (_: Exception) { null }
+                }?.takeUnless { it.isEmpty || it.unsupported }
+                if (start != null) { setRules(start.copy(preset = "custom")); go(Step.RULES) } else go(Step.START)
             }
         }
     }
@@ -915,6 +919,8 @@ class SmartChannelEditorActivity : com.iptvapp.ui.MktvActivity() {
     companion object {
         const val EXTRA_ID = CustomChannelEditorActivity.EXTRA_ID
         const val EXTRA_CREATED = CustomChannelEditorActivity.EXTRA_CREATED
+        /** Optional rules (SmartRules JSON) a new channel starts from; nothing is saved until CREATE. */
+        const val EXTRA_RULES = "smart_rules"
         /** Lookups per round while the preview is open, and rounds at most (the daily allowance still caps it). */
         private const val LOOKUPS_PER_ROUND = 40
         private const val MAX_ROUNDS = 15

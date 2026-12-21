@@ -1882,7 +1882,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (sidebarContentWidthPx > 0) return sidebarContentWidthPx
         val buttons = listOf(
             binding.btnTvHome, binding.btnTvFavorites, binding.btnTvLive, binding.btnTvCategories, binding.btnTvMovies,
-            binding.btnTvSeries, binding.btnTvGuide, binding.btnTvSports, binding.btnTvMovieChannels, binding.btnTvSearch, binding.btnTvVoice, binding.btnTvRecordings, binding.btnTvSettings
+            binding.btnTvSeries, binding.btnTvGuide, binding.btnTvSports, binding.btnTvMovieChannels, binding.btnTvSearch, binding.btnTvConcierge, binding.btnTvVoice, binding.btnTvRecordings, binding.btnTvSettings
         )
         val density = resources.displayMetrics.density
         val paint = android.graphics.Paint().apply {
@@ -2326,6 +2326,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             SidebarEntry.SPORTS.id to binding.btnTvSports,
             SidebarEntry.MOVIE_CHANNELS.id to binding.btnTvMovieChannels,
             SidebarEntry.SEARCH.id to binding.btnTvSearch,
+            SidebarEntry.CONCIERGE.id to binding.btnTvConcierge,
             SidebarEntry.VOICE.id to binding.btnTvVoice,
             SidebarEntry.RECORDINGS.id to binding.btnTvRecordings,
         )
@@ -2862,6 +2863,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // Search also hands a channel or replay back like the guide grid does.
         binding.btnTvSearch.setOnClickListener {
             guideLauncher.launch(Intent(this, com.iptvapp.ui.search.SearchActivity::class.java))
+        }
+        // The Concierge hands a channel or replay back like Search.
+        binding.btnTvConcierge.setOnClickListener {
+            guideLauncher.launch(com.iptvapp.ui.concierge.ConciergeActivity.intent(this))
         }
         binding.btnTvVoice.setOnClickListener { startVoiceTune() }
         binding.btnTvProviders.setOnClickListener { selectSection(Section.PROVIDERS) }

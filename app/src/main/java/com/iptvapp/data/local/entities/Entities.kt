@@ -339,6 +339,9 @@ data class MergedSeriesEntity(
 @Entity(tableName = "merged_series_fts")
 data class MergedSeriesFts(val name: String)
 
+/** A title by provider and id, for the Concierge's watched and favorite lists. [serverIndex] -1 is the main provider. */
+data class TitleRef(val serverIndex: Int, val id: Int, val name: String)
+
 data class MergedSeriesServerSummary(val serverIndex: Int, val serverNickname: String, val seriesCount: Int)
 data class MergedSeriesCategorySummary(val categoryId: String?, val categoryName: String?, val seriesCount: Int)
 

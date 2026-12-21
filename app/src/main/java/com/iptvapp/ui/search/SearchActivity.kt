@@ -140,6 +140,12 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
         val initial = intent.getStringExtra(EXTRA_QUERY)
         if (initial != null) binding.etSearch.setText(initial) else runSearch("", debounce = false)
         setupVoiceSearch()
+        // The Concierge reads what's typed as a request; its channel picks come back through here.
+        binding.btnSearchConcierge.setOnClickListener {
+            conciergeLauncher.launch(com.iptvapp.ui.concierge.ConciergeActivity.intent(this).apply {
+                binding.etSearch.text.toString().trim().takeIf { it.isNotEmpty() }?.let { putExtra(com.iptvapp.ui.concierge.ConciergeActivity.EXTRA_ASK, it) }
+            })
+        }
         binding.etSearch.requestFocus()
     }
 
@@ -174,6 +180,11 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
         return row.requestFocus()
     }
 
+    /** A channel or replay picked in the Concierge goes on to the home screen that opened search. */
+    private val conciergeLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) { setResult(RESULT_OK, result.data); finish() }
+    }
+
     // ── Voice search: the mic button, or the remote's search / mic key (see VoiceSearch) ──
 
     private var voiceAvailable = false
@@ -187,8 +198,11 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
     private fun setupVoiceSearch() {
         voiceAvailable = VoiceSearch.isAvailable(this)
         binding.btnVoiceSearch.visibility = if (voiceAvailable) View.VISIBLE else View.GONE
-        // Right from the box stops there when there is no mic to move to.
-        if (!voiceAvailable) binding.etSearch.nextFocusRightId = View.NO_ID
+        // Right from the box goes past a missing mic, to the Concierge.
+        if (!voiceAvailable) {
+            binding.etSearch.nextFocusRightId = binding.btnSearchConcierge.id
+            binding.btnSearchConcierge.nextFocusLeftId = binding.etSearch.id
+        }
         binding.btnVoiceSearch.setOnClickListener { startVoiceSearch() }
     }
 

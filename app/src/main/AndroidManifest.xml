@@ -274,6 +274,13 @@
             android:exported="false"
             android:screenOrientation="unspecified"
             android:windowSoftInputMode="stateHidden|adjustResize" />
+        <!-- Concierge: a turn of the phone keeps the request and results on screen. -->
+        <activity
+            android:name=".ui.concierge.ConciergeActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
             android:name=".ui.epg.EpgHealthActivity"
