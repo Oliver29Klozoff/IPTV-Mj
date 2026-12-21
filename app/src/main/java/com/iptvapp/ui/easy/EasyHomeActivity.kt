@@ -47,6 +47,7 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
     private val isTv by lazy { isLargeScreenDevice() }
     private var tvServer = false
     private var lastTile: String? = null
+    private var lastBack = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +76,19 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
             tvServer = true
         }
         CarBoxPairing.homeOpened(this)
+        // This is MKTV's home while Easy Mode is on, so one stray Back doesn't close MKTV: the
+        // same "press back again" as Full MKTV's home screens.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (lastBack != 0L && now - lastBack < 2000L) {
+                    finishAffinity()
+                } else {
+                    lastBack = now
+                    android.widget.Toast.makeText(this@EasyHomeActivity, "Press back again to exit", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
         render(focus = savedInstanceState == null)
         // Watch Live TV from first-time setup with Easy Mode chosen.
         if (savedInstanceState == null) intent.getStringExtra(EXTRA_OPEN_TILE)?.let { EasyMode.Tile.of(it) }?.let { open(it) }

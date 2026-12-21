@@ -27,8 +27,8 @@ not a different set of settings, so turning it on or off never changes or loses 
 - Movies and Series follow their existing show/hide switches.
 - Each button opens MKTV's own screen, so the active viewing profile, Kids profiles (KidsGuard),
   hidden channels and providers all apply exactly as in Full MKTV.
-- **Back** from any of those screens returns to the Easy home (it never asks "press back again to
-  exit"); the button that was used keeps the focus, for remotes and D-pads.
+- **Back** from any of those screens returns to the Easy home; on the Easy home itself, Back twice
+  closes MKTV ("press back again to exit"). The button that was used keeps the focus.
 - The phone remote's **Home** button returns to the Easy home.
 - Nothing plays or moves on the Easy home by itself (no mini player, no autoplay), so it is a calm
   screen for a car box.

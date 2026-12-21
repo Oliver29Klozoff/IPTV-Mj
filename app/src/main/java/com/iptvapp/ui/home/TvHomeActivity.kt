@@ -3444,7 +3444,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // below (which all assume navState/tvChanPanel state this screen never sets).
         if (binding.tvMoviesFullScreen.visibility == View.VISIBLE) {
             if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK) {
-                hideMoviesFullScreen()
+                // Opened from Easy Mode (EasyMode): Back goes straight back to the Easy home.
+                if (com.iptvapp.data.easy.EasyMode.isOn(this)) finish() else hideMoviesFullScreen()
                 return true
             }
             return super.dispatchKeyEvent(event)
@@ -3452,7 +3453,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // Series full-screen browse (tvSeriesFullScreen) — exact mirror of the Movies guard above.
         if (binding.tvSeriesFullScreen.visibility == View.VISIBLE) {
             if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK) {
-                hideSeriesFullScreen()
+                // Opened from Easy Mode (EasyMode): Back goes straight back to the Easy home.
+                if (com.iptvapp.data.easy.EasyMode.isOn(this)) finish() else hideSeriesFullScreen()
                 return true
             }
             return super.dispatchKeyEvent(event)
