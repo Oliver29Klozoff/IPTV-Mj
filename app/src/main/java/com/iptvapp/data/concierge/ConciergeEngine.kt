@@ -514,18 +514,31 @@ class ConciergeEngine @Inject constructor(
             if (extra.isEmpty()) return Answer(emptyList(), lines, lookUp, channelRules = null,
                 empty = "I need your favorite movies' cast first" + (if (lookUp != null) ": tap Check to look it up." else "."))
         }
+        // Smart Channels can't keep these, so the preview leaves them out too and says so:
+        // what's shown is exactly what the channel would play.
+        val cantKeep = channelCantKeep(q)
         val rules = q.movieRules(extra)
         if (rules.isEmpty) {
             return Answer(emptyList(), lines, lookUp, channelRules = null,
-                empty = "Tell me what the channel should play: an actor, a director, a genre, years or a rating. For example “a channel of 80s action movies”.")
+                empty = (if (cantKeep.isEmpty()) "" else "A channel can't choose by ${SmartRules.joinWords(cantKeep, "or")}. ") +
+                    "Tell me what the channel should play: an actor, a director, a genre, years or a rating. For example “a channel of 80s action movies”.")
         }
+        if (cantKeep.isNotEmpty()) lines += "A channel can't choose by ${SmartRules.joinWords(cantKeep, "or")}, so it would play movies of any kind there; this preview shows the same."
         // A look at what it would play, from what's known now (the builder checks more).
         val guard = KidsGuard.forActive(db, prefs.kidsSafeMode.first())
-        val sample = movies(q.copy(goal = Goal.FIND, favoriteActors = false, actors = rules.actors, allActors = rules.allActors), guard, emptyList())
+        val sample = movies(q.copy(goal = Goal.FIND, favoriteActors = false, actors = rules.actors, allActors = rules.allActors,
+            maxMinutes = null, minMinutes = null, unwatched = false, favoritesOnly = false), guard, emptyList())
         lines += "It would play: " + rules.describe() + " Nothing is saved until you press Create in the builder."
         if (sample.total == 0) lines += "No movie matches yet from what's known; the builder checks more as you look."
         return Answer(sample.cards.take(SAMPLE), lines + sample.lines.filter { !it.startsWith("Showing") }, lookUp ?: sample.lookUp, channelRules = rules)
     }
+
+    /** What a request asks that a Smart Channel's rules can't hold. */
+    private fun channelCantKeep(q: ConciergeQuery): List<String> = listOfNotNull(
+        "running time".takeIf { q.maxMinutes != null || q.minMinutes != null },
+        "what you've watched".takeIf { q.unwatched },
+        "your favorites".takeIf { q.favoritesOnly },
+    )
 
     private fun ms(t: Long) = if (t < 100_000_000_000L) t * 1000L else t
 

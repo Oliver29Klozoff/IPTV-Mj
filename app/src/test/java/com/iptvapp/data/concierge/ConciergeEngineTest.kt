@@ -395,6 +395,16 @@ class ConciergeEngineTest {
         assertTrue("only Tom Hanks and Meg Ryan films", titles.all { it.startsWith("Funny One") || it.startsWith("Action Hero") })
     }
 
+    @Test fun aChannelSaysWhatItCantKeep() = runBlocking {
+        val q = ConciergeParser.parse("make a channel of comedy movies under 2 hours", null, 2026).query
+        val a = engine.answer(q, noon, zone)
+        assertNotNull(a.channelRules)
+        assertTrue(a.lines.any { it.contains("can't choose by running time") })
+        val only = engine.answer(ConciergeQuery(goal = Goal.CREATE_CHANNEL, maxMinutes = 100), noon, zone)
+        assertNull(only.channelRules)
+        assertTrue(only.empty!!.contains("can't choose by running time"))
+    }
+
     @Test fun channelFromWords() = runBlocking {
         val a = engine.answer(ConciergeParser.parse("make a channel of 90s comedy movies", null, 2026).query, noon, zone)
         assertEquals(listOf("comedy"), a.channelRules!!.genres)
