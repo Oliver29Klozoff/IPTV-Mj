@@ -68,6 +68,20 @@
             android:textSize="13sp" />
 
         <Button
+            android:id="@+id/btnTourBack"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginEnd="4dp"
+            android:background="@android:color/transparent"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="Back"
+            android:textAllCaps="false"
+            android:textColor="#BBBBBB"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/btnTourNext"
             android:layout_width="wrap_content"
             android:layout_height="36dp"

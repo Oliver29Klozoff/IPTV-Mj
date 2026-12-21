@@ -139,6 +139,12 @@
                             style="@style/LoginOptionButton" />
                     </LinearLayout>
 
+                    <!-- Easy Transfer: settings from another MKTV (never its login). -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCopySetup"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_copy_setup" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnHelp"
                         style="@style/LoginSecondaryButton"

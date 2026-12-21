@@ -298,6 +298,8 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         binding.btnRestoreFromBackup.setOnClickListener { restoreFromBackupLauncher.launch(arrayOf("*/*")) }
         binding.btnReceiveCast.setOnClickListener { showReceiveCastDialog() }
         binding.btnHelp.setOnClickListener { showHelp() }
+        // Favorites, look and layout from another MKTV; the TV provider login is still entered here.
+        binding.btnCopySetup.setOnClickListener { startActivity(com.iptvapp.ui.setup.EasyTransferActivity.intent(this)) }
 
         binding.btnPasteDetails.setOnClickListener { pasteFromClipboard() }
         binding.btnAdvanced.setOnClickListener {
@@ -397,7 +399,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         val buttons = listOf(
             binding.btnLoginFromPhone, binding.btnEnterDetails, binding.btnScanQr, binding.btnOtherOptions,
             binding.btnImportM3u, binding.btnImportM3uFile, binding.btnRestoreFromBackup, binding.btnReceiveCast,
-            binding.btnHelp, binding.btnPasteDetails, binding.btnAdvanced, binding.btnLogin, binding.btnFormBack,
+            binding.btnHelp, binding.btnCopySetup, binding.btnPasteDetails, binding.btnAdvanced, binding.btnLogin, binding.btnFormBack,
             binding.btnWatchLive, binding.btnGoHome, binding.btnStartTour, binding.btnUseDifferent, binding.btnProgressCancel,
         )
         for (b in buttons) b.setOnFocusChangeListener { v, hasFocus -> if (hasFocus) keepVisible(v) }

@@ -59,6 +59,7 @@ class LoginTvFocusTest {
             listOf(
                 R.id.btnLoginFromPhone, R.id.btnEnterDetails, R.id.btnScanQr, R.id.btnOtherOptions,
                 R.id.btnImportM3u, R.id.btnImportM3uFile, R.id.btnRestoreFromBackup, R.id.btnReceiveCast,
+                R.id.btnCopySetup,
                 R.id.btnHelp,
             ),
             focusableOrder(binding.panelWelcome),

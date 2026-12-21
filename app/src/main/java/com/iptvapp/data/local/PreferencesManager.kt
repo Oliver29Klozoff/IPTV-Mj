@@ -912,6 +912,11 @@ class PreferencesManager @Inject constructor(
         p[Keys.ACTIVE_PROFILE_KIDS] = kids
     }
 
+    /** One write of settings by name: Easy Transfer's allowlisted keys only (SetupSettings). */
+    internal suspend fun editRaw(change: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.dataStore.edit { change(it) }
+    }
+
     /** Every saved setting, for a profile's snapshot (ProfileSwitcher keeps only its own keys). */
     internal suspend fun allPrefs(): Preferences =
         context.dataStore.data.catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }.first()

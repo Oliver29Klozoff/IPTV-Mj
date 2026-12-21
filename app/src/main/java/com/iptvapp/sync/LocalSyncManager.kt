@@ -101,7 +101,7 @@ class LocalSyncManager @Inject constructor(
     }
 
     /** serverIndex → provider tag for every enabled provider, keyed by the pairing [token]. */
-    private suspend fun providerTags(token: String): Map<String, String> =
+    internal suspend fun providerTags(token: String): Map<String, String> =
         AppHandoffCatalog(db, repository, prefs).providers()
             .associate { it.serverIndex.toString() to HandoffCrypto.providerTag(token, it.identity) }
 
@@ -204,7 +204,7 @@ class LocalSyncManager @Inject constructor(
      * [c] as it's sent: its extra-provider picks numbered as this device's providers are now (the
      * "providers" tags say which is which), and without its provider ties (login hashes stay here).
      */
-    private suspend fun outgoing(c: com.iptvapp.data.moviechannels.CustomChannel): com.iptvapp.data.moviechannels.CustomChannel =
+    internal suspend fun outgoing(c: com.iptvapp.data.moviechannels.CustomChannel): com.iptvapp.data.moviechannels.CustomChannel =
         try { movieChannels.withCurrentServers(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { c }
             .copy(servers = emptyMap())
 
@@ -213,7 +213,7 @@ class LocalSyncManager @Inject constructor(
      * every provider), so a device without the same provider can find them there by name. Names
      * only, never links.
      */
-    private suspend fun putCustomChannelNames(json: JSONObject, channels: List<com.iptvapp.data.moviechannels.CustomChannel>) {
+    internal suspend fun putCustomChannelNames(json: JSONObject, channels: List<com.iptvapp.data.moviechannels.CustomChannel>) {
         try {
             val entries = channels.flatMap { it.pickedEntries }.distinct()
             val picks = JSONObject()
@@ -285,44 +285,14 @@ class LocalSyncManager @Inject constructor(
         }.orEmpty()
         if (single == null && list.isEmpty()) return null
         val received = if (single != null) listOf(single) else list
-        val skipped = ArrayList<String>()
-        var missedTitles = 0
-        var byTitle = false
-        val X = com.iptvapp.data.moviechannels.CustomChannelCrossProvider
-        // The sender's provider n is this device's provider m when their tags (keyed by the
-        // pairing) match: its picks keep their ids there. -1 is the main provider on either side.
-        val extraHere = repository.movieChannelExtraServers().mapTo(HashSet()) { it.index }
-        val serverMap = HashMap<Int, Int?>()
-        fun mapServer(theirs: Int): Int? = serverMap.getOrPut(theirs) {
-            val rt = remoteTags[theirs.toString()]?.takeIf { it.isNotEmpty() } ?: return@getOrPut null
-            val mine = localTags.entries.firstOrNull { HandoffCrypto.constantTimeEquals(it.value, rt) }?.key?.toIntOrNull() ?: return@getOrPut null
-            mine.takeIf { it == -1 || it in extraHere }
-        }
-        val pickNames = json.optJSONObject("customChannelPickNames").toStringMap()
-        val catNames = json.optJSONObject("customChannelCategoryNames").toStringMap()
-        val movieCache = HashMap<String, String?>()
-        val seriesCache = HashMap<String, String?>()
-        var localCats: Map<String, String>? = null
-        suspend fun localCategory(name: String): String? {
-            val cats = localCats ?: run {
-                // The main provider's categories first, then each extra provider's.
-                val main = db.categoryDao().getCategoriesByType("vod").first().map { X.normalize(it.categoryName) to it.categoryId }
-                val extra = repository.movieChannelMergedCategories().map { (i, id, n) -> X.normalize(n) to com.iptvapp.data.moviechannels.CategoryKey(i, id).key }
-                (main + extra).groupBy({ it.first }, { it.second }).mapValues { it.value.first() }
-            }.also { localCats = it }
-            return cats[X.normalize(name)]
-        }
-        val incoming = received.mapNotNull { c ->
-            val r = X.translate(c, pickNames, catNames, ::mapServer,
-                findMovie = { t -> movieCache.getOrPut(X.normalize(t)) { findLocalMovie(t, extraHere) } },
-                findSeries = { t -> seriesCache.getOrPut(X.normalize(t)) { findLocalSeries(t, extraHere) } },
-                findCategory = { n -> localCategory(n) },
-            )
-            if (r.byName > 0) byTitle = true
-            // A channel left out is named on its own; its missing titles aren't counted again.
-            if (r.channel == null) skipped += c.name else missedTitles += r.missed
-            r.channel
-        }
+        val t = translateCustomChannels(
+            received, json.optJSONObject("customChannelPickNames").toStringMap(), json.optJSONObject("customChannelCategoryNames").toStringMap(),
+            localTags, remoteTags,
+        )
+        val skipped = t.leftOut
+        val missedTitles = t.missedTitles
+        val byTitle = t.byTitle
+        val incoming = t.channels
         if (incoming.isEmpty()) {
             return MyChannelsApplied(0, 0, emptyList(), when (skipped.size) {
                 1 -> "Couldn't match \"${skipped[0]}\" titles on this provider, so it wasn't copied."
@@ -347,6 +317,67 @@ class LocalSyncManager @Inject constructor(
         val note = if (single != null && dropped > 0) "My Channels is full (${CC.MAX_CHANNELS}), so \"${single.name}\" didn't fit." else ""
         return MyChannelsApplied(changed.count { it.id !in before }, changed.count { it.id in before }, changed.map { it.name }, note,
             info = if (note.isEmpty()) info else "", byTitle = byTitle)
+    }
+
+    /** My Channels from another device, moved onto this device's providers (see [applyCustomChannels]). */
+    internal data class MyChannelsTranslated(
+        val channels: List<com.iptvapp.data.moviechannels.CustomChannel>,
+        /** Channels left out: nothing they play was found here. */
+        val leftOut: List<String>,
+        /** Titles not found in the channels that were kept. */
+        val missedTitles: Int,
+        val byTitle: Boolean,
+    )
+
+    /**
+     * [received] moved onto this device: the sender's provider n is this device's provider m when
+     * their tags ([remoteTags] / [localTags], made with the same key) match; otherwise picks and
+     * categories are found by the titles and names in [pickNames] / [catNames].
+     */
+    internal suspend fun translateCustomChannels(
+        received: List<com.iptvapp.data.moviechannels.CustomChannel>,
+        pickNames: Map<String, String>,
+        catNames: Map<String, String>,
+        localTags: Map<String, String>,
+        remoteTags: Map<String, String>,
+    ): MyChannelsTranslated {
+        val X = com.iptvapp.data.moviechannels.CustomChannelCrossProvider
+        // The sender's provider n is this device's provider m when their tags (keyed by the
+        // pairing) match: its picks keep their ids there. -1 is the main provider on either side.
+        val extraHere = repository.movieChannelExtraServers().mapTo(HashSet()) { it.index }
+        val serverMap = HashMap<Int, Int?>()
+        fun mapServer(theirs: Int): Int? = serverMap.getOrPut(theirs) {
+            val rt = remoteTags[theirs.toString()]?.takeIf { it.isNotEmpty() } ?: return@getOrPut null
+            val mine = localTags.entries.firstOrNull { HandoffCrypto.constantTimeEquals(it.value, rt) }?.key?.toIntOrNull() ?: return@getOrPut null
+            mine.takeIf { it == -1 || it in extraHere }
+        }
+        val movieCache = HashMap<String, String?>()
+        val seriesCache = HashMap<String, String?>()
+        var localCats: Map<String, String>? = null
+        suspend fun localCategory(name: String): String? {
+            val cats = localCats ?: run {
+                // The main provider's categories first, then each extra provider's.
+                val main = db.categoryDao().getCategoriesByType("vod").first().map { X.normalize(it.categoryName) to it.categoryId }
+                val extra = repository.movieChannelMergedCategories().map { (i, id, n) -> X.normalize(n) to com.iptvapp.data.moviechannels.CategoryKey(i, id).key }
+                (main + extra).groupBy({ it.first }, { it.second }).mapValues { it.value.first() }
+            }.also { localCats = it }
+            return cats[X.normalize(name)]
+        }
+        val skipped = ArrayList<String>()
+        var missedTitles = 0
+        var byTitle = false
+        val incoming = received.mapNotNull { c ->
+            val r = X.translate(c, pickNames, catNames, ::mapServer,
+                findMovie = { t -> movieCache.getOrPut(X.normalize(t)) { findLocalMovie(t, extraHere) } },
+                findSeries = { t -> seriesCache.getOrPut(X.normalize(t)) { findLocalSeries(t, extraHere) } },
+                findCategory = { n -> localCategory(n) },
+            )
+            if (r.byName > 0) byTitle = true
+            // A channel left out is named on its own; its missing titles aren't counted again.
+            if (r.channel == null) skipped += c.name else missedTitles += r.missed
+            r.channel
+        }
+        return MyChannelsTranslated(incoming, skipped, missedTitles, byTitle)
     }
 
     private fun JSONObject?.toStringMap(): Map<String, String> =

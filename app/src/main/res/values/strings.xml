@@ -249,6 +249,7 @@
     <string name="login_option_cast_desc">No account needed on this device. Another MKTV device sends a channel to it.</string>
     <string name="login_option_scan_desc">Point this device\'s camera at the code on another MKTV device (Settings, then Share login)</string>
     <string name="login_help">Need help getting started?</string>
+    <string name="login_copy_setup">Copy my MKTV setup from another device</string>
     <string name="login_help_title">Getting started</string>
     <string name="login_help_body">MKTV plays TV from a service you subscribe to. It doesn\'t come with channels of its own.\n\nWhat you need: the message your TV provider sent when you signed up (email, WhatsApp or text). It usually has three things:\n• a server address, like provider.tv:8080\n• a username\n• a password\n\nSome providers send one playlist link instead. Use Other setup options, then Add a playlist link.\n\nThe easiest way on a TV: choose Set up with your phone, scan the code, and paste your provider\'s message on your phone.\n\nCan\'t find the message? Ask your provider to send your login details again.</string>
     <string name="login_form_title">Enter your login details</string>

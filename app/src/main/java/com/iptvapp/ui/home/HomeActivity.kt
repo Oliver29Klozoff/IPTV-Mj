@@ -1629,11 +1629,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
                 com.iptvapp.util.AccentColors.parseOrNull(endHex)
             )
         }
-        if (intent.getBooleanExtra(FeatureTourDialog.EXTRA_START_TOUR, false)) {
-            FeatureTourDialog.show(this)
-        } else {
-            FeatureTourDialog.showIfNeeded(this)
-        }
+        FeatureTourDialog.handleLaunch(this, intent, savedInstanceState)
         handleJumpToChannelExtra()
 
         // Landscape has no drill-down back stack of its own (categories/channels/mini-player are
@@ -1664,6 +1660,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // Settings → Feature Tour comes back to this Home (single top): the tour starts here.
+        FeatureTourDialog.handleLaunch(this, intent, null)
         handleJumpToChannelExtra()
         // Already on screen (a reminder tapped over the app). The player exists, so tune now —
         // onStart will not run initMiniPlayer again.
