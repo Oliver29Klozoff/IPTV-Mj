@@ -1,7 +1,7 @@
 {
-  "versionCode": 689,
-  "versionName": "8.51",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.51/MKTV.apk",
-  "apkSha256": "693b6dd31ba40bff41a690b459c6b123f28d26803bade89bc52d6c7d2c071ec2",
-  "changelog": "Fix: the provider check no longer says your TV service isn't answering when all its connections are in use; account problems and failures are now described accurately."
+  "versionCode": 690,
+  "versionName": "8.52",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.52/MKTV.apk",
+  "apkSha256": "009e7c9e13a8a1a887d0c2d27574cedcde38120715ce16d63692c66adf3eea1a",
+  "changelog": "New: MKTV Concierge. Ask for something to watch in everyday words, typed or spoken, and refine it with follow-ups. Find movies, series, live TV and games, set reminders, or start a Smart Channel. Works on the device, with no AI service."
 }
