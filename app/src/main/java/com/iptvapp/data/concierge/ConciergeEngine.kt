@@ -171,9 +171,17 @@ class ConciergeEngine @Inject constructor(
         val favorites = db.vodDao().favoriteRefs() + db.mergedVodDao().favoriteRefs()
         val favKeys = favorites.mapNotNull { keyOf(it.serverIndex, it.id) }.toHashSet()
         val primary = prefs.serverNickname.first().ifBlank { "Primary" }
-        // Copies are judged before one per film is kept: a film starred, or the right length, on one provider counts.
+        fun hitOf(m: MovieChannels.SmartMovie, fav: Boolean): SearchHit.Movie = if (m.serverIndex < 0) {
+            SearchHit.Movie(VodEntity(m.streamId, m.name, m.icon, null, m.rating?.toString(), m.ext, null, isFavorite = fav), null, primary)
+        } else {
+            SearchHit.Movie(null, MergedVodEntity(m.serverIndex, m.streamId, m.name, m.icon, m.providerName, null, null,
+                m.rating?.toString(), m.ext, null, isFavorite = fav), m.providerName)
+        }
+        // Copies are judged before one per film is kept: a film starred, the right length, or
+        // allowed for this profile on one provider counts.
         val scan = mc.scanSmart(rules,
-            keep = { m -> (!q.favoritesOnly || m.key in favKeys) && ConciergeMatch.runtimeFit(q, m.runtimeSec) != Fit.NO },
+            keep = { m -> (!q.favoritesOnly || m.key in favKeys) && ConciergeMatch.runtimeFit(q, m.runtimeSec) != Fit.NO &&
+                (guard == null || guard.allows(hitOf(m, false))) },
             rank = { m -> (if (ConciergeMatch.runtimeFit(q, m.runtimeSec) == Fit.YES) 0 else 2) + (if (m.key in favKeys) 0 else 1) })
 
         val kept = ArrayList<MovieChannels.SmartMovie>()
@@ -198,12 +206,7 @@ class ConciergeEngine @Inject constructor(
         for (m in ordered) {
             if (cards.size >= ConciergeMatch.MAX_SHOWN) break
             val fav = m.key in favKeys
-            val hit = if (m.serverIndex < 0) {
-                SearchHit.Movie(VodEntity(m.streamId, m.name, m.icon, null, m.rating?.toString(), m.ext, null, isFavorite = fav), null, primary)
-            } else {
-                SearchHit.Movie(null, MergedVodEntity(m.serverIndex, m.streamId, m.name, m.icon, m.providerName, null, null,
-                    m.rating?.toString(), m.ext, null, isFavorite = fav), m.providerName)
-            }
+            val hit = hitOf(m, fav)
             if (guard != null && !guard.allows(hit)) continue
             cards += Card(hit,
                 facts = listOfNotNull(m.year?.toString(), ConciergeMatch.runtimeText(m.runtimeSec), ConciergeMatch.ratingText(m.rating), hit.provider),
