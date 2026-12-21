@@ -1,5 +1,15 @@
 # IPTV App - Changelog
 
+## v8.54
+
+- **Easy Transfer & Setup Profiles** (Settings → Devices): copy your MKTV to another of your devices, or give someone a ready-made setup. Your TV provider login, passwords and keys are never copied.
+- **Copy my MKTV:** favorites, look and layout, channel numbers, Movie Channels, movie preferences, guide and playback settings. Send it to a paired device on the same Wi-Fi (locked with the pairing's key), or save a setup file for anywhere else. Watch progress only goes if you tick it, and only to the same provider account.
+- **On a new device:** the login screen has "Copy my MKTV setup from another device".
+- **Setup Profiles:** reusable setups with no logins or viewing history: Simple TV, Movie Lover, Sports Fan, or one made from this device. Rename, duplicate, choose what it includes, send, save as a file or delete.
+- **Nothing changes until you say yes:** a preview shows what each part adds, what's already there, conflicts and anything that can't be used here. Merge is the default; Replace asks first. Favorites are matched by provider account, never by assuming the same number is the same channel.
+- **Restore points:** made before every import, with Undo (it asks before undoing anything you changed later). If MKTV closes mid-import, you can finish it or put things back.
+- **Fixed:** Settings → Feature Tour went back to Home without starting the tour. It now starts every time, with Back, Next, Skip and Done, and a topic list that includes the newer features (Smart Channels, Concierge, Family Support, Device Center, Fix My MKTV, Interactive Screensaver and Easy Transfer).
+
 ## v8.53
 
 - **Fixed:** opening the MKTV Concierge (the new chat button on the phone's Home screen, the TV sidebar entry, or ✦ ASK in Search) closed the app. It now opens.
