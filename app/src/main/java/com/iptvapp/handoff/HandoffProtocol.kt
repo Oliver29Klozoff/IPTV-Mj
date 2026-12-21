@@ -206,7 +206,8 @@ object HandoffProtocol {
     // ── Messages (inside the envelope) ──────────────────────────────────────
 
     /** Message types a receiver understands; anything else is refused. */
-    val MESSAGE_TYPES = setOf("hello", "ping", "offer", "status", "complete", "cancel", "forget")
+    val MESSAGE_TYPES = setOf("hello", "ping", "offer", "status", "complete", "cancel", "forget") +
+        com.iptvapp.data.setup.SetupWire.TYPES
 
     /** Device info a peer sends about itself (hello). */
     data class Hello(val deviceId: String, val name: String, val type: String, val port: Int)

@@ -349,6 +349,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("Interactive Screensaver (screen saver, dashboard, clock, weather)", null, R.id.rowScreensaver),
             SettingSearchEntry("Start screensaver now", null, R.id.rowScreensaverStart),
             SettingSearchEntry("Paired MKTV Devices (Send to TV / phone)", null, R.id.rowPairedDevices),
+            SettingSearchEntry("Easy Transfer & Setup Profiles (copy to a new device, undo an import)", null, R.id.rowEasyTransfer),
+            SettingSearchEntry("Setup Profiles (Simple TV, Movie Lover, Sports Fan)", null, R.id.rowEasyTransfer),
             SettingSearchEntry("Push to Cloud", null, R.id.btnSyncUp),
             SettingSearchEntry("Pull from Cloud", null, R.id.btnSyncDown),
             SettingSearchEntry("Pairing Code", null, R.id.etPairingCode),
@@ -4637,6 +4639,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rowFavoriteTeams.setOnClickListener { showFavoriteTeamsDialog() }
         binding.rowEpgHealth.setOnClickListener { startActivity(com.iptvapp.ui.epg.EpgHealthActivity.intent(this)) }
         binding.rowPairedDevices.setOnClickListener { com.iptvapp.ui.handoff.PairedDevicesUi.show(this) }
+        binding.rowEasyTransfer.setOnClickListener { startActivity(com.iptvapp.ui.setup.EasyTransferActivity.intent(this)) }
         binding.switchSeekPreview.setOnCheckedChangeListener { _, enabled ->
             lifecycleScope.launch { prefs.setSeekPreviewPictures(enabled) }
         }

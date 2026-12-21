@@ -183,6 +183,8 @@ object Handoff {
         if (remoteHost != null && (remoteHost != peer.lastHost || now - peer.lastSeenMs > 60_000L)) {
             reg.update(peer.deviceId) { it.copy(lastHost = remoteHost, lastSeenMs = now) }
         }
+        // Easy Transfer: a setup for the person here to look at (never applied on arrival).
+        if (type in com.iptvapp.data.setup.SetupWire.TYPES) return com.iptvapp.data.setup.SetupLink.answer(c, type, m, peer)
         val rx = receiver(c)
         return when (type) {
             "ping" -> JSONObject().put("ok", true).put("busy", rx.current() != null)
