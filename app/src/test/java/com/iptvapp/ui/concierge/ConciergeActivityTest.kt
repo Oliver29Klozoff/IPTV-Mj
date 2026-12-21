@@ -17,9 +17,11 @@ import org.robolectric.annotation.Config
 class ConciergeActivityTest {
 
     @Test fun opensEmpty() {
-        val a = Robolectric.buildActivity(ConciergeActivity::class.java).setup().get()
+        val c = Robolectric.buildActivity(ConciergeActivity::class.java).setup()
         shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(a.isFinishing)
+        assertFalse(c.get().isFinishing)
+        // Stopped again: app-wide "a screen is open" counters (Family Support) mustn't leak into other tests.
+        c.pause().stop()
     }
 
     @Test fun opensWithARequestAndTurns() {
@@ -27,8 +29,10 @@ class ConciergeActivityTest {
             .putExtra(ConciergeActivity.EXTRA_ASK, "comedy movies from the 90s")
         val c = Robolectric.buildActivity(ConciergeActivity::class.java, intent).setup()
         shadowOf(Looper.getMainLooper()).idle()
-        c.configurationChange(Configuration(c.get().resources.configuration).apply { orientation = Configuration.ORIENTATION_LANDSCAPE })
+        // The manifest keeps the screen through a turn (configChanges), so a turn is this call, as on a phone.
+        c.get().onConfigurationChanged(Configuration(c.get().resources.configuration).apply { orientation = Configuration.ORIENTATION_LANDSCAPE })
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(c.get().isFinishing)
+        c.pause().stop()
     }
 }
