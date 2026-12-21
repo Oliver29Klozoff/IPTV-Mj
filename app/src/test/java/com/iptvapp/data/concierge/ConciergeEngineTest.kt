@@ -405,6 +405,16 @@ class ConciergeEngineTest {
         assertTrue(only.empty!!.contains("can't choose by running time"))
     }
 
+    @Test fun aReminderKeepsToTheAskedTime() = runBlocking {
+        guide()
+        val q = ConciergeParser.parse("remind me when Chopped is on tomorrow", null, 2026).query
+        assertEquals(TimeWindow.TOMORROW, q.time)
+        val tomorrow = engine.answer(q, noon, zone)
+        assertTrue(tomorrow.cards.isEmpty())
+        assertTrue(tomorrow.empty!!.contains("tomorrow"))
+        assertEquals(listOf("Chopped"), engine.answer(q.copy(time = TimeWindow.TONIGHT), noon, zone).cards.map { it.title })
+    }
+
     @Test fun channelFromWords() = runBlocking {
         val a = engine.answer(ConciergeParser.parse("make a channel of 90s comedy movies", null, 2026).query, noon, zone)
         assertEquals(listOf("comedy"), a.channelRules!!.genres)

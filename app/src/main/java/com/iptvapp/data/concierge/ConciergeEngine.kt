@@ -83,7 +83,7 @@ class ConciergeEngine @Inject constructor(
     suspend fun answer(q: ConciergeQuery, nowMs: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Answer =
         withContext(Dispatchers.IO) {
             when (q.goal) {
-                Goal.REMIND -> remind(q, nowMs)
+                Goal.REMIND -> remind(q, nowMs, zone)
                 Goal.CREATE_CHANNEL -> channel(q)
                 Goal.FIND -> find(q, nowMs, zone)
             }
@@ -406,12 +406,15 @@ class ConciergeEngine @Inject constructor(
 
     // ── Reminders ────────────────────────────────────────────────────────────
 
-    private suspend fun remind(q: ConciergeQuery, nowMs: Long): Answer {
+    private suspend fun remind(q: ConciergeQuery, nowMs: Long, zone: ZoneId): Answer {
         val target = q.remindAbout?.trim().orEmpty()
         if (target.isEmpty()) return Answer(emptyList(), emptyList(), empty = "Say a team or a show to be reminded about.")
         val guard = KidsGuard.forActive(db, prefs.kidsSafeMode.first())
         val preferred = SportsFinder.decodePreferred(prefs.sportsPreferredNetworks.first())
-        val games = SportsFinder.find(db, GameAlerts.AHEAD_HOURS, preferred).filter { SportsMode.titleHasTeam(it.title, target) }
+        // "…tonight" / "…tomorrow" holds: only airings in that window. Otherwise the next week.
+        val window = if (q.time == TimeWindow.ANY) nowMs..(nowMs + REMIND_DAYS * 86_400_000L) else q.time.range(nowMs, zone)
+        val teamGames = SportsFinder.find(db, GameAlerts.AHEAD_HOURS, preferred).filter { SportsMode.titleHasTeam(it.title, target) }
+        val games = teamGames.filter { it.stopMs > window.first && it.startMs <= window.last }
         val primary = prefs.serverNickname.first().ifBlank { "Primary" }
         val cards = ArrayList<Card>()
         val taken = HashSet<String>()
@@ -427,9 +430,9 @@ class ConciergeEngine @Inject constructor(
             cards += Card(hit, facts = listOf(hit.channelName), reasons = listOf("Game · ${g.league}"),
                 remind = Remind(g.channel.serverIndex, g.channel.streamId, hit.channelName, g.title, g.startMs, g.stopMs))
         }
-        if (games.isEmpty()) {
+        if (teamGames.isEmpty()) {
             val asked = ConciergeQuery(words = target)
-            val rows = guideTitles(target, nowMs, nowMs + REMIND_DAYS * 86_400_000L) { ConciergeMatch.titleFits(asked, it) }
+            val rows = guideTitles(target, window.first, window.last) { ConciergeMatch.titleFits(asked, it) }
             // The next airing of each title on each channel.
             val next = rows.filter { ms(it.stopTimestamp) > nowMs }.groupBy { "${it.serverIndex}:${it.streamId}:${it.title.trim().lowercase()}" }
                 .values.map { list -> list.minBy { ms(it.startTimestamp) } }.sortedBy { ms(it.startTimestamp) }
@@ -445,7 +448,7 @@ class ConciergeEngine @Inject constructor(
                     remind = Remind(e.serverIndex, e.streamId, hit.channelName, e.title, start, ms(e.stopTimestamp)))
             }
         }
-        val team = games.isNotEmpty()
+        val team = teamGames.isNotEmpty()
         val alreadyOn = if (team) {
             prefs.gameAlerts.first() && SportsMode.parseTeams(prefs.favoriteTeams.first()).any { it.equals(target, ignoreCase = true) }
         } else {
@@ -457,6 +460,7 @@ class ConciergeEngine @Inject constructor(
         val empty = when {
             cards.isNotEmpty() -> null
             db.epgDao().getEpgCount() == 0 -> "The TV guide hasn't downloaded, so I can't see when “$target” is on. Fix My MKTV can download it again."
+            q.time != TimeWindow.ANY -> "“$target” isn't on ${when (q.time) { TimeWindow.NOW -> "right now"; TimeWindow.TODAY -> "for the rest of today"; else -> q.time.label.lowercase() }} in your TV guide." + if (team) " The alert below still covers every game." else ""
             until != null -> "“$target” isn't in your TV guide between now and $until."
             else -> "“$target” isn't in your TV guide."
         }

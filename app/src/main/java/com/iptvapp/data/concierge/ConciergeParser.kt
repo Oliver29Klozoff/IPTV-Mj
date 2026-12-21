@@ -145,6 +145,15 @@ object ConciergeParser {
         // ── Reminders: everything after "remind me when" is the team or show ──
         REMIND.find(rest)?.let { m ->
             var target = rest.substring(m.range.last + 1)
+            // "…tonight" / "…tomorrow" is kept as the time to look in, not part of the name.
+            val time = when {
+                TOMORROW.containsMatchIn(target) -> TimeWindow.TOMORROW
+                TONIGHT.containsMatchIn(target) -> TimeWindow.TONIGHT
+                TODAY.containsMatchIn(target) -> TimeWindow.TODAY
+                NOW.containsMatchIn(target) -> TimeWindow.NOW
+                else -> TimeWindow.ANY
+            }
+            listOf(TOMORROW, TONIGHT, TODAY, NOW).forEach { target = it.replace(target, " ") }
             // "the Yankees play" → "Yankees"; "Jeopardy is on tonight" → "Jeopardy".
             repeat(3) { target = REMIND_TAIL.replace(target, "") }
             target = target.trim().trim('.', '!', '?', ',').replace(Regex("""(?i)^(?:the|a|an|my)\s+"""), "")
@@ -153,8 +162,9 @@ object ConciergeParser {
                 return Reading(ConciergeQuery(goal = Goal.REMIND), false, listOf("A reminder"), null, notes,
                     Question("What should I remind you about? Say a team or a show, like “remind me when the Yankees play”.", emptyList()))
             }
-            val q = ConciergeQuery(goal = Goal.REMIND, remindAbout = target, types = setOf(ContentType.LIVE))
-            return Reading(q, false, listOf("A reminder for “$target”"), null, notes, null)
+            val q = ConciergeQuery(goal = Goal.REMIND, remindAbout = target, types = setOf(ContentType.LIVE), time = time)
+            val whenText = if (time == TimeWindow.ANY) "" else " (${time.label.lowercase()})"
+            return Reading(q, false, listOf("A reminder for “$target”$whenText"), null, notes, null)
         }
 
         // ── A Smart Channel ──

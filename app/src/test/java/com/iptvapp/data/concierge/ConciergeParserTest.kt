@@ -284,6 +284,10 @@ class ConciergeParserTest {
 
     @Test fun reminderTargets() {
         assertEquals("Jeopardy", read("Alert me when Jeopardy is on tonight").query.remindAbout)
+        assertEquals(TimeWindow.TONIGHT, read("Alert me when Jeopardy is on tonight").query.time)
+        assertEquals("Chopped", read("remind me when Chopped is on tomorrow night").query.remindAbout)
+        assertEquals(TimeWindow.TOMORROW, read("remind me when Chopped is on tomorrow night").query.time)
+        assertEquals(TimeWindow.ANY, read("remind me when Chopped is on").query.time)
         assertEquals("Lakers", read("let me know when the Lakers play next").query.remindAbout)
         val r = read("remind me")
         assertEquals(Goal.REMIND, r.query.goal)
