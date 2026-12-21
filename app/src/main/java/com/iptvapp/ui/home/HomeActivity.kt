@@ -1237,20 +1237,6 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
     // ── A paired phone (car box with "Let my phone pair with this device" on) ──
 
-    private var pairingServerOn = false
-
-    /** Runs the pairing server while this screen is alive, when the switch is on (CarBoxPairing). */
-    private fun syncPairingServer() {
-        val want = com.iptvapp.remote.CarBoxPairing.isEnabled(this) && !isLargeScreenDevice()
-        if (want && !pairingServerOn) {
-            com.iptvapp.remote.RemoteControlServer.start(this)
-            pairingServerOn = true
-        } else if (!want && pairingServerOn) {
-            com.iptvapp.remote.RemoteControlServer.stop()
-            pairingServerOn = false
-        }
-    }
-
     /** A channel picked on the paired phone: plays here in the mini player, like a voice tune. */
     override suspend fun remoteTune(name: String, exact: com.iptvapp.util.VoiceTuner.Target?): Boolean {
         val target = exact ?: viewModel.resolveVoice(listOf(name))
@@ -1467,6 +1453,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Car box pairing listens while this screen exists, MKTV is on show and the switch is on.
+        com.iptvapp.remote.CarBoxPairing.homeOpened(this)
         viewModel.savedMiniPlayerState?.let { state ->
             viewModel.savedMiniPlayerState = null
             restoredMiniState = state
@@ -2154,10 +2142,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             intent.removeExtra(TvHomeActivity.EXTRA_REMOTE_GUIDE)
             remoteGuide()
         }
-        // A paired car box: the pairing server follows the switch in Settings, and a channel the
-        // phone picked while another screen was in front plays now that home is back.
-        syncPairingServer()
-        com.iptvapp.remote.RemoteControlServer.pendingTune?.takeIf { pairingServerOn }?.let { name ->
+        // A paired car box: a channel the phone picked while another screen was in front plays
+        // now that home is back.
+        com.iptvapp.remote.RemoteControlServer.pendingTune?.takeIf { com.iptvapp.remote.CarBoxPairing.isListening() }?.let { name ->
             val exact = com.iptvapp.remote.RemoteControlServer.pendingTuneTarget
             com.iptvapp.remote.RemoteControlServer.pendingTune = null
             com.iptvapp.remote.RemoteControlServer.pendingTuneTarget = null
@@ -2249,10 +2236,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
     override fun onDestroy() {
         super.onDestroy()
-        if (pairingServerOn) {
-            com.iptvapp.remote.RemoteControlServer.stop()
-            pairingServerOn = false
-        }
+        com.iptvapp.remote.CarBoxPairing.homeClosed(this)
         cancelContentAutoCollapse()
         // Survives into the next HomeActivity instance via the ViewModel when this destroy
         // is a rotation-triggered recreation (a true app exit just leaves this unread, since

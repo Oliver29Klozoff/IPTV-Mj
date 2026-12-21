@@ -20,8 +20,75 @@ import org.robolectric.annotation.Config
 class CarBoxPairingTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    private var starts = 0
+    private var stops = 0
+    private val realServer = CarBoxPairing.server
+
+    @org.junit.Before
+    fun setUp() {
+        CarBoxPairing.resetForTest()
+        CarBoxPairing.server = object : CarBoxPairing.Server {
+            override fun start(context: Context) { starts++ }
+            override fun stop() { stops++ }
+        }
+    }
+
     @After
-    fun tearDown() = CarBoxPairing.setEnabled(context, false)
+    fun tearDown() {
+        CarBoxPairing.setEnabled(context, false)
+        CarBoxPairing.resetForTest()
+        CarBoxPairing.server = realServer
+    }
+
+    private fun openHome(): android.app.Activity {
+        val home = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).create().get()
+        CarBoxPairing.homeOpened(home)
+        return home
+    }
+
+    @Test
+    fun listensOnlyWithTheSwitchOnHomeOpenAndMktvOnShow() {
+        val home = openHome()
+        CarBoxPairing.visibleForTest(context, +1)
+        assertFalse("switch off: no listener", CarBoxPairing.isListening())
+        assertEquals(0, starts)
+
+        CarBoxPairing.setEnabled(context, true)
+        assertTrue(CarBoxPairing.isListening())
+        assertEquals(1, starts)
+
+        // Turning the switch off in Settings stops it at once, not when Home comes back.
+        CarBoxPairing.setEnabled(context, false)
+        assertFalse(CarBoxPairing.isListening())
+        assertEquals(1, stops)
+
+        CarBoxPairing.setEnabled(context, true)
+        assertEquals(2, starts)
+        CarBoxPairing.homeClosed(home)
+        assertFalse(CarBoxPairing.isListening())
+        assertEquals(2, stops)
+    }
+
+    @Test
+    fun leavingMktvStopsListeningAndComingBackStartsAgain() {
+        CarBoxPairing.setEnabled(context, true)
+        openHome()
+        assertFalse("not on show yet", CarBoxPairing.isListening())
+        CarBoxPairing.visibleForTest(context, +1)
+        assertTrue(CarBoxPairing.isListening())
+        // The player opening over Home: one screen starts before the other stops.
+        CarBoxPairing.visibleForTest(context, +1)
+        CarBoxPairing.visibleForTest(context, -1)
+        assertTrue(CarBoxPairing.isListening())
+        assertEquals(1, starts)
+        // Home pressed: nothing of MKTV on show.
+        CarBoxPairing.visibleForTest(context, -1)
+        assertFalse(CarBoxPairing.isListening())
+        assertEquals(1, stops)
+        CarBoxPairing.visibleForTest(context, +1)
+        assertTrue(CarBoxPairing.isListening())
+        assertEquals(2, starts)
+    }
 
     @Test
     fun offByDefaultSoAPhoneStaysAPhone() {
