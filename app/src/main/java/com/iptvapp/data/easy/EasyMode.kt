@@ -45,14 +45,24 @@ object EasyMode {
      * The tiles to show. Movies and Series follow Settings' "Show Movies tab" / "Show Series tab",
      * the same switches that hide them in Full MKTV, so Easy Mode never brings back what was hidden.
      * Continue Watching follows "Show Watching tab" (pass true on TV, which has no such tab).
+     * On a TV, a button whose sidebar section is hidden ([hiddenTvSections]: Customize Sidebar's
+     * hidden entries, and "home" when Customize Home hides the Home tab) is left out too, since the
+     * TV home would open something else in its place.
      */
-    fun tiles(showMovies: Boolean, showSeries: Boolean, showWatching: Boolean = true): List<Tile> = Tile.entries.filter {
-        when (it) {
+    fun tiles(
+        showMovies: Boolean,
+        showSeries: Boolean,
+        showWatching: Boolean = true,
+        tv: Boolean = false,
+        hiddenTvSections: Set<String> = emptySet(),
+    ): List<Tile> = Tile.entries.filter {
+        val shown = when (it) {
             Tile.MOVIES -> showMovies
             Tile.SERIES -> showSeries
             Tile.CONTINUE -> showWatching
             else -> true
         }
+        shown && !(tv && (destination(it, tv = true) as? Destination.TvSection)?.sectionId in hiddenTvSections)
     }
 
     /** Where a tile goes: a phone-layout Home tab, a TV sidebar section, or the help choices. */

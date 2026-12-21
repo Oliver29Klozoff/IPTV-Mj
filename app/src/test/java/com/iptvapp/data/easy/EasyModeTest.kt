@@ -55,6 +55,13 @@ class EasyModeTest {
         assertEquals(listOf("live", "movies", "series", "favorites", "help"), EasyMode.tiles(showMovies = true, showSeries = true, showWatching = false).map { it.id })
     }
 
+    @Test fun aTvLeavesOutSectionsItsSidebarHides() {
+        val hidden = setOf(TvSidebar.Entry.HOME.id, TvSidebar.Entry.MOVIES.id)
+        assertEquals(listOf("live", "series", "favorites", "help"), EasyMode.tiles(true, true, true, tv = true, hiddenTvSections = hidden).map { it.id })
+        // The phone layout has no sidebar: the same set changes nothing there.
+        assertEquals(6, EasyMode.tiles(true, true, true, tv = false, hiddenTvSections = hidden).size)
+    }
+
     @Test fun phoneButtonsOpenTheirTabs() {
         assertEquals(EasyMode.Destination.PhoneTab(HomeActivity.TAB_LIVE), EasyMode.destination(EasyMode.Tile.LIVE, tv = false))
         assertEquals(EasyMode.Destination.PhoneTab(HomeActivity.TAB_MOVIES), EasyMode.destination(EasyMode.Tile.MOVIES, tv = false))

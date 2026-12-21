@@ -128,7 +128,13 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
         lifecycleScope.launch {
             scale = if (prefs.seniorModeEnabledNow()) 1.25f else 1f
             // The phone layout hides its Watching tab with "Show Watching tab"; the TV has no such tab.
-            val tiles = EasyMode.tiles(prefs.showMovies.first(), prefs.showSeries.first(), isTv || prefs.showWatching.first())
+            // On a TV, sections hidden in Customize Sidebar / Customize Home stay hidden here too.
+            val hiddenTv = if (!isTv) emptySet() else {
+                prefs.tvSidebarConfigNow().filter { !it.visible }.map { it.id }.toSet() +
+                    (if (com.iptvapp.data.home.HomeLayout.parse(prefs.homeLayoutJsonNow(tv = true)).showHomeTab) emptySet()
+                    else setOf(com.iptvapp.data.home.TvSidebar.Entry.HOME.id))
+            }
+            val tiles = EasyMode.tiles(prefs.showMovies.first(), prefs.showSeries.first(), isTv || prefs.showWatching.first(), isTv, hiddenTv)
             column.removeAllViews()
             column.addView(text("MKTV", (if (isTv) 34f else 30f) * scale, Color.WHITE, bold = true), matchWrap())
             column.addView(text("Easy Mode. Pick what you'd like to watch.", 18f * scale, MUTED).apply { setPadding(0, dp(4), 0, dp(14)) }, matchWrap())

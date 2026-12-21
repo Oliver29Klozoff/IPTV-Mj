@@ -25,7 +25,8 @@ not a different set of settings, so turning it on or off never changes or loses 
 | Get Help | Fix My MKTV or Family Support | same |
 
 - Movies and Series follow their existing show/hide switches; on the phone layout, Continue
-  Watching follows "Show Watching tab".
+  Watching follows "Show Watching tab". On a TV, a section hidden in Customize Sidebar (or the Home
+  tab hidden in Customize Home, for Continue Watching) has no Easy button either.
 - Each button opens MKTV's own screen, so the active viewing profile, Kids profiles (KidsGuard),
   hidden channels and providers all apply exactly as in Full MKTV.
 - **Back** from any of those screens returns to the Easy home; on the Easy home itself, Back twice
