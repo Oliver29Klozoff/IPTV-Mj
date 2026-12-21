@@ -632,6 +632,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         super.onCreate(savedInstanceState)
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // Easy Mode: the advanced buttons stay out of the way (they're all back in Full MKTV).
+        if (com.iptvapp.data.easy.EasyMode.isOn(this)) com.iptvapp.ui.easy.EasyPlayerControls.apply(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
         watchForFrozenPicture()

@@ -78,7 +78,13 @@ object RemoteControlHooks {
                     is RemoteControlServer.Command.Key -> if (dialog == null) front?.get()?.let { pressKey(it, command.keyCode) }
                     is RemoteControlServer.Command.Tune -> tune(app, command)
                     is RemoteControlServer.Command.Home -> if (dialog == null) front?.get()?.let { activity ->
-                        if (activity is com.iptvapp.ui.home.TvHomeActivity) {
+                        if (com.iptvapp.data.easy.EasyMode.isOn(activity)) {
+                            // Easy Mode's home is the home screen while it's on.
+                            if (activity !is com.iptvapp.ui.easy.EasyHomeActivity) activity.startActivity(
+                                Intent(activity, com.iptvapp.ui.easy.EasyHomeActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            )
+                        } else if (activity is com.iptvapp.ui.home.TvHomeActivity) {
                             // Movies / Series browsing are views inside this screen, not screens of their own.
                             activity.remoteHome()
                         } else if (activity is com.iptvapp.ui.home.HomeActivity) {

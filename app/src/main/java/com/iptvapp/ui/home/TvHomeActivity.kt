@@ -596,6 +596,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         applyHomeTab(tvLayout.showHomeTab)
         val freshLaunch = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && tune == null && launcherCard == null
         openStartScreen(if (freshLaunch) tvLayout.opensOn else com.iptvapp.data.home.HomeLayout.StartScreen.HOME)
+        // An Easy Mode button (EasyMode) names the section it opens: pressed as its sidebar entry would be.
+        if (savedInstanceState == null) intent?.getStringExtra(com.iptvapp.data.easy.EasyMode.EXTRA_TV_SECTION)?.let { id ->
+            if (id != SidebarEntry.HOME.id) sidebarButtonsById[id]?.let { button -> binding.root.post { button.performClick() } }
+        }
         viewModel.loadAll()
         // Same cold-start auto-refresh as the phone: the merged "All Providers" cache used to
         // sit empty until the user manually hit Refresh, even on a device with providers
@@ -2567,7 +2571,11 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (event.action == KeyEvent.ACTION_DOWN) {
                 resetIdleExpandTimer()
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_BACK -> { binding.btnTvHome.requestFocus(); return true }
+                    KeyEvent.KEYCODE_BACK -> {
+                        // Easy Mode (Continue Watching opens these rows): back to the Easy home.
+                        if (com.iptvapp.data.easy.EasyMode.isOn(this)) finish() else binding.btnTvHome.requestFocus()
+                        return true
+                    }
                     // One row at a time through the slot; Up from the first row: the live channel.
                     KeyEvent.KEYCODE_DPAD_UP -> if (moveHomeRow(down = false)) return true
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (moveHomeRow(down = true)) return true
@@ -3440,7 +3448,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // below (which all assume navState/tvChanPanel state this screen never sets).
         if (binding.tvMoviesFullScreen.visibility == View.VISIBLE) {
             if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK) {
-                hideMoviesFullScreen()
+                // Opened from Easy Mode (EasyMode): Back goes straight back to the Easy home.
+                if (com.iptvapp.data.easy.EasyMode.isOn(this)) finish() else hideMoviesFullScreen()
                 return true
             }
             return super.dispatchKeyEvent(event)
@@ -3448,7 +3457,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // Series full-screen browse (tvSeriesFullScreen) — exact mirror of the Movies guard above.
         if (binding.tvSeriesFullScreen.visibility == View.VISIBLE) {
             if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK) {
-                hideSeriesFullScreen()
+                // Opened from Easy Mode (EasyMode): Back goes straight back to the Easy home.
+                if (com.iptvapp.data.easy.EasyMode.isOn(this)) finish() else hideSeriesFullScreen()
                 return true
             }
             return super.dispatchKeyEvent(event)
@@ -3657,8 +3667,19 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 // to exit.
                 KeyEvent.KEYCODE_BACK -> {
                     when (navState) {
-                        NavState.CHANNELS, NavState.CATEGORIES -> { goBackOneLevel(); return true }
+                        NavState.CHANNELS, NavState.CATEGORIES -> {
+                            goBackOneLevel()
+                            // Easy Mode: a step that would land on the sidebar lands on the Easy
+                            // home instead; steps inside a drill (channels to categories) stay.
+                            if (navState == NavState.SIDEBAR && com.iptvapp.data.easy.EasyMode.isOn(this)) finish()
+                            return true
+                        }
                         NavState.SIDEBAR -> {
+                            // Opened from Easy Mode's home: Back goes straight back there.
+                            if (com.iptvapp.data.easy.EasyMode.isOn(this)) {
+                                finish()
+                                return true
+                            }
                             val now = System.currentTimeMillis()
                             if (now - lastBackPressTime < 2000L) {
                                 finishAffinity()

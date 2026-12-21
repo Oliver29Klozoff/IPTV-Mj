@@ -319,6 +319,11 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         binding.btnWatchLive.setOnClickListener { goToHome(watchLive = true) }
         binding.btnGoHome.setOnClickListener { goToHome() }
         binding.btnStartTour.setOnClickListener { goToHome(tour = true) }
+        // Easy Mode (EasyMode): an optional, reversible choice; Go to Home stays Full MKTV.
+        binding.btnUseEasyMode.setOnClickListener {
+            com.iptvapp.ui.easy.EasyHomeActivity.switchToEasy(this)
+            finish()
+        }
         binding.btnProgressCancel.setOnClickListener { if (viewModel.cancel()) showPanel(Panel.FORM) }
         binding.btnUseDifferent.setOnClickListener {
             lifecycleScope.launch {
@@ -400,7 +405,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
             binding.btnLoginFromPhone, binding.btnEnterDetails, binding.btnScanQr, binding.btnOtherOptions,
             binding.btnImportM3u, binding.btnImportM3uFile, binding.btnRestoreFromBackup, binding.btnReceiveCast,
             binding.btnHelp, binding.btnCopySetup, binding.btnPasteDetails, binding.btnAdvanced, binding.btnLogin, binding.btnFormBack,
-            binding.btnWatchLive, binding.btnGoHome, binding.btnStartTour, binding.btnUseDifferent, binding.btnProgressCancel,
+            binding.btnWatchLive, binding.btnGoHome, binding.btnStartTour, binding.btnUseEasyMode, binding.btnUseDifferent, binding.btnProgressCancel,
         )
         for (b in buttons) b.setOnFocusChangeListener { v, hasFocus -> if (hasFocus) keepVisible(v) }
     }
@@ -450,7 +455,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
                 binding.tvProgressTitle.text = getString(R.string.login_setting_up)
                 binding.progressBar.visibility = View.VISIBLE
                 binding.tvProgressNote.visibility = View.GONE
-                listOf(binding.btnWatchLive, binding.btnGoHome, binding.btnStartTour, binding.btnUseDifferent).forEach { it.visibility = View.GONE }
+                listOf(binding.btnWatchLive, binding.btnGoHome, binding.btnStartTour, binding.btnUseEasyMode, binding.btnUseDifferent).forEach { it.visibility = View.GONE }
                 // Cancelling is only offered until the provider answers (see LoginFlow.cancel).
                 val cancellable = state.stage == LoginFlow.Stage.CONNECTING
                 binding.btnProgressCancel.visibility = if (cancellable) View.VISIBLE else View.GONE
@@ -517,7 +522,10 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         binding.tvProgressNote.visibility = View.VISIBLE
         binding.btnWatchLive.visibility = if (hasChannels) View.VISIBLE else View.GONE
         binding.btnGoHome.visibility = View.VISIBLE
-        binding.btnStartTour.visibility = View.VISIBLE
+        // The tour shows Full MKTV's screens: not offered while Easy Mode is on.
+        binding.btnStartTour.visibility = if (com.iptvapp.data.easy.EasyMode.isOn(this)) View.GONE else View.VISIBLE
+        // Already in Easy Mode (signing in again): its home opens anyway, so nothing to offer.
+        binding.btnUseEasyMode.visibility = if (com.iptvapp.data.easy.EasyMode.isOn(this)) View.GONE else View.VISIBLE
         binding.btnUseDifferent.visibility = if (!hasChannels && state.catalogProblem == null) View.VISIBLE else View.GONE
         if (hasChannels) stylePrimary(binding.btnWatchLive) else stylePrimary(binding.btnGoHome)
         focusPanel()
@@ -869,6 +877,12 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
     // Same choice as SplashActivity: TV home on large screens, phone home otherwise.
     // [watchLive] opens the channel guide (nothing plays until a channel is picked); [tour] starts the tour.
     private fun goToHome(watchLive: Boolean = false, tour: Boolean = false) {
+        // Easy Mode stays on through signing in again: its home, opening Live TV if that was picked.
+        if (com.iptvapp.data.easy.EasyMode.isOn(this)) {
+            com.iptvapp.ui.easy.EasyHomeActivity.switchToEasy(this, if (watchLive) com.iptvapp.data.easy.EasyMode.Tile.LIVE else null)
+            finish()
+            return
+        }
         val homeClass = if (isLargeScreenDevice()) TvHomeActivity::class.java else HomeActivity::class.java
         startActivity(Intent(this, homeClass).apply {
             if (watchLive) putExtra(TvHomeActivity.EXTRA_REMOTE_GUIDE, true)

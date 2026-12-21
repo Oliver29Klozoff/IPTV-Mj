@@ -10,10 +10,7 @@ import com.iptvapp.BuildConfig
 import com.iptvapp.R
 import com.iptvapp.data.local.PreferencesManager
 import com.iptvapp.databinding.ActivitySplashBinding
-import com.iptvapp.ui.home.HomeActivity
-import com.iptvapp.ui.home.TvHomeActivity
 import com.iptvapp.ui.login.LoginActivity
-import com.iptvapp.util.isLargeScreenDevice
 import com.iptvapp.util.versionCodeCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
@@ -44,8 +41,8 @@ class SplashActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         lifecycleScope.launch {
             val creds = SplashGate.awaitReady(SplashGate.MIN_SHOW_MS) { prefs.credentials.first() }
             val intent = if (creds.isLoggedIn) {
-                val homeClass = if (isLargeScreenDevice()) TvHomeActivity::class.java else HomeActivity::class.java
-                Intent(this@SplashActivity, homeClass)
+                // The Easy home while Easy Mode is on (EasyMode), otherwise the TV or phone home.
+                com.iptvapp.data.easy.EasyMode.homeIntent(this@SplashActivity)
             } else {
                 Intent(this@SplashActivity, LoginActivity::class.java)
             }

@@ -352,6 +352,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             SettingSearchEntry("Easy Transfer & Setup Profiles (copy to a new device, undo an import)", null, R.id.rowEasyTransfer),
             SettingSearchEntry("Setup Profiles (Simple TV, Movie Lover, Sports Fan)", null, R.id.rowEasyTransfer),
             SettingSearchEntry("Let my phone pair with this device (car box, tablet)", null, R.id.rowCarBoxPairing),
+            SettingSearchEntry("Easy Mode (simple home, big buttons)", null, R.id.rowEasyMode),
             SettingSearchEntry("Push to Cloud", null, R.id.btnSyncUp),
             SettingSearchEntry("Pull from Cloud", null, R.id.btnSyncDown),
             SettingSearchEntry("Pairing Code", null, R.id.etPairingCode),
@@ -1755,6 +1756,20 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.switchCarBoxPairing.setOnCheckedChangeListener { _, enabled ->
             com.iptvapp.remote.CarBoxPairing.setEnabled(this, enabled)
             describe(enabled)
+        }
+    }
+
+    /**
+     * Easy Mode (EasyMode): on opens the Easy home in place of everything open; off opens Full
+     * MKTV's home. Only the presentation changes, so there is nothing to undo either way.
+     */
+    private fun setupEasyMode() {
+        binding.switchEasyMode.isChecked = com.iptvapp.data.easy.EasyMode.isOn(this)
+        binding.switchEasyMode.setOnCheckedChangeListener { _, on ->
+            if (on == com.iptvapp.data.easy.EasyMode.isOn(this)) return@setOnCheckedChangeListener
+            if (on) com.iptvapp.ui.easy.EasyHomeActivity.switchToEasy(this)
+            else com.iptvapp.ui.easy.EasyHomeActivity.switchToFull(this)
+            finish()
         }
     }
 
@@ -4672,6 +4687,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rowPairedDevices.setOnClickListener { com.iptvapp.ui.handoff.PairedDevicesUi.show(this) }
         binding.rowEasyTransfer.setOnClickListener { startActivity(com.iptvapp.ui.setup.EasyTransferActivity.intent(this)) }
         setupCarBoxPairing()
+        setupEasyMode()
         binding.switchSeekPreview.setOnCheckedChangeListener { _, enabled ->
             lifecycleScope.launch { prefs.setSeekPreviewPictures(enabled) }
         }
