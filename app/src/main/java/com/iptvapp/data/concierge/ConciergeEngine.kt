@@ -422,13 +422,18 @@ class ConciergeEngine @Inject constructor(
             if (serverIndex == -1) db.channelDao().getChannelsByIds(listOf(streamId)).firstOrNull()?.takeUnless { it.isHidden }?.let { it to null }
             else db.mergedChannelDao().getByServerAndIds(serverIndex, listOf(streamId)).firstOrNull()?.takeUnless { it.isHidden }?.let { null to it }
         for (g in games.sortedBy { it.startMs }.take(MAX_REMIND)) {
-            val (ch, mc) = channelOf(g.channel.serverIndex, g.channel.streamId) ?: continue
             val kind = if (g.isLive(nowMs)) SearchHit.Kind.ON_NOW else SearchHit.Kind.UPCOMING
-            val hit = SearchHit.Program(ch, mc, g.title, g.startMs, g.stopMs, kind, mc?.serverNickname ?: primary)
-            if (guard != null && !guard.allows(hit)) continue
-            taken += "${g.title.lowercase()}@${g.startMs}"
-            cards += Card(hit, facts = listOf(hit.channelName), reasons = listOf("Game · ${g.league}"),
-                remind = Remind(g.channel.serverIndex, g.channel.streamId, hit.channelName, g.title, g.startMs, g.stopMs))
+            // The best feed this viewer can watch: a hidden or blocked one gives way to the next.
+            for (feed in g.feeds) {
+                val (ch, mc) = channelOf(feed.serverIndex, feed.streamId) ?: continue
+                val stop = feed.stopMs.takeIf { it > 0 } ?: g.stopMs
+                val hit = SearchHit.Program(ch, mc, g.title, g.startMs, stop, kind, mc?.serverNickname ?: primary)
+                if (guard != null && !guard.allows(hit)) continue
+                taken += "${g.title.lowercase()}@${g.startMs}"
+                cards += Card(hit, facts = listOf(hit.channelName), reasons = listOf("Game · ${g.league}"),
+                    remind = Remind(feed.serverIndex, feed.streamId, hit.channelName, g.title, g.startMs, stop))
+                break
+            }
         }
         if (teamGames.isEmpty()) {
             val asked = ConciergeQuery(words = target)

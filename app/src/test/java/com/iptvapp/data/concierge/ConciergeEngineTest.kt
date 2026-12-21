@@ -74,6 +74,7 @@ class ConciergeEngineTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        com.iptvapp.util.SportsFinder.forgetCandidates()
         context.filesDir.resolve("movie_channels").deleteRecursively()
         context.getSharedPreferences(CustomChannelStore.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences(MovieChannels.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
@@ -344,6 +345,16 @@ class ConciergeEngineTest {
     }
 
     // ── Reminders ──
+
+    @Test fun aGameOnAHiddenFeedIsOfferedOnAnotherOne() = runBlocking {
+        guide()
+        // The same game on Food Network too; ESPN (the favorite, ranked first) is then hidden.
+        db.epgDao().upsertEpg(listOf(EpgEntity(-1, "g2", 103, "MLB Baseball: Yankees at Red Sox", "", at(19), at(22), 0, 0)))
+        db.channelDao().setHidden(100, true)
+        val a = engine.answer(ConciergeQuery(goal = Goal.REMIND, remindAbout = "Yankees"), noon, zone)
+        assertEquals(listOf("MLB Baseball: Yankees at Red Sox"), a.cards.map { it.title })
+        assertEquals(103, a.cards[0].remind!!.streamId)
+    }
 
     @Test fun teamReminderFindsTheGameAndOffersTheTeamAlert() = runBlocking {
         guide()
