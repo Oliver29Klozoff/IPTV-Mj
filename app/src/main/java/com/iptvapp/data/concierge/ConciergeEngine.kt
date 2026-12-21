@@ -329,8 +329,7 @@ class ConciergeEngine @Inject constructor(
         }
         when {
             q.words != null -> {
-                guideTitles(q.words, window.first, window.last)
-                    .filter { ConciergeMatch.titleFits(q, it.title) }
+                guideTitles(q.words, window.first, window.last) { ConciergeMatch.titleFits(q, it) }
                     .forEach { rows += it to "“${q.words}” in the title" }
             }
             else -> {
@@ -428,7 +427,7 @@ class ConciergeEngine @Inject constructor(
         }
         if (games.isEmpty()) {
             val asked = ConciergeQuery(words = target)
-            val rows = guideTitles(target, nowMs, nowMs + REMIND_DAYS * 86_400_000L).filter { ConciergeMatch.titleFits(asked, it.title) }
+            val rows = guideTitles(target, nowMs, nowMs + REMIND_DAYS * 86_400_000L) { ConciergeMatch.titleFits(asked, it) }
             // The next airing of each title on each channel.
             val next = rows.filter { ms(it.stopTimestamp) > nowMs }.groupBy { "${it.serverIndex}:${it.streamId}:${it.title.trim().lowercase()}" }
                 .values.map { list -> list.minBy { ms(it.startTimestamp) } }.sortedBy { ms(it.startTimestamp) }
@@ -532,10 +531,21 @@ class ConciergeEngine @Inject constructor(
      * Guide programmes in [fromMs]..[toMs] that may have every word of [words] in the title: found
      * by its longest word (so "Yankees Red Sox" finds "Red Sox vs Yankees"); the caller checks all of them.
      */
-    private suspend fun guideTitles(words: String, fromMs: Long, toMs: Long): List<EpgEntity> {
+    private suspend fun guideTitles(words: String, fromMs: Long, toMs: Long, fits: (String) -> Boolean): List<EpgEntity> {
         // Split as typed (not normalized), so the word is spelled as the guide spells it: "O'Brien" looks for "Brien".
         val key = words.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.maxByOrNull { it.length } ?: return emptyList()
-        return db.epgDao().titlesWithWord(key, fromMs, toMs)
+        // Every candidate is checked, a page at a time, so a match late in a big guide isn't cut off;
+        // only airings that fit every word are kept (bounded, far more than any answer shows).
+        val kept = ArrayList<EpgEntity>()
+        var offset = 0
+        while (kept.size < MAX_GUIDE_MATCHES) {
+            yield()
+            val page = db.epgDao().titlesWithWord(key, fromMs, toMs, GUIDE_PAGE, offset)
+            page.filterTo(kept) { fits(it.title) }
+            if (page.size < GUIDE_PAGE) break
+            offset += GUIDE_PAGE
+        }
+        return kept
     }
 
     companion object {
@@ -548,6 +558,8 @@ class ConciergeEngine @Inject constructor(
         const val REMIND_DAYS = 7L
         const val SAMPLE = 12
         private const val PAGE = 500
+        private const val GUIDE_PAGE = 2000
+        private const val MAX_GUIDE_MATCHES = 5000
         private const val KEEP_WHILE_SCANNING = 400
     }
 }

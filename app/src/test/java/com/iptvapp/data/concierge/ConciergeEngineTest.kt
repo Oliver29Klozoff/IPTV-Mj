@@ -304,6 +304,14 @@ class ConciergeEngineTest {
         assertEquals(listOf("Red Sox vs Yankees Replay"), remind.cards.map { it.title })
     }
 
+    @Test fun aMatchAfterThousandsOfNearMissesIsStillFound() = runBlocking {
+        guide()
+        // 2,500 earlier airings with "Yankees" but not "Red Sox" come first in the guide.
+        db.epgDao().upsertEpg((1..2500).map { EpgEntity(-1, "n$it", 100, "Yankees Pregame $it", "", at(18), at(19), 0, 0) })
+        val q = ConciergeQuery(words = "Yankees Red Sox", time = TimeWindow.TONIGHT, types = setOf(ContentType.LIVE))
+        assertTrue(engine.answer(q, noon, zone).cards.map { it.title }.contains("MLB Baseball: Yankees at Red Sox"))
+    }
+
     @Test fun favoritesOnlyHoldsForTitleSearches() = runBlocking {
         guide()
         val q = ConciergeQuery(words = "chopped", favoritesOnly = true, time = TimeWindow.TONIGHT, types = setOf(ContentType.LIVE))
