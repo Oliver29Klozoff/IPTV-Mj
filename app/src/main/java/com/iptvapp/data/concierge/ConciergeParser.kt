@@ -52,6 +52,7 @@ object ConciergeParser {
     private val REMIND_TAIL = Regex(
         """(?i)\s*(?:(?:is|are)\s+(?:on|playing|live)|plays?|playing|comes?\s+on|airs?|starts?|is\s+next\s+on|play\s+next|next|games?|game\s+starts|on\s+tv|tonight|today|tomorrow|this\s+week|again)\s*[.!?]*\s*$""",
     )
+    private val TEAM_WORDS = Regex("""(?i)\b(?:plays?|play\s+next|games?|match(?:es)?)\b(?!\s+show)""")
     private val CREATE = Regex("""(?i)\b(?:create|make|build|start|set\s+up|give\s+me|add)\s+(?:me\s+)?(?:a\s+|an\s+|my\s+(?:own\s+)?)?(?:new\s+)?(?:smart\s+|movie\s+|my\s+)?channel\b(?:\s+(?:with|of|for|from|that\s+plays|playing|full\s+of))?""")
     private val FAVORITE_ACTORS = Regex("""(?i)\b(?:my|our)\s+favou?rite\s+(?:actors?|actresses|stars|cast)\b""")
 
@@ -154,6 +155,8 @@ object ConciergeParser {
                 else -> TimeWindow.ANY
             }
             listOf(TOMORROW, TONIGHT, TODAY, NOW).forEach { target = it.replace(target, " ") }
+            // "…play", "…game", "…match": a team, even with no game in the guide yet.
+            val team = TEAM_WORDS.containsMatchIn(target)
             // "the Yankees play" → "Yankees"; "Jeopardy is on tonight" → "Jeopardy".
             repeat(3) { target = REMIND_TAIL.replace(target, "") }
             target = target.trim().trim('.', '!', '?', ',').replace(Regex("""(?i)^(?:the|a|an|my)\s+"""), "")
@@ -162,7 +165,7 @@ object ConciergeParser {
                 return Reading(ConciergeQuery(goal = Goal.REMIND), false, listOf("A reminder"), null, notes,
                     Question("What should I remind you about? Say a team or a show, like “remind me when the Yankees play”.", emptyList()))
             }
-            val q = ConciergeQuery(goal = Goal.REMIND, remindAbout = target, types = setOf(ContentType.LIVE), time = time)
+            val q = ConciergeQuery(goal = Goal.REMIND, remindAbout = target, types = setOf(ContentType.LIVE), time = time, remindTeam = team)
             val whenText = if (time == TimeWindow.ANY) "" else " (${time.label.lowercase()})"
             return Reading(q, false, listOf("A reminder for “$target”$whenText"), null, notes, null)
         }

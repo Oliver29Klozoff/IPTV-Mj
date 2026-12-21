@@ -457,7 +457,7 @@ class ConciergeEngine @Inject constructor(
                     remind = Remind(e.serverIndex, e.streamId, hit.channelName, e.title, start, ms(e.stopTimestamp)))
             }
         }
-        val team = teamGames.isNotEmpty()
+        val team = teamGames.isNotEmpty() || q.remindTeam
         val alreadyOn = if (team) {
             prefs.gameAlerts.first() && SportsMode.parseTeams(prefs.favoriteTeams.first()).any { it.equals(target, ignoreCase = true) }
         } else {

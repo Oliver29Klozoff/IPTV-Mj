@@ -50,6 +50,8 @@ data class ConciergeQuery(
     val words: String? = null,
     /** [Goal.REMIND]: the team or show to remind about. */
     val remindAbout: String? = null,
+    /** The reminder was worded for a team ("when the Yankees play", "the next Lakers game"). */
+    val remindTeam: Boolean = false,
 ) {
     enum class Goal { FIND, CREATE_CHANNEL, REMIND }
 

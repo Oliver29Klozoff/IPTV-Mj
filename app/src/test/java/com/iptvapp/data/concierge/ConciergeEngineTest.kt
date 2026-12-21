@@ -346,6 +346,13 @@ class ConciergeEngineTest {
 
     // ── Reminders ──
 
+    @Test fun aTeamWithNoGameInTheGuideStillGetsTheTeamAlert() = runBlocking {
+        guide()
+        val a = engine.answer(ConciergeParser.parse("remind me when the Celtics play", null, 2026).query, noon, zone)
+        assertTrue(a.cards.isEmpty())
+        assertEquals(ConciergeEngine.AlertKind.TEAM, a.alertOffer?.kind)
+    }
+
     @Test fun aGameOnAHiddenFeedIsOfferedOnAnotherOne() = runBlocking {
         guide()
         // The same game on Food Network too; ESPN (the favorite, ranked first) is then hidden.
