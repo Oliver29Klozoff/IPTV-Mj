@@ -243,10 +243,12 @@ class ConciergeActivity : com.iptvapp.ui.MktvActivity() {
         row.addView(makeButton("Ordinary search", tag = "search") { openSearch() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
         row.addView(makeButton("Back", tag = "back") { finish() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         column.addView(row, matchWrap().apply { topMargin = dp(18) })
-        val again = keepFocus?.let { column.findViewWithTag<View>(it) }
+        // View? throughout: a missing tag is normal here (Kotlin would otherwise check for null and crash).
+        val again: View? = keepFocus?.let { column.findViewWithTag<View?>(it) }
         if (again == null || !again.requestFocus()) {
             // After an answer, the first result (or what needs a choice) takes the remote; before, the box.
-            val first = column.findViewWithTag<View>("question:0") ?: column.findViewWithTag("result:0") ?: column.findViewWithTag("action:0")
+            val first: View? = column.findViewWithTag<View?>("question:0") ?: column.findViewWithTag<View?>("result:0")
+                ?: column.findViewWithTag<View?>("action:0")
             if (first == null || !first.requestFocus()) input.requestFocus()
         }
     }
