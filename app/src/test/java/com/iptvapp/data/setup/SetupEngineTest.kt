@@ -227,6 +227,16 @@ class SetupEngineTest {
         assertEquals("Home", merged.weatherPlace?.name)
     }
 
+    @Test fun aNumberGivenTwiceInASetupGoesToTheFirstChannelOnly() {
+        val r = Resolution(numbers = listOf(Resolved(NumberItem(tagA, 12, "ESPN", 206), "n:12"), Resolved(NumberItem(tagA, 13, "CNN", 206), "n:13")))
+        val p = pkg(sections = setOf(SetupSection.NUMBERS))
+        for (mode in listOf(ImportMode.MERGE, ImportMode.REPLACE)) {
+            val plan = SetupPlanner.plan(p, target, r, emptyMap(), mapOf(SetupSection.NUMBERS to mode))
+            assertEquals(mapOf<String, Any?>("n:12" to 206), plan.changes)
+            assertTrue(plan.previews.single().notes.any { it.contains("more than one channel") })
+        }
+    }
+
     @Test fun replaceWithNothingMatchedHereEmptiesNothing() {
         fun ch(id: String) = JSONObject().put("id", "c:$id").put("name", id)
         val gone = FavItem(FavKind.CHANNEL, tagB, "99", "Old Channel")

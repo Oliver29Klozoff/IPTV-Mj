@@ -296,11 +296,15 @@ object SetupPlanner {
         r.currentNumbers.forEach { (id, n) -> owner[n] = id }
         var conflicts = 0
         var kept = 0
+        var doubled = 0
+        val given = HashSet<Int>() // numbers this setup has given out so far
         val incoming = r.numbers.filter { it.cell != null }.distinctBy { it.cell }
         val incomingIds = incoming.mapNotNull { it.cell?.removePrefix("n:")?.toIntOrNull() }.toSet()
         for (res in incoming) {
             val id = res.cell!!.removePrefix("n:").toIntOrNull() ?: continue
             val n = res.item.number
+            // One number, one channel: a setup that gives a number twice keeps the first.
+            if (!given.add(n)) { doubled++; continue }
             val holder = owner[n]
             if (mode == ImportMode.MERGE) {
                 if (r.currentNumbers[id] != null && r.currentNumbers[id] != n) { kept++; continue }
@@ -319,6 +323,7 @@ object SetupPlanner {
             cleared.forEach { put(s, Cells.number(it), null) }
             if (cleared.isNotEmpty()) notes += "${cleared.size} channel(s) here lose their number (Replace)."
         }
+        if (doubled > 0) notes += "$doubled number(s) were given to more than one channel in this setup; only the first was used."
         if (kept > 0) notes += "$kept channel(s) already have their own number here, kept."
         if (conflicts > 0) notes += "$conflicts number(s) are already used by other channels here and were left out (Replace gives them to the incoming channels)."
         return r.currentNumbers.size
