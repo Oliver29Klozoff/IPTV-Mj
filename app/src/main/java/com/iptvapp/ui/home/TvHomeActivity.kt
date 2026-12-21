@@ -649,11 +649,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             }
         }
         handleDeepLink(intent)
-        if (intent.getBooleanExtra(FeatureTourDialog.EXTRA_START_TOUR, false)) {
-            FeatureTourDialog.show(this)
-        } else {
-            FeatureTourDialog.showIfNeeded(this)
-        }
+        FeatureTourDialog.handleLaunch(this, intent, savedInstanceState)
         UpdateChecker(this).check(lifecycleScope)
         lifecycleScope.launch { applyAccent(com.iptvapp.util.RackAccent.load(prefs)) }
         // Cross-device live-TV handoff (see PlaybackHandoffManager kdoc) — only a prompt, never
@@ -742,6 +738,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         super.onNewIntent(intent)
         setIntent(intent)
         handleDeepLink(intent)
+        // Settings → Feature Tour comes back to this Home (single top): the tour starts here.
+        FeatureTourDialog.handleLaunch(this, intent, null)
         if (intent.getBooleanExtra(EXTRA_REMOTE_HOME, false)) {
             intent.removeExtra(EXTRA_REMOTE_HOME)
             remoteHome()

@@ -69,6 +69,14 @@ class SpotlightOverlayView(context: Context) : View(context) {
         }
     }
 
+    /** No spotlight: the whole screen dimmed (a step with nothing on screen to point at). */
+    fun clearHole() {
+        animator?.cancel()
+        animatedRect = null
+        holeRect = null
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
         holeRect?.let { canvas.drawRoundRect(it, holeRadius, holeRadius, holePaint) }
