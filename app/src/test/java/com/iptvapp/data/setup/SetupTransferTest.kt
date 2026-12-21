@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /** Easy Transfer over the paired-device channel: parts, checks, limits and the inbox. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = android.app.Application::class)
 class SetupTransferTest {
 
     @get:Rule val tmp = TemporaryFolder()

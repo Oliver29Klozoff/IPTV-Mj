@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /** Easy Transfer's format, preview and apply/undo, without a device (cells are a map here). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = android.app.Application::class)
 class SetupEngineTest {
 
     @get:Rule val tmp = TemporaryFolder()
@@ -246,6 +246,28 @@ class SetupEngineTest {
         assertEquals(setOf("g:vod:6"), plan.changes.keys)
         val template = SetupPlanner.plan(pkg(kind = SetupKind.TEMPLATE, sections = setOf(SetupSection.PROGRESS)), target, r, current)
         assertTrue(template.changes.isEmpty())
+    }
+
+    @Test fun aNewerButShorterRecordNeverSetsProgressBack() {
+        // Watched further here, but longer ago than the incoming record.
+        val g = ProgressItem(ProgressKind.MOVIE, tagA, 5, "Heat", 30_000, 120_000, watchedAt = 900)
+        val current = mapOf<String, Any?>("g:vod:5" to JSONObject().put("w", 90_000).put("d", 120_000).put("at", 100))
+        val plan = SetupPlanner.plan(pkg(sections = setOf(SetupSection.PROGRESS)), target, Resolution(progress = listOf(Resolved(g, "g:vod:5"))), current)
+        assertTrue(plan.changes.isEmpty())
+        // Further on but older: it moves forward and keeps the newer time.
+        val ahead = g.copy(watchedMs = 100_000, watchedAt = 50)
+        val moved = SetupPlanner.plan(pkg(sections = setOf(SetupSection.PROGRESS)), target, Resolution(progress = listOf(Resolved(ahead, "g:vod:5"))), current)
+        val w = moved.changes["g:vod:5"] as JSONObject
+        assertEquals(100_000L, w.getLong("w"))
+        assertEquals(100L, w.getLong("at"))
+    }
+
+    @Test fun aCombinedListFavoriteRemembersItsList() {
+        val p = roundTrip(pkg(favorites = listOf(
+            FavItem(FavKind.CHANNEL, tagA, "12", "ESPN"),
+            FavItem(FavKind.CHANNEL, tagA, "12", "ESPN", combined = true),
+        )))
+        assertEquals(listOf(false, true), p.favorites.map { it.combined })
     }
 
     // ── Apply, undo, recovery ───────────────────────────────────────────────────

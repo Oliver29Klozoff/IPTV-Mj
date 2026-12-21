@@ -345,11 +345,12 @@ object SetupPlanner {
             val g = res.item
             val cur = current[res.cell] as? JSONObject
             if (cur != null) existing++
-            // Only where the incoming copy is further on (or newer): never sets anyone back.
-            if (cur != null && (cur.optLong("at") > g.watchedAt || (cur.optLong("at") == g.watchedAt && cur.optLong("w") >= g.watchedMs))) {
+            // Only where the incoming copy is further on: never sets anyone back, however recent it is.
+            if (cur != null && cur.optLong("w") >= g.watchedMs) {
                 further++; continue
             }
-            put(SetupSection.PROGRESS, res.cell!!, JSONObject().put("w", g.watchedMs).put("d", g.durationMs).put("at", g.watchedAt))
+            val at = maxOf(g.watchedAt, cur?.optLong("at") ?: 0L)
+            put(SetupSection.PROGRESS, res.cell!!, JSONObject().put("w", g.watchedMs).put("d", g.durationMs).put("at", at))
         }
         if (further > 0) notes += "$further are further along here already and were kept."
         return existing

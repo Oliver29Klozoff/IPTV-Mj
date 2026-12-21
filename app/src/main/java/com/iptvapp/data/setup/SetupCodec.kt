@@ -48,7 +48,7 @@ object SetupCodec {
         if (SetupSection.FAVORITES in p.sections) {
             put("favorites", JSONArray(p.favorites.map { f ->
                 JSONObject().put("k", f.kind.id).put("p", tagOut(p, f.provider)).put("i", f.id).put("n", f.name)
-                    .apply { f.folder?.let { put("f", it) }; f.order?.let { put("o", it) } }
+                    .apply { f.folder?.let { put("f", it) }; f.order?.let { put("o", it) }; if (f.combined) put("m", true) }
             }))
             put("folders", JSONArray(p.folders))
         }
@@ -228,7 +228,7 @@ object SetupCodec {
             (f.opt("f") as? String)?.let { SetupText.clean(it, MAX_FOLDER) }?.takeIf { it.isNotEmpty() && !SetupText.looksLikeLink(it) } ?: return null
         } else null
         val order = (f.opt("o") as? Number)?.toLong()?.takeIf { it in -1_000_000..1_000_000 }?.toInt()
-        return FavItem(kind, tag(f.optString("p")), id, name, folder, order)
+        return FavItem(kind, tag(f.optString("p")), id, name, folder, order, combined = kind == FavKind.CHANNEL && f.optBoolean("m"))
     }
 
     private fun progressItem(g: JSONObject, tag: (String) -> String): ProgressItem? {

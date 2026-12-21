@@ -101,7 +101,10 @@ class SetupBridge @Inject constructor(
                     favorites += FavItem(FavKind.CHANNEL, tag(-1), it.streamId.toString(), it.name, it.favoriteFolderId?.let(folderNames::get), it.favOrder)
                 }
                 db.mergedChannelDao().getAllFavorites().first().forEach {
-                    favorites += FavItem(FavKind.CHANNEL, tag(it.serverIndex), it.streamId.toString(), it.name, it.favoriteFolderId?.let(folderNames::get), it.favOrder)
+                    favorites += FavItem(
+                        FavKind.CHANNEL, tag(it.serverIndex), it.streamId.toString(), it.name, it.favoriteFolderId?.let(folderNames::get), it.favOrder,
+                        combined = it.serverIndex < 0,
+                    )
                 }
                 db.vodDao().getFavoriteVod().first().forEach { favorites += FavItem(FavKind.MOVIE, tag(-1), it.streamId.toString(), it.name) }
                 db.mergedVodDao().getAllFavorites().first().forEach {
@@ -190,6 +193,9 @@ class SetupBridge @Inject constructor(
             val id = f.id
             val cell: String? = when (f.kind) {
                 FavKind.CHANNEL -> when {
+                    // Back to the list it came from: an id can be in both the main and the combined list.
+                    slot == -1 && f.combined && exists("SELECT 1 FROM merged_channels WHERE serverIndex = -1 AND streamId = ?", id.toInt()) ->
+                        Cells.fav(f.kind, MAIN_IN_PROVIDERS, id)
                     slot == -1 && exists("SELECT 1 FROM channels WHERE streamId = ?", id.toInt()) -> Cells.fav(f.kind, -1, id)
                     slot == -1 && exists("SELECT 1 FROM merged_channels WHERE serverIndex = -1 AND streamId = ?", id.toInt()) -> Cells.fav(f.kind, MAIN_IN_PROVIDERS, id)
                     slot != null && slot >= 0 && exists("SELECT 1 FROM merged_channels WHERE serverIndex = ? AND streamId = ?", slot, id.toInt()) -> Cells.fav(f.kind, slot, id)

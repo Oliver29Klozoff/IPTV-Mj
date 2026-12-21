@@ -58,6 +58,11 @@ data class FavItem(
     val name: String,
     val folder: String? = null,
     val order: Int? = null,
+    /**
+     * A main-provider channel kept in the combined (all providers) channel list rather than the
+     * main list: the same id can be in both, so it goes back to the list it came from.
+     */
+    val combined: Boolean = false,
 )
 
 /** A channel number the person set themselves, on the main provider's channel [id]. */
