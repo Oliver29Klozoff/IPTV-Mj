@@ -1606,7 +1606,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 }
                 // Where Customize Home says to open (Home unless changed there), on an ordinary launch
                 // only: a link or a notification that opened MKTV keeps its own place.
-                val startTab = if (intent?.action != Intent.ACTION_MAIN) TAB_HOME else try {
+                // An Easy Mode button (EasyMode) names the tab it opens.
+                val easyTab = intent?.getIntExtra(com.iptvapp.data.easy.EasyMode.EXTRA_PHONE_TAB, -1) ?: -1
+                val startTab = if (easyTab in TAB_HOME..TAB_HISTORY) easyTab else if (intent?.action != Intent.ACTION_MAIN) TAB_HOME else try {
                     when (smartHome.layout(tv = false).start) {
                         com.iptvapp.data.home.HomeLayout.StartScreen.FAVORITES -> TAB_FAVORITES
                         com.iptvapp.data.home.HomeLayout.StartScreen.LIVE -> TAB_LIVE
@@ -1663,6 +1665,11 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
                     isEnabled = true
+                    return
+                }
+                // Opened from Easy Mode's home: Back goes straight back there, never out of MKTV.
+                if (com.iptvapp.data.easy.EasyMode.isOn(this@HomeActivity)) {
+                    finish()
                     return
                 }
                 val now = System.currentTimeMillis()

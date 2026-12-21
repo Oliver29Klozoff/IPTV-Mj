@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.56
+
+- **Easy Mode:** an optional, simpler MKTV with one home screen of big buttons: Live TV, Movies, Series, Favorites, Continue Watching and Get Help. Choose it when setup finishes ("Use Easy Mode"), or any time in Settings → Personalize → Easy Mode. Off by default, so nothing changes unless you pick it.
+- **Back always comes home:** Back from any screen returns to the Easy home with the same button selected, and the phone remote's Home button does too. Easy Mode never asks "press back again to exit".
+- **A calmer player:** advanced buttons (stats, sports tools, lock, resize, audio only and similar) are hidden in Easy Mode; play, guide, audio and subtitles, cast and start over stay.
+- **Get Help** opens Fix My MKTV or Family Support, each with its usual steps. Easy Mode's Settings has Bigger text and buttons, All settings and Switch to Full MKTV.
+- **Nothing is lost:** your profiles, Kids profiles, favorites, channels and settings work the same in both modes. Easy Mode belongs to each device: Easy Transfer and Setup Profiles don't turn it on or off.
+
 ## v8.55
 
 - **Pair your phone with a car box:** a car box or tablet that shows MKTV's phone layout can now be paired, so your phone can send it a setup (Easy Transfer), Play on TV, and use it as a remote. On the car box, turn on Settings → Devices → **Let my phone pair with this device**, keep MKTV open there, then on your phone tap the remote icon › PICK TV. If the car box isn't listed (common on a phone's hotspot), choose "Type the TV's address" and enter the address the setting shows. Confirm the same number on both screens. Off by default; leave it off on your own phone.

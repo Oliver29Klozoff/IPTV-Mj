@@ -596,6 +596,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         applyHomeTab(tvLayout.showHomeTab)
         val freshLaunch = savedInstanceState == null && intent?.action == Intent.ACTION_MAIN && tune == null && launcherCard == null
         openStartScreen(if (freshLaunch) tvLayout.opensOn else com.iptvapp.data.home.HomeLayout.StartScreen.HOME)
+        // An Easy Mode button (EasyMode) names the section it opens: pressed as its sidebar entry would be.
+        if (savedInstanceState == null) intent?.getStringExtra(com.iptvapp.data.easy.EasyMode.EXTRA_TV_SECTION)?.let { id ->
+            if (id != SidebarEntry.HOME.id) sidebarButtonsById[id]?.let { button -> binding.root.post { button.performClick() } }
+        }
         viewModel.loadAll()
         // Same cold-start auto-refresh as the phone: the merged "All Providers" cache used to
         // sit empty until the user manually hit Refresh, even on a device with providers
@@ -3659,6 +3663,11 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     when (navState) {
                         NavState.CHANNELS, NavState.CATEGORIES -> { goBackOneLevel(); return true }
                         NavState.SIDEBAR -> {
+                            // Opened from Easy Mode's home: Back goes straight back there.
+                            if (com.iptvapp.data.easy.EasyMode.isOn(this)) {
+                                finish()
+                                return true
+                            }
                             val now = System.currentTimeMillis()
                             if (now - lastBackPressTime < 2000L) {
                                 finishAffinity()

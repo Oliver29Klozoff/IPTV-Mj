@@ -279,6 +279,7 @@
     <string name="login_watch_live">Watch Live TV</string>
     <string name="login_go_home">Go to Home</string>
     <string name="login_take_tour">Take a quick tour</string>
+    <string name="login_use_easy_mode">Use Easy Mode: big, simple buttons</string>
     <string name="login_use_different">Use different login details</string>
     <string name="login_cancel">Cancel</string>
 </resources>

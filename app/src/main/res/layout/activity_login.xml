@@ -356,6 +356,12 @@
                         android:visibility="gone" />
 
                     <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnUseEasyMode"
+                        style="@style/LoginSecondaryButton"
+                        android:text="@string/login_use_easy_mode"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnUseDifferent"
                         style="@style/LoginSecondaryButton"
                         android:text="@string/login_use_different"

@@ -92,7 +92,7 @@ class LoginTvFocusTest {
     @Test
     fun progressOffersWatchLiveFirst() {
         assertEquals(
-            listOf(R.id.btnWatchLive, R.id.btnGoHome, R.id.btnStartTour, R.id.btnUseDifferent, R.id.btnProgressCancel),
+            listOf(R.id.btnWatchLive, R.id.btnGoHome, R.id.btnStartTour, R.id.btnUseEasyMode, R.id.btnUseDifferent, R.id.btnProgressCancel),
             focusableOrder(binding.panelProgress),
         )
     }

@@ -372,6 +372,34 @@
                                 android:layout_marginStart="12dp"
                                 android:text="@string/settings_studio_switch_profile" />
                         </LinearLayout>
+                        <!-- Easy Mode (data/easy/EasyMode): big, simple home; reversible, changes no settings. -->
+                        <LinearLayout
+                            android:id="@+id/rowEasyMode"
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Easy Mode" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="A simple home with big buttons: Live TV, Movies, Series, Favorites, Continue Watching and Get Help. Your channels, favorites and settings stay as they are; turn it off for Full MKTV." />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/switchEasyMode"
+                                style="@style/Rack.Switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
