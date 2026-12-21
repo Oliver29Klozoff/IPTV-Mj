@@ -281,7 +281,10 @@ object SetupPlanner {
             val keep = incoming.mapNotNull { it.cell }.toSet()
             r.currentFavorites.filter { it !in keep }.forEach { put(s, it, null) }
         }
-        (pkg.folders + folders).distinct().filter { it !in r.currentFolders }.forEach { put(s, Cells.folder(it), true) }
+        // No favorite matched here: nothing of the setup's favorites changes this device, folders included.
+        if (incoming.isNotEmpty()) {
+            (pkg.folders + folders).distinct().filter { it !in r.currentFolders }.forEach { put(s, Cells.folder(it), true) }
+        }
         return r.currentFavorites.size
     }
 
