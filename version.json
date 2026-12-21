@@ -1,7 +1,7 @@
 {
-  "versionCode": 692,
-  "versionName": "8.54",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.54/MKTV.apk",
-  "apkSha256": "a24373bf900c818c8dc27619a52ecac92dc126067bf9f0fcfef0f4f3fec85e8a",
-  "changelog": "New: Easy Transfer & Setup Profiles (Settings > Devices) copies your MKTV setup to another device without your login, with a preview and undo. Fix: Settings > Feature Tour starts the tour again."
+  "versionCode": 693,
+  "versionName": "8.55",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.55/MKTV.apk",
+  "apkSha256": "0408403beb7f8f8630d6023f2e6ae76fa7483f3e0995293a832673ed8190c1a6",
+  "changelog": "New: pair your phone with a car box or tablet that uses the phone layout (Settings > Devices > Let my phone pair with this device), so you can send it a setup, Play on TV and use it as a remote."
 }
