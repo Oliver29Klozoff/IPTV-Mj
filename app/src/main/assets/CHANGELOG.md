@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.52
+
+- **MKTV Concierge:** ask for something to watch in everyday words, typed or spoken: "funny movies from the 90s under two hours", "what's on my favorite channels tonight", "remind me when the Yankees play", "make a channel of 80s action movies". It's on the phone's Home screen, in the TV sidebar under Search, and beside the mic in Search (✦ ASK). Ordinary Search is unchanged.
+- What it understood shows as chips you can remove, and follow-ups refine it ("only from the 90s", "make it shorter", "show comedies instead", "don't show things I've watched", "start over"). A request that doesn't add up gets a question instead of a guess, and an empty answer says so rather than widening the search.
+- Every result says why it matched. Watch now, View in Guide, add to favorites or set a reminder from any card. Nothing happens until you pick it; a channel you make opens in the Smart Channel builder and is saved only when you press Create.
+- Works on the device, with no AI service or account. Kids profiles, hidden channels, Not Interested, US ONLY and your providers all apply. The mic uses Android's speech service, which may use the network.
+
 ## v8.51
 
 - **Fixed:** Fix My MKTV and Family Support's connection test said "Main provider isn't answering" when your TV service was fine but all of the account's connections were in use (for example a channel playing at the same time). That now shows as answering, with all connections in use.
