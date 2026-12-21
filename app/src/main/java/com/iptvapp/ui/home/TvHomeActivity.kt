@@ -2571,7 +2571,11 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (event.action == KeyEvent.ACTION_DOWN) {
                 resetIdleExpandTimer()
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_BACK -> { binding.btnTvHome.requestFocus(); return true }
+                    KeyEvent.KEYCODE_BACK -> {
+                        // Easy Mode (Continue Watching opens these rows): back to the Easy home.
+                        if (com.iptvapp.data.easy.EasyMode.isOn(this)) finish() else binding.btnTvHome.requestFocus()
+                        return true
+                    }
                     // One row at a time through the slot; Up from the first row: the live channel.
                     KeyEvent.KEYCODE_DPAD_UP -> if (moveHomeRow(down = false)) return true
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (moveHomeRow(down = true)) return true
@@ -3663,7 +3667,13 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 // to exit.
                 KeyEvent.KEYCODE_BACK -> {
                     when (navState) {
-                        NavState.CHANNELS, NavState.CATEGORIES -> { goBackOneLevel(); return true }
+                        NavState.CHANNELS, NavState.CATEGORIES -> {
+                            goBackOneLevel()
+                            // Easy Mode: a step that would land on the sidebar lands on the Easy
+                            // home instead; steps inside a drill (channels to categories) stay.
+                            if (navState == NavState.SIDEBAR && com.iptvapp.data.easy.EasyMode.isOn(this)) finish()
+                            return true
+                        }
                         NavState.SIDEBAR -> {
                             // Opened from Easy Mode's home: Back goes straight back there.
                             if (com.iptvapp.data.easy.EasyMode.isOn(this)) {
