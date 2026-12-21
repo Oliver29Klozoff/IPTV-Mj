@@ -1,7 +1,7 @@
 {
-  "versionCode": 691,
-  "versionName": "8.53",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.53/MKTV.apk",
-  "apkSha256": "2f5a584222abe1638b473c7e6d7f15c29cf34d9cd87d8009afd0d70b1d13f104",
-  "changelog": "Fix: opening the new MKTV Concierge no longer closes the app."
+  "versionCode": 692,
+  "versionName": "8.54",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.54/MKTV.apk",
+  "apkSha256": "a24373bf900c818c8dc27619a52ecac92dc126067bf9f0fcfef0f4f3fec85e8a",
+  "changelog": "New: Easy Transfer & Setup Profiles (Settings > Devices) copies your MKTV setup to another device without your login, with a preview and undo. Fix: Settings > Feature Tour starts the tour again."
 }
