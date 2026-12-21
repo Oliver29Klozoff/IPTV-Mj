@@ -237,6 +237,17 @@ class SetupEngineTest {
         }
     }
 
+    @Test fun replaceRecordsAChannelWhoseNumberGoesToAnother() {
+        // CNN (13) has 206 here; the setup gives 206 to ESPN (12) and also, a second time, to CNN.
+        val r = Resolution(
+            numbers = listOf(Resolved(NumberItem(tagA, 12, "ESPN", 206), "n:12"), Resolved(NumberItem(tagA, 13, "CNN", 206), "n:13")),
+            currentNumbers = mapOf(13 to 206),
+        )
+        val plan = SetupPlanner.plan(pkg(sections = setOf(SetupSection.NUMBERS)), target, r, emptyMap(), mapOf(SetupSection.NUMBERS to ImportMode.REPLACE))
+        assertEquals(206, plan.changes["n:12"])
+        assertTrue("n:13" in plan.changes && plan.changes["n:13"] == null)
+    }
+
     @Test fun replaceWithNothingMatchedHereEmptiesNothing() {
         fun ch(id: String) = JSONObject().put("id", "c:$id").put("name", id)
         val gone = FavItem(FavKind.CHANNEL, tagB, "99", "Old Channel")

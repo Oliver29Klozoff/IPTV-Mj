@@ -309,7 +309,7 @@ object SetupPlanner {
         var doubled = 0
         val given = HashSet<Int>() // numbers this setup has given out so far
         val incoming = r.numbers.filter { it.cell != null }.distinctBy { it.cell }
-        val incomingIds = incoming.mapNotNull { it.cell?.removePrefix("n:")?.toIntOrNull() }.toSet()
+        val assigned = HashSet<Int>() // channels here this import gives a number
         for (res in incoming) {
             val id = res.cell!!.removePrefix("n:").toIntOrNull() ?: continue
             val n = res.item.number
@@ -319,17 +319,18 @@ object SetupPlanner {
             if (mode == ImportMode.MERGE) {
                 if (r.currentNumbers[id] != null && r.currentNumbers[id] != n) { kept++; continue }
                 if (holder != null && holder != id) { conflicts++; continue }
-            } else if (holder != null && holder != id && holder !in incomingIds) {
-                put(s, Cells.number(holder), null)
             }
             r.currentNumbers[id]?.let { old -> if (owner[old] == id) owner.remove(old) }
             owner[n] = id
+            assigned += id
             put(s, res.cell, n)
         }
         // Replace: the incoming numbering is the whole numbering, so numbers it doesn't give out go.
         // Nothing matched here at all: nothing is replaced (that would only wipe this device's numbers).
-        if (mode == ImportMode.REPLACE && incomingIds.isNotEmpty()) {
-            val cleared = r.currentNumbers.keys.filter { it !in incomingIds }
+        // Every channel here that ends up without a number from this setup is in the plan (and so in
+        // the preview and the restore point), including one whose number went to another channel.
+        if (mode == ImportMode.REPLACE && assigned.isNotEmpty()) {
+            val cleared = r.currentNumbers.keys.filter { it !in assigned }
             cleared.forEach { put(s, Cells.number(it), null) }
             if (cleared.isNotEmpty()) notes += "${cleared.size} channel(s) here lose their number (Replace)."
         }
