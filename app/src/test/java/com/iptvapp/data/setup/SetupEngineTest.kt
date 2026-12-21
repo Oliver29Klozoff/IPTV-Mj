@@ -194,7 +194,7 @@ class SetupEngineTest {
     @Test fun numbersNeverTakeAnotherChannelsNumberUnlessReplacing() {
         val r = Resolution(
             numbers = listOf(Resolved(NumberItem(tagA, 12, "ESPN", 206), "n:12"), Resolved(NumberItem(tagA, 13, "CNN", 300), "n:13")),
-            currentNumbers = mapOf(77 to 206),
+            currentNumbers = mapOf(77 to 206, 88 to 500),
         )
         val p = pkg(sections = setOf(SetupSection.NUMBERS))
         val merge = SetupPlanner.plan(p, target, r, emptyMap())
@@ -202,6 +202,11 @@ class SetupEngineTest {
         val replace = SetupPlanner.plan(p, target, r, emptyMap(), mapOf(SetupSection.NUMBERS to ImportMode.REPLACE))
         assertEquals(206, replace.changes["n:12"])
         assertTrue("n:77" in replace.changes && replace.changes["n:77"] == null)
+        // A number the setup doesn't give out goes too: Replace is the whole numbering.
+        assertTrue("n:88" in replace.changes && replace.changes["n:88"] == null)
+        // Nothing in the setup matched here: Replace leaves this device's numbers alone.
+        val none = Resolution(numbers = listOf(Resolved(NumberItem(tagA, 12, "ESPN", 206), null)), currentNumbers = mapOf(88 to 500))
+        assertTrue(SetupPlanner.plan(p, target, none, emptyMap(), mapOf(SetupSection.NUMBERS to ImportMode.REPLACE)).changes.isEmpty())
     }
 
     @Test fun theScreensaverNeverBringsPhotosOrATemplatesPlace() {

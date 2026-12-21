@@ -305,6 +305,13 @@ object SetupPlanner {
             owner[n] = id
             put(s, res.cell, n)
         }
+        // Replace: the incoming numbering is the whole numbering, so numbers it doesn't give out go.
+        // Nothing matched here at all: nothing is replaced (that would only wipe this device's numbers).
+        if (mode == ImportMode.REPLACE && incomingIds.isNotEmpty()) {
+            val cleared = r.currentNumbers.keys.filter { it !in incomingIds }
+            cleared.forEach { put(s, Cells.number(it), null) }
+            if (cleared.isNotEmpty()) notes += "${cleared.size} channel(s) here lose their number (Replace)."
+        }
         if (kept > 0) notes += "$kept channel(s) already have their own number here, kept."
         if (conflicts > 0) notes += "$conflicts number(s) are already used by other channels here and were left out (Replace gives them to the incoming channels)."
         return r.currentNumbers.size
