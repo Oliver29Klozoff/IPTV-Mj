@@ -40,6 +40,8 @@ object TilePreviewPlayer {
     private var loopJob: Job? = null
     private var activeView: PlayerView? = null
     private var activeKey: String? = null
+    // The screen that asked for the pending or playing preview (PreviewOwner).
+    private val owner = PreviewOwner()
 
     private fun ensurePlayer(context: Context): ExoPlayer {
         player?.let { return it }
@@ -67,6 +69,7 @@ object TilePreviewPlayer {
     ) {
         if (key == activeKey) return // already the actively-previewing tile
         cancelPending()
+        owner.set(context)
         pendingJob = scope.launch {
             delay(FOCUS_DELAY_MS)
             val url = urlProvider() ?: return@launch
@@ -93,6 +96,16 @@ object TilePreviewPlayer {
             stopActive()
         }
     }
+
+    /** As LiveChannelPreviewPlayer.onScreenStopped: the preview stops with the screen it belongs to. */
+    fun onScreenStopped(activity: android.app.Activity) {
+        if (!owner.isOwnedBy(activity)) return
+        stopActive()
+        owner.clear()
+    }
+
+    /** A preview is waiting out its focus delay. Tests only. */
+    internal fun isPendingForTest(): Boolean = pendingJob?.isActive == true
 
     private fun startPreview(context: Context, key: String, playerView: PlayerView, url: String) {
         stopActive()

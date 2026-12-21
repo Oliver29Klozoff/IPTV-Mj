@@ -1,5 +1,14 @@
 # IPTV App - Changelog
 
+## v8.57
+
+Stability & Reliability: fixes only, nothing new to learn.
+
+- **Fixed: a hidden second stream.** With channel or movie previews turned on, a preview that was playing (or about to start) kept streaming silently after you opened the channel full screen, pressed Home or the device went to sleep. On a one-stream account that could make the channel you picked fail with "account in use". Previews now stop with their screen.
+- **Fixed: a movie starting over after sleep.** If Wi-Fi reconnected while the device was asleep, the movie or episode could restart from the beginning when you came back. It now carries on where you left it.
+- **Fixed: a false "Live Channel Playing" warning.** After MKTV was closed by Android, force-stopped or crashed while showing live TV, scheduling a recording on that provider kept warning about a live channel nobody was watching.
+- **No crash loops at start:** on a TV set to start on the last channel full screen, if MKTV closed unexpectedly, the next start opens on the home screen instead of trying that channel full screen again. Normal starts return after a minute without trouble.
+
 ## v8.56
 
 - **Easy Mode:** an optional, simpler MKTV with one home screen of big buttons: Live TV, Movies, Series, Favorites, Continue Watching and Get Help. Choose it when setup finishes ("Use Easy Mode"), or any time in Settings → Personalize → Easy Mode. Off by default, so nothing changes unless you pick it.
