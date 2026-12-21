@@ -177,10 +177,16 @@ class ConciergeEngine @Inject constructor(
             SearchHit.Movie(null, MergedVodEntity(m.serverIndex, m.streamId, m.name, m.icon, m.providerName, null, null,
                 m.rating?.toString(), m.ext, null, isFavorite = fav), m.providerName)
         }
-        // Copies are judged before one per film is kept: a film starred, the right length, or
-        // allowed for this profile on one provider counts.
+        // A copy Not Interested or watched is left out (the film too, when it's marked by film).
+        fun excluded(m: MovieChannels.SmartMovie): Boolean {
+            val film = MovieGenres.sameFilmKey(m.name)
+            return (m.serverIndex < 0 && m.streamId in niIds) || film in niFilms ||
+                (q.unwatched && (m.key in watchedKeys || film in watchedFilms))
+        }
+        // Copies are judged before one per film is kept: a film starred, the right length, not
+        // excluded, or allowed for this profile on one provider counts.
         val scan = mc.scanSmart(rules,
-            keep = { m -> (!q.favoritesOnly || m.key in favKeys) && ConciergeMatch.runtimeFit(q, m.runtimeSec) != Fit.NO &&
+            keep = { m -> !excluded(m) && (!q.favoritesOnly || m.key in favKeys) && ConciergeMatch.runtimeFit(q, m.runtimeSec) != Fit.NO &&
                 (guard == null || guard.allows(hitOf(m, false))) },
             rank = { m -> (if (ConciergeMatch.runtimeFit(q, m.runtimeSec) == Fit.YES) 0 else 2) + (if (m.key in favKeys) 0 else 1) })
 
@@ -189,9 +195,7 @@ class ConciergeEngine @Inject constructor(
         var lengthMissing = 0
         for (m in scan.matches) {
             yield()
-            val film = MovieGenres.sameFilmKey(m.name)
-            if ((m.serverIndex < 0 && m.streamId in niIds) || film in niFilms) continue
-            if (q.unwatched && (m.key in watchedKeys || film in watchedFilms)) continue
+            if (excluded(m)) continue
             if (q.favoritesOnly && m.key !in favKeys) continue
             when (ConciergeMatch.runtimeFit(q, m.runtimeSec)) {
                 Fit.YES -> kept += m
