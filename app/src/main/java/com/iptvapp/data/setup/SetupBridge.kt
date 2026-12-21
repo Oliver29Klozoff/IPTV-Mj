@@ -180,12 +180,14 @@ class SetupBridge @Inject constructor(
         fun uniqueByName(table: String, idCol: String, name: String, extra: String = ""): Int? {
             val want = CustomChannelCrossProvider.normalize(name)
             if (want.isEmpty()) return null
-            val ids = ArrayList<Int>()
-            sql.query("SELECT $idCol, name FROM $table WHERE name LIKE ? $extra LIMIT 50", arrayOf<Any>("%" + want.split(" ").joinToString("%") + "%")).use { c ->
-                while (c.moveToNext()) if (CustomChannelCrossProvider.normalize(c.getString(1) ?: "") == want) ids += c.getInt(0)
+            // Every candidate is looked at (no cap that could hide the exact one); a second exact
+            // match ends it, since then the name isn't reliable.
+            val ids = LinkedHashSet<Int>()
+            sql.query("SELECT $idCol, name FROM $table WHERE name LIKE ? $extra", arrayOf<Any>("%" + want.split(" ").joinToString("%") + "%")).use { c ->
+                while (ids.size < 2 && c.moveToNext()) if (CustomChannelCrossProvider.normalize(c.getString(1) ?: "") == want) ids += c.getInt(0)
             }
             // Reliable only when exactly one thing here has that name.
-            return ids.distinct().singleOrNull()
+            return ids.singleOrNull()
         }
 
         val favorites = if (SetupSection.FAVORITES in pkg.sections) pkg.favorites.map { f ->
