@@ -522,7 +522,8 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         binding.tvProgressNote.visibility = View.VISIBLE
         binding.btnWatchLive.visibility = if (hasChannels) View.VISIBLE else View.GONE
         binding.btnGoHome.visibility = View.VISIBLE
-        binding.btnStartTour.visibility = View.VISIBLE
+        // The tour shows Full MKTV's screens: not offered while Easy Mode is on.
+        binding.btnStartTour.visibility = if (com.iptvapp.data.easy.EasyMode.isOn(this)) View.GONE else View.VISIBLE
         // Already in Easy Mode (signing in again): its home opens anyway, so nothing to offer.
         binding.btnUseEasyMode.visibility = if (com.iptvapp.data.easy.EasyMode.isOn(this)) View.GONE else View.VISIBLE
         binding.btnUseDifferent.visibility = if (!hasChannels && state.catalogProblem == null) View.VISIBLE else View.GONE
