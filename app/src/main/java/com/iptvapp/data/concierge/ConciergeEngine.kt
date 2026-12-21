@@ -112,10 +112,15 @@ class ConciergeEngine @Inject constructor(
             }
         }
         if (ContentType.MOVIES in kinds) {
-            val m = movies(q, guard, emptyList())
-            cards += m.cards
-            lines += m.lines
-            lookUp = m.lookUp
+            // "With my favorite actors": who they are first; with none known, no movies rather than every movie.
+            val fav = if (q.favoriteActors) favoriteActors(forChannel = false) else null
+            if (fav != null) { lines += fav.lines; lookUp = fav.lookUp }
+            if (fav == null || fav.names.isNotEmpty()) {
+                val m = movies(q, guard, fav?.names.orEmpty())
+                cards += m.cards
+                lines += m.lines
+                lookUp = lookUp ?: m.lookUp
+            }
         }
         if (ContentType.SERIES in kinds) {
             if (q.hasPeople || q.hasRuntime) {
@@ -460,11 +465,14 @@ class ConciergeEngine @Inject constructor(
 
     // ── Smart Channel ────────────────────────────────────────────────────────
 
-    private suspend fun channel(q: ConciergeQuery): Answer {
+    /** "My favorite actors": who they are, what was said about it, and an offer to check more favorites' casts. */
+    private data class FavoriteActors(val names: List<String>, val lines: List<String>, val lookUp: LookUp?)
+
+    private suspend fun favoriteActors(forChannel: Boolean): FavoriteActors {
         val lines = ArrayList<String>()
         var extra = emptyList<String>()
         var lookUp: LookUp? = null
-        if (q.favoriteActors) {
+        run {
             val servers = repository.movieChannelExtraServers().associate { it.index to it.key }
             val favorites = db.vodDao().favoriteRefs() + db.mergedVodDao().favoriteRefs()
             val keyed = favorites.mapNotNull { r ->
@@ -476,7 +484,8 @@ class ConciergeEngine @Inject constructor(
             when {
                 favorites.isEmpty() -> lines += "You haven't added any movies to your favorites yet, so I can't tell who your favorite actors are. Pick actors in the builder instead."
                 extra.isEmpty() -> lines += "The cast of your favorite movies hasn't been checked yet."
-                else -> lines += "Your favorite actors, from the ${casts.size} favorite movies whose cast is known: ${SmartRules.joinWords(extra, "and")}. Change them in the builder if they're not right."
+                else -> lines += "Your favorite actors, from the ${casts.size} favorite movies whose cast is known: ${SmartRules.joinWords(extra, "and")}." +
+                    if (forChannel) " Change them in the builder if they're not right." else ""
             }
             val unknown = keyed.filter { it.first !in casts }
             if (unknown.isNotEmpty() && movieChannels.get().smartLookupsLeft() > 0) {
@@ -487,6 +496,22 @@ class ConciergeEngine @Inject constructor(
                 lookUp = LookUp(minOf(MAX_LOOKUPS, todo.size), MovieChannels.SmartScan(emptyList(), emptyList(), todo.size, 0, todo, true))
                 lines += "${unknown.size} favorite movies' cast isn't known yet."
             }
+        }
+        return FavoriteActors(extra, lines, lookUp)
+    }
+
+    private suspend fun channel(q: ConciergeQuery): Answer {
+        val lines = ArrayList<String>()
+        var extra = emptyList<String>()
+        var lookUp: LookUp? = null
+        if (q.favoriteActors) {
+            val fav = favoriteActors(forChannel = true)
+            extra = fav.names
+            lines += fav.lines
+            lookUp = fav.lookUp
+            // Never a channel of everything else instead: no favorite actors known, no rules yet.
+            if (extra.isEmpty()) return Answer(emptyList(), lines, lookUp, channelRules = null,
+                empty = "I need your favorite movies' cast first" + (if (lookUp != null) ": tap Check to look it up." else "."))
         }
         val rules = q.movieRules(extra)
         if (rules.isEmpty) {

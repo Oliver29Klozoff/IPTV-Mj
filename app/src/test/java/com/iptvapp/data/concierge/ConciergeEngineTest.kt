@@ -365,6 +365,17 @@ class ConciergeEngineTest {
         assertTrue("nothing saved", mc.customDefinitions().isEmpty())
     }
 
+    @Test fun findingMoviesWithFavoriteActors() = runBlocking {
+        val q = ConciergeParser.parse("movies with my favorite actors", null, 2026).query
+        assertTrue(q.favoriteActors)
+        val first = engine.answer(q, noon, zone)
+        assertTrue("no movies rather than every movie", movieTitles(first).isEmpty())
+        engine.lookUp(first.lookUp!!)
+        val titles = movieTitles(engine.answer(q, noon, zone))
+        assertTrue(titles.isNotEmpty())
+        assertTrue("only Tom Hanks and Meg Ryan films", titles.all { it.startsWith("Funny One") || it.startsWith("Action Hero") })
+    }
+
     @Test fun channelFromWords() = runBlocking {
         val a = engine.answer(ConciergeParser.parse("make a channel of 90s comedy movies", null, 2026).query, noon, zone)
         assertEquals(listOf("comedy"), a.channelRules!!.genres)
