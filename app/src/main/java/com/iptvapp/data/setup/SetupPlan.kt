@@ -273,7 +273,11 @@ object SetupPlanner {
             put(s, cell, want)
         }
         if (already > 0) notes += "$already were already favorites here and were kept as they are."
-        if (mode == ImportMode.REPLACE) {
+        // Nothing matched here at all: Replace keeps this device's favorites (it would only empty them).
+        if (mode == ImportMode.REPLACE && incoming.isEmpty() && r.currentFavorites.isNotEmpty()) {
+            notes += "None of these favorites are on this device's provider, so this device's favorites were kept."
+        }
+        if (mode == ImportMode.REPLACE && incoming.isNotEmpty()) {
             val keep = incoming.mapNotNull { it.cell }.toSet()
             r.currentFavorites.filter { it !in keep }.forEach { put(s, it, null) }
         }
@@ -322,7 +326,12 @@ object SetupPlanner {
             notes += "Not found on this provider, so left out: " + r.myChannelsLeftOut.joinToString { "\"$it\"" } + "."
         }
         if (r.myChannelsMissedTitles > 0) notes += "${r.myChannelsMissedTitles} title(s) in My Channels aren't on this provider."
-        val list: List<JSONObject> = if (mode == ImportMode.REPLACE) r.myChannels else {
+        // Replace with nothing matched here would only delete this device's channels: keep them.
+        val replacing = mode == ImportMode.REPLACE && r.myChannels.isNotEmpty()
+        if (mode == ImportMode.REPLACE && !replacing && r.currentMyChannels.isNotEmpty()) {
+            notes += "None of these channels could be made on this provider, so this device's My Channels were kept."
+        }
+        val list: List<JSONObject> = if (replacing) r.myChannels else {
             val ids = r.currentMyChannels.map { it.optString("id") }.toSet()
             val same = r.myChannels.count { it.optString("id") in ids }
             if (same > 0) notes += "$same of these are already here and were kept as they are."

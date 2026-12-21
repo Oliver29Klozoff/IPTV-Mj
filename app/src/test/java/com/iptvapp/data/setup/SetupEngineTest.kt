@@ -227,6 +227,25 @@ class SetupEngineTest {
         assertEquals("Home", merged.weatherPlace?.name)
     }
 
+    @Test fun replaceWithNothingMatchedHereEmptiesNothing() {
+        fun ch(id: String) = JSONObject().put("id", "c:$id").put("name", id)
+        val gone = FavItem(FavKind.CHANNEL, tagB, "99", "Old Channel")
+        val r = Resolution(
+            favorites = listOf(Resolved(gone, null, why = "no single match by name")),
+            currentFavorites = setOf("f:ch:-1:50"),
+            myChannels = emptyList(), currentMyChannels = listOf(ch("h1"), ch("h2")), myChannelsLeftOut = listOf("Westerns"),
+        )
+        val current = mapOf<String, Any?>("f:ch:-1:50" to Cells.favState(null, 2))
+        val p = pkg(sections = setOf(SetupSection.FAVORITES, SetupSection.MY_CHANNELS), favorites = listOf(gone))
+        val replace = SetupPlanner.plan(p, target, r, current, mapOf(SetupSection.FAVORITES to ImportMode.REPLACE, SetupSection.MY_CHANNELS to ImportMode.REPLACE))
+        assertFalse("f:ch:-1:50" in replace.changes)
+        val mine = replace.changes[Cells.MY_CHANNELS] as? String
+        assertTrue(mine == null || JSONArray(mine).length() == 2)
+        val notes = replace.previews.flatMap { it.notes }.joinToString(" ")
+        assertTrue(notes.contains("favorites were kept"))
+        assertTrue(notes.contains("My Channels were kept"))
+    }
+
     @Test fun myChannelsMergeKeepsTheirsAndReplaceAndOverflowAreSaid() {
         fun ch(id: String) = JSONObject().put("id", "c:$id").put("name", id)
         val here = (1..48).map { ch("h$it") }
