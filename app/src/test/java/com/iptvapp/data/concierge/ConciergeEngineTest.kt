@@ -353,6 +353,17 @@ class ConciergeEngineTest {
         assertEquals(ConciergeEngine.AlertKind.TEAM, a.alertOffer?.kind)
     }
 
+    @Test fun aShowOnAHiddenChannelDoesntHideTheSameAiringElsewhere() = runBlocking {
+        guide()
+        // Same show, same time: first on the hidden channel (104), then on Food Network (103).
+        db.epgDao().upsertEpg(listOf(
+            EpgEntity(-1, "x1", 104, "Baking Battle", "", at(20), at(21), 0, 0),
+            EpgEntity(-1, "x2", 103, "Baking Battle", "", at(20), at(21), 0, 0),
+        ))
+        val a = engine.answer(ConciergeQuery(goal = Goal.REMIND, remindAbout = "Baking Battle"), noon, zone)
+        assertEquals(listOf(103), a.cards.map { it.remind!!.streamId })
+    }
+
     @Test fun aGameOnAHiddenFeedIsOfferedOnAnotherOne() = runBlocking {
         guide()
         // The same game on Food Network too; ESPN (the favorite, ranked first) is then hidden.

@@ -448,11 +448,14 @@ class ConciergeEngine @Inject constructor(
             for (e in next) {
                 if (cards.size >= MAX_REMIND) break
                 val start = ms(e.startTimestamp)
-                if (!taken.add("${e.title.lowercase()}@$start")) continue
+                // One card per airing; a copy on a hidden or blocked channel doesn't take the place.
+                val airing = "${e.title.lowercase()}@$start"
+                if (airing in taken) continue
                 val (ch, mc) = channelOf(e.serverIndex, e.streamId) ?: continue
                 val kind = if (start <= nowMs) SearchHit.Kind.ON_NOW else SearchHit.Kind.UPCOMING
                 val hit = SearchHit.Program(ch, mc, e.title, start, ms(e.stopTimestamp), kind, mc?.serverNickname ?: primary)
                 if (guard != null && !guard.allows(hit)) continue
+                taken += airing
                 cards += Card(hit, facts = listOf(hit.channelName), reasons = listOfNotNull(if (e.isNewEpisode == true) "New episode" else null),
                     remind = Remind(e.serverIndex, e.streamId, hit.channelName, e.title, start, ms(e.stopTimestamp)))
             }
