@@ -306,6 +306,11 @@ class SetupBridge @Inject constructor(
 
     // ── Cells ─────────────────────────────────────────────────────────────────────
 
+    override suspend fun providerFingerprint(): String = withContext(Dispatchers.IO) {
+        val t = tags(SetupTags.FILE_KEY)
+        if (t.isEmpty()) "none" else SetupWire.sha256(t.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" }.toByteArray())
+    }
+
     override suspend fun read(cells: Collection<String>): Map<String, Any?> = withContext(Dispatchers.IO) {
         val out = HashMap<String, Any?>()
         val all = if (cells.any { it.startsWith("p:") }) prefs.allPrefs().asMap().mapKeys { it.key.name } else emptyMap()

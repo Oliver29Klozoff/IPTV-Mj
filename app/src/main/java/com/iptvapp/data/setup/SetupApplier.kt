@@ -24,6 +24,8 @@ data class RestorePoint(
     val status: Status,
     val changes: List<Change>,
     val failed: Set<String> = emptySet(),
+    /** The device's provider logins when it was made ([SetupCells.providerFingerprint]). */
+    val providers: String = "",
 ) {
     enum class Status(val id: String) {
         /** Written before anything changed; still here after a crash means the import was cut short. */
@@ -49,6 +51,7 @@ data class RestorePoint(
         .put("id", id).put("at", createdAtMs).put("label", label).put("source", source).put("pkg", packageId)
         .put("sections", JSONArray(sections.map { it.id })).put("status", status.id)
         .put("failed", JSONArray(failed.toList()))
+        .put("prov", providers)
         .put("cells", JSONArray(changes.map { c ->
             JSONObject().put("c", c.cell).put("b", Cells.toJson(c.before)).put("w", Cells.toJson(c.wanted))
                 .apply { if (c.afterKnown) put("a", Cells.toJson(c.after)) }
@@ -75,6 +78,7 @@ data class RestorePoint(
                     )
                 },
                 failed = o.optJSONArray("failed")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }.orEmpty(),
+                providers = o.optString("prov"),
             )
         }
     }
@@ -163,7 +167,8 @@ class SetupApplier(private val cells: SetupCells, private val store: RestoreStor
         val failedCount get() = failed.values.sum()
     }
 
-    data class UndoOutcome(val reverted: Int, val changedSince: List<String>, val failed: Int)
+    /** [providerChanged]: tied to a provider login that has changed since, so left as they are. */
+    data class UndoOutcome(val reverted: Int, val changedSince: List<String>, val failed: Int, val providerChanged: Int = 0)
 
     /** True while an import or undo runs (a second one waits). */
     val busy: Boolean get() = lock.isLocked
@@ -178,6 +183,7 @@ class SetupApplier(private val cells: SetupCells, private val store: RestoreStor
                 id = SetupFiles.newId(), createdAtMs = clock(), label = label, source = source, packageId = packageId,
                 sections = sections, status = RestorePoint.Status.APPLYING,
                 changes = todo.map { (c, v) -> RestorePoint.Change(c, before[c], v) },
+                providers = cells.providerFingerprint(),
             )
             // Saved before anything changes: a crash from here on can be rolled back or finished.
             store.save(point)
@@ -222,15 +228,25 @@ class SetupApplier(private val cells: SetupCells, private val store: RestoreStor
 
     /** Cells of [p] that were changed again after the import (and would need a second OK to undo). */
     suspend fun changedSince(p: RestorePoint): List<String> {
-        val now = cells.read(p.changes.map { it.cell })
-        return p.changes.filter { !Cells.same(now[it.cell], it.result) && !Cells.same(now[it.cell], it.before) }.map { it.cell }
+        val moved = providerMoved(p)
+        val mine = p.changes.filter { !(moved && Cells.providerScoped(it.cell)) }
+        val now = cells.read(mine.map { it.cell })
+        return mine.filter { !Cells.same(now[it.cell], it.result) && !Cells.same(now[it.cell], it.before) }.map { it.cell }
     }
 
+    /** The provider logins changed since [p] was made: its provider-scoped cells now name other things. */
+    private suspend fun providerMoved(p: RestorePoint): Boolean =
+        p.providers.isNotEmpty() && p.changes.any { Cells.providerScoped(it.cell) } && cells.providerFingerprint() != p.providers
+
     private suspend fun revert(p: RestorePoint, alsoChangedSince: Boolean): UndoOutcome {
-        val now = cells.read(p.changes.map { it.cell })
+        // Another provider login since: its channels can have the same ids, so those cells stay.
+        val moved = providerMoved(p)
+        val stuck = if (moved) p.changes.map { it.cell }.filter { Cells.providerScoped(it) } else emptyList()
+        val now = cells.read(p.changes.map { it.cell } - stuck.toSet())
         val since = ArrayList<String>()
         val back = LinkedHashMap<String, Any?>()
         for (c in p.changes) {
+            if (c.cell in stuck) continue
             val cur = now[c.cell]
             if (Cells.same(cur, c.before)) continue
             if (Cells.same(cur, c.result) || alsoChangedSince) back[c.cell] = c.before else since += c.cell
@@ -238,7 +254,7 @@ class SetupApplier(private val cells: SetupCells, private val store: RestoreStor
         val writeFailed = if (back.isEmpty()) emptySet() else try { cells.write(back) } catch (e: Exception) { back.keys }
         val after = if (back.isEmpty()) emptyMap() else cells.read(back.keys)
         val failed = back.keys.filter { it in writeFailed || !Cells.same(after[it], back[it]) }
-        val remaining = since + failed
+        val remaining = since + failed + stuck
         store.save(
             p.copy(
                 status = if (remaining.isEmpty()) RestorePoint.Status.UNDONE else RestorePoint.Status.PARTLY_UNDONE,
@@ -247,13 +263,15 @@ class SetupApplier(private val cells: SetupCells, private val store: RestoreStor
                 failed = failed.toSet(),
             )
         )
-        return UndoOutcome(back.size - failed.size, since, failed.size)
+        return UndoOutcome(back.size - failed.size, since, failed.size, stuck.size)
     }
 
     /** An import cut short: writes the rest of what it meant to (safe to run again). */
     suspend fun resume(id: String): Outcome? = withContext(NonCancellable) {
         lock.withLock {
-            val p = store.get(id)?.takeIf { it.status == RestorePoint.Status.APPLYING } ?: return@withLock null
+            val found = store.get(id)?.takeIf { it.status == RestorePoint.Status.APPLYING } ?: return@withLock null
+            // Another provider login since: what was meant for the old one isn't written to the new one.
+            val p = if (providerMoved(found)) found.copy(changes = found.changes.filter { !Cells.providerScoped(it.cell) }) else found
             val todo = p.changes.associate { it.cell to it.wanted }
             finish(p, todo, p.changes.associate { it.cell to sectionOfCell(it.cell, p.sections) })
         }

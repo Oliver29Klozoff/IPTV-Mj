@@ -310,6 +310,8 @@ class SetupEngineTest {
 
     private class MapCells(val m: MutableMap<String, Any?> = HashMap(), var failOn: Set<String> = emptySet(), var crashAfter: Int = -1) : SetupCells {
         var writes = 0
+        var fingerprint = "login-1"
+        override suspend fun providerFingerprint() = fingerprint
         override suspend fun read(cells: Collection<String>): Map<String, Any?> = cells.associateWith { m[it] }
         override suspend fun write(values: Map<String, Any?>): Set<String> {
             writes++
@@ -348,6 +350,36 @@ class SetupEngineTest {
         assertEquals(1, second.reverted)
         assertNull(cells.m["p:show_watching"])
         assertEquals(RestorePoint.Status.UNDONE, store.get(point.id)!!.status)
+    }
+
+    @Test fun undoAfterAProviderLoginChangeLeavesProviderItemsAlone() = runBlocking {
+        val cells = MapCells(mutableMapOf("p:show_movies" to true))
+        val store = store()
+        val applier = SetupApplier(cells, store)
+        val fav = Cells.favState(null, 0)
+        val out = applier.apply(planOf("p:show_movies" to false, "f:ch:-1:12" to fav, "n:12" to 206, "g:vod:5" to JSONObject().put("w", 1)), "Test", "Phone", "pkg9")
+        val point = store.get(out.restoreId!!)!!
+        assertEquals("login-1", RestorePoint.fromJson(point.toJson())!!.providers)
+        // Another provider login: channel 12 there is something else.
+        cells.fingerprint = "login-2"
+        assertTrue(applier.changedSince(point).isEmpty())
+        val r = applier.undo(point.id)!!
+        assertEquals(1, r.reverted)
+        assertEquals(3, r.providerChanged)
+        assertEquals(true, cells.m["p:show_movies"])
+        assertNotNull(cells.m["f:ch:-1:12"])
+        assertEquals(206, cells.m["n:12"])
+        assertEquals(RestorePoint.Status.PARTLY_UNDONE, store.get(point.id)!!.status)
+        // Back on the first login, the rest can be undone.
+        cells.fingerprint = "login-1"
+        assertEquals(3, applier.undo(point.id)!!.reverted)
+        assertNull(cells.m["n:12"])
+        // An import cut short isn't finished onto another login's channels.
+        store.save(point.copy(status = RestorePoint.Status.APPLYING, changes = point.changes.map { RestorePoint.Change(it.cell, it.before, it.wanted) }))
+        cells.fingerprint = "login-2"
+        applier.resume(point.id)
+        assertNull(cells.m["n:12"])
+        assertEquals(false, cells.m["p:show_movies"])
     }
 
     @Test fun aPartialImportSaysWhatFailed() = runBlocking {

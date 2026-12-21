@@ -17,10 +17,20 @@ interface SetupCells {
 
     /** Writes [values] (null clears); returns the cells that couldn't be written. */
     suspend fun write(values: Map<String, Any?>): Set<String>
+
+    /**
+     * Which provider logins this device has now (an opaque summary, kept on the device). Favorites,
+     * numbers, progress and My Channels are stored by the provider's own ids, so they are only put
+     * back while this is unchanged. Empty: not known.
+     */
+    suspend fun providerFingerprint(): String = ""
 }
 
 object Cells {
     const val MY_CHANNELS = "b:my_channels"
+
+    /** Cells stored by a provider's own ids (they mean something else on another login). */
+    fun providerScoped(cell: String) = cell.startsWith("f:") || cell.startsWith("n:") || cell.startsWith("g:") || cell == MY_CHANNELS
     const val MOVIE_PREFS = "b:movie_prefs"
 
     fun pref(key: String) = "p:$key"

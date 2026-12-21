@@ -568,6 +568,7 @@ class EasyTransferActivity : com.iptvapp.ui.MktvActivity() {
             append("Put back ${r.reverted} change(s).")
             if (r.changedSince.isNotEmpty()) append(" ${r.changedSince.size} changed since were kept.")
             if (r.failed > 0) append(" ${r.failed} couldn't be put back.")
+            if (r.providerChanged > 0) append(" ${r.providerChanged} tied to your TV provider were left as they are, because the provider login has changed since.")
         }
         AlertDialog.Builder(this).setTitle("Undone").setMessage(msg).setPositiveButton("OK", null).show()
         render()
@@ -579,7 +580,9 @@ class EasyTransferActivity : com.iptvapp.ui.MktvActivity() {
                 val out = bridge.applier.resume(p.id)
                 if (out != null) { bridge.afterChange(out.changed.keys); history.clear(); history += Screen.Home; screen = Screen.Result(out) }
             } else {
-                bridge.applier.rollBack(p.id)?.let { r -> toast("Put back ${r.reverted} change(s).") }
+                bridge.applier.rollBack(p.id)?.let { r ->
+                    toast("Put back ${r.reverted} change(s)." + if (r.providerChanged > 0) " ${r.providerChanged} tied to the old provider login were left." else "")
+                }
                 bridge.afterChange(p.sections)
             }
             render()

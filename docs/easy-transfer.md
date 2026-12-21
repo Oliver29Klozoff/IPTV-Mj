@@ -27,7 +27,9 @@ your TV provider login. Every import shows a preview first and can be undone.
    delete.
 3. **Restore points & undo.** A restore point is made before every import. Undo puts back what
    the import changed. If something was changed again after the import, MKTV asks before
-   undoing that too. The last 10 restore points are kept (up to 90 days); delete them at any
+   undoing that too. If you've logged in to a different TV provider since, favorites, channel
+   numbers, progress and My Channels are left alone (the new provider's channels can share the
+   same ids); settings are still put back. The last 10 restore points are kept (up to 90 days); delete them at any
    time.
 
 ## The preview
