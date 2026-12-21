@@ -51,6 +51,8 @@ class EasyModeTest {
         val tiles = EasyMode.tiles(showMovies = false, showSeries = false).map { it.id }
         assertEquals(listOf("live", "favorites", "continue", "help"), tiles)
         assertEquals(listOf("live", "series", "favorites", "continue", "help"), EasyMode.tiles(showMovies = false, showSeries = true).map { it.id })
+        // "Show Watching tab" off hides Continue Watching too.
+        assertEquals(listOf("live", "movies", "series", "favorites", "help"), EasyMode.tiles(showMovies = true, showSeries = true, showWatching = false).map { it.id })
     }
 
     @Test fun phoneButtonsOpenTheirTabs() {

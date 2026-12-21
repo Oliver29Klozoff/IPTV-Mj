@@ -24,7 +24,8 @@ not a different set of settings, so turning it on or off never changes or loses 
 | Continue Watching | Home → Watching tab | TV home's Home section (its Continue Watching rows) |
 | Get Help | Fix My MKTV or Family Support | same |
 
-- Movies and Series follow their existing show/hide switches.
+- Movies and Series follow their existing show/hide switches; on the phone layout, Continue
+  Watching follows "Show Watching tab".
 - Each button opens MKTV's own screen, so the active viewing profile, Kids profiles (KidsGuard),
   hidden channels and providers all apply exactly as in Full MKTV.
 - **Back** from any of those screens returns to the Easy home; on the Easy home itself, Back twice
@@ -36,7 +37,7 @@ not a different set of settings, so turning it on or off never changes or loses 
 - **Get Help** only lists the two choices. Fix My MKTV and Family Support then run with their own
   confirmation and consent steps unchanged.
 - **Settings in Easy Mode:** Bigger text and buttons (the existing High-Visibility mode), All
-  settings (the full Settings screen), Switch to Full MKTV.
+  settings (the full Settings screen), Switch to Full MKTV. Bigger text also enlarges the Easy home.
 
 ## The player in Easy Mode
 

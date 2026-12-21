@@ -44,11 +44,13 @@ object EasyMode {
     /**
      * The tiles to show. Movies and Series follow Settings' "Show Movies tab" / "Show Series tab",
      * the same switches that hide them in Full MKTV, so Easy Mode never brings back what was hidden.
+     * Continue Watching follows "Show Watching tab" (pass true on TV, which has no such tab).
      */
-    fun tiles(showMovies: Boolean, showSeries: Boolean): List<Tile> = Tile.entries.filter {
+    fun tiles(showMovies: Boolean, showSeries: Boolean, showWatching: Boolean = true): List<Tile> = Tile.entries.filter {
         when (it) {
             Tile.MOVIES -> showMovies
             Tile.SERIES -> showSeries
+            Tile.CONTINUE -> showWatching
             else -> true
         }
     }

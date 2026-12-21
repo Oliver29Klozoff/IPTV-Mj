@@ -48,6 +48,8 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
     private var tvServer = false
     private var lastTile: String? = null
     private var lastBack = 0L
+    /** Bigger text and buttons (High-Visibility mode) makes this screen bigger too. */
+    private val scale by lazy { if (prefs.seniorModeEnabledNow()) 1.25f else 1f }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,10 +125,11 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun render(focus: Boolean) {
         lifecycleScope.launch {
-            val tiles = EasyMode.tiles(prefs.showMovies.first(), prefs.showSeries.first())
+            // The phone layout hides its Watching tab with "Show Watching tab"; the TV has no such tab.
+            val tiles = EasyMode.tiles(prefs.showMovies.first(), prefs.showSeries.first(), isTv || prefs.showWatching.first())
             column.removeAllViews()
-            column.addView(text("MKTV", if (isTv) 34f else 30f, Color.WHITE, bold = true), matchWrap())
-            column.addView(text("Easy Mode. Pick what you'd like to watch.", 18f, MUTED).apply { setPadding(0, dp(4), 0, dp(14)) }, matchWrap())
+            column.addView(text("MKTV", (if (isTv) 34f else 30f) * scale, Color.WHITE, bold = true), matchWrap())
+            column.addView(text("Easy Mode. Pick what you'd like to watch.", 18f * scale, MUTED).apply { setPadding(0, dp(4), 0, dp(14)) }, matchWrap())
             val columns = if (isTv || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 3 else 2
             tiles.chunked(columns).forEach { row ->
                 val line = LinearLayout(this@EasyHomeActivity).apply { orientation = LinearLayout.HORIZONTAL }
@@ -210,8 +213,8 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
     private fun tileButton(tile: EasyMode.Tile) = Button(this).apply {
         text = "${tile.label}\n${tile.hint}"
         isAllCaps = false
-        textSize = if (isTv) 22f else 20f
-        minHeight = dp(if (isTv) 130 else 120)
+        textSize = (if (isTv) 22f else 20f) * scale
+        minHeight = dp(((if (isTv) 130 else 120) * scale).toInt())
         gravity = Gravity.CENTER
         isFocusable = true
         tag = tile.id
@@ -226,8 +229,8 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
     private fun smallButton(label: String, tag: String, onClick: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
-        textSize = 17f
-        minHeight = dp(56)
+        textSize = 17f * scale
+        minHeight = dp((56 * scale).toInt())
         isFocusable = true
         this.tag = tag
         background = focusable(SMALL)
