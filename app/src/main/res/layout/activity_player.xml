@@ -281,6 +281,21 @@
 
             </LinearLayout>
 
+            <!-- Why the last automatic switch happened (PlayerActivity.noteSwitchReason). Shown with
+                 the controls until the viewer picks another channel. -->
+            <TextView
+                android:id="@+id/tvSwitchReason"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:shadowColor="#99000000"
+                android:shadowRadius="4"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
         </LinearLayout>
 
         <LinearLayout

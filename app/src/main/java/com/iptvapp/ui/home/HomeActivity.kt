@@ -1392,6 +1392,40 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     // fullscreen button to treat series as live and skip resume-position entirely.
     private var currentMiniIsVod: Boolean = false
     private var miniRetryCount: Int = 0
+    /** The same outage wait as the full player: nothing scored, resumed once (see OfflineWaiter). */
+    private val miniWaiter by lazy {
+        com.iptvapp.ui.player.OfflineWaiter(
+            scope = { lifecycleScope },
+            connectivity = { com.iptvapp.util.ConnectionGate.current(this) },
+            show = { still ->
+                if (!still && !miniWaitTold) {
+                    miniWaitTold = true
+                    Toast.makeText(this, com.iptvapp.util.OfflineWait.MINI_WAITING, Toast.LENGTH_LONG).show()
+                }
+            },
+            hide = { miniWaitTold = false },
+            probe = { replayMiniAfterOutage() },
+            resume = { miniRetryCount = 0; replayMiniAfterOutage() },
+        )
+    }
+    private var miniWaitTold = false
+    private val miniConnectionListener: (com.iptvapp.util.Connectivity) -> Unit = {
+        runOnUiThread { miniWaiter.connectionChanged(com.iptvapp.util.ConnectionGate.current(this)) }
+    }
+
+    private fun replayMiniAfterOutage() {
+        val p = miniPlayer ?: return
+        if (currentMiniUrl.isEmpty() || miniListening || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (currentMiniIsVod && p.mediaItemCount > 0) {
+            // A video carries on where it was.
+            p.prepare()
+            p.play()
+        } else {
+            p.setMediaItem(androidx.media3.common.MediaItem.fromUri(currentMiniUrl))
+            p.prepare()
+            p.playWhenReady = true
+        }
+    }
     // (tuned, requested) when the mini player substituted a more reliable copy, so full screen can
     // zap from where the requested channel sits in the list (see openPlayer).
     private var miniSubstitution: Pair<Int, Int>? = null
@@ -1410,6 +1444,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             val p = miniPlayer ?: return@restart false
             if (currentMiniUrl.isEmpty() || miniListening) return@restart false
             miniPlayJob?.cancel()
+            miniWaiter.end()
             miniRetryCount = 0
             // A finished video stays finished: nothing to restart, so say the player couldn't.
             if (currentMiniIsVod && p.playbackState == Player.STATE_ENDED) return@restart false
@@ -2217,6 +2252,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     override fun onStart() {
         super.onStart()
         com.iptvapp.support.SupportPlayer.register(supportMini)
+        com.iptvapp.util.ConnectionGate.addListener(miniConnectionListener)
         // Listening from the mini player carries on while the app is away. Anything else — an
         // audio-only session from the full-screen player, or listening that was stopped from the
         // notification meanwhile — ends here, since the mini player is about to take the stream.
@@ -2266,6 +2302,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     override fun onStop() {
         super.onStop()
         com.iptvapp.support.SupportPlayer.unregister(supportMini)
+        com.iptvapp.util.ConnectionGate.removeListener(miniConnectionListener)
+        miniWaiter.end()
         // No Home refreshes while hidden; onResume starts them again on HOME.
         homeRefreshJob?.cancel()
         if (!isChangingConfigurations) {
@@ -2325,7 +2363,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     if (state == Player.STATE_BUFFERING && miniListening) stopMiniListening(resumeVideo = false)
                     binding.miniPlayerProgress.visibility =
                         if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
-                    if (state == Player.STATE_READY) miniAccountInUseNoticeUrl = ""
+                    if (state == Player.STATE_READY) { miniAccountInUseNoticeUrl = ""; miniWaiter.end() }
                     // One reliability outcome per channel selection (guarded below) — reflects
                     // real usage, not just an explicit "check favorites health" ping.
                     if (state == Player.STATE_READY && !currentMiniIsVod &&
@@ -2349,12 +2387,22 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                         miniAccountInUseNoticeUrl = currentMiniUrl
                         Toast.makeText(applicationContext, com.iptvapp.util.StreamErrors.ACCOUNT_IN_USE_MESSAGE, Toast.LENGTH_LONG).show()
                     }
+                    // A confirmed local outage: nothing is scored, no retry is spent and no provider changes.
+                    com.iptvapp.util.ConnectionGate.suspect(this@HomeActivity)
+                    if (com.iptvapp.util.ConnectionGate.isOffline(this@HomeActivity)) {
+                        if (currentMiniUrl.isEmpty()) return
+                        miniPlayJob?.cancel()
+                        miniWaiter.enter()
+                        return
+                    }
                     if (!currentMiniIsVod && lastReliabilityOutcomeStreamId != currentMiniStreamId &&
                         !com.iptvapp.util.StreamErrors.isAccountInUse(error)
                     ) {
                         lastReliabilityOutcomeStreamId = currentMiniStreamId
                         val streamId = currentMiniStreamId
-                        lifecycleScope.launch { viewModel.recordChannelOutcome(streamId, false) }
+                        lifecycleScope.launch {
+                            if (!com.iptvapp.util.ConnectionGate.excused(applicationContext)) viewModel.recordChannelOutcome(streamId, false)
+                        }
                     }
                     if (currentMiniUrl.isEmpty()) return
                     // Previously just silently stopped retrying here with no indication why — see
@@ -2367,13 +2415,22 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                         miniPlayJob?.cancel()
                         miniPlayJob = lifecycleScope.launch {
                             val match = try {
-                                viewModel.findFailoverChannel(title, fromServerIndex)
+                                viewModel.findFailoverChannel(title, fromServerIndex, protectRecordings = true)
                             } catch (_: Exception) { null } ?: return@launch
                             val (matchServerIndex, matchStreamId, matchName) = match
                             val url = try {
                                 if (matchServerIndex == -1) viewModel.getLiveStreamUrl(matchStreamId)
                                 else viewModel.getMergedLiveStreamUrl(matchServerIndex, matchStreamId)
                             } catch (_: Exception) { return@launch }
+                            // The viewer moved on, or the connection dropped, while this was looking.
+                            if (currentMiniTitle != title || currentMiniServerIndex != fromServerIndex) return@launch
+                            if (com.iptvapp.util.ConnectionGate.isOffline(this@HomeActivity)) {
+                                miniWaiter.enter()
+                                return@launch
+                            }
+                            // Checked again just before switching: a recording may have started meanwhile.
+                            if (!viewModel.backupTargetAllowed(matchServerIndex, fromServerIndex)) return@launch
+                            if (currentMiniTitle != title || currentMiniServerIndex != fromServerIndex) return@launch
                             Toast.makeText(this@HomeActivity, "Switched provider for \"$matchName\" — the original had an error", Toast.LENGTH_LONG).show()
                             currentMiniServerIndex = matchServerIndex
                             currentMiniStreamId = if (matchServerIndex == -1) matchStreamId else -1
@@ -2539,6 +2596,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         // one-stream account is never asked for two.
         stopMiniListening(resumeVideo = false)
         miniPlayJob?.cancel()
+        miniWaiter.end()
         miniRetryCount = 0
         miniPlayJob = lifecycleScope.launch {
             // Substituted inside this job, so whoever awaits miniPlayJob (reminder tunes) waits for
@@ -2684,6 +2742,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         if (miniListening || currentMiniUrl.isEmpty() || currentMiniIsVod) return
         // A retry waiting out its backoff would restart video under the audio.
         miniPlayJob?.cancel()
+        miniWaiter.end()
         miniPlayer?.stop()
         miniPlayer?.clearMediaItems()
         com.iptvapp.service.AudioOnlyService.play(this, currentMiniUrl, currentMiniTitle, currentMiniServerIndex)
@@ -4847,6 +4906,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     private fun playMergedChannel(channel: com.iptvapp.data.local.entities.MergedChannelEntity) {
         stopMiniListening(resumeVideo = false)
         miniPlayJob?.cancel()
+        miniWaiter.end()
         miniRetryCount = 0
         miniPlayJob = lifecycleScope.launch {
             try {

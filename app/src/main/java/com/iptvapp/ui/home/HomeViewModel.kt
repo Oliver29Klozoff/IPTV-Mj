@@ -1442,7 +1442,10 @@ class HomeViewModel @Inject constructor(
                     val url = repository.getLiveStreamUrl(channel.streamId)
                     val alive = repository.checkStreamHealth(url)
                     _channelHealth.value = _channelHealth.value + (channel.streamId to alive)
-                    repository.recordChannelOutcome(channel.streamId, alive)
+                    // Offline, a failed check is the connection's, not the channel's.
+                    if (alive || !com.iptvapp.util.ConnectionGate.excused(appContext)) {
+                        repository.recordChannelOutcome(channel.streamId, alive)
+                    }
                 }
                 kotlinx.coroutines.delay(150)
             }
@@ -2856,8 +2859,10 @@ class HomeViewModel @Inject constructor(
     suspend fun findMoreReliableCopy(streamId: Int) = repository.findMoreReliableCopy(streamId)
 
     // Live-playback failover — see XtreamRepository.findFailoverChannel kdoc.
-    suspend fun findFailoverChannel(name: String, excludeServerIndex: Int) =
-        repository.findFailoverChannel(name, excludeServerIndex)
+    suspend fun findFailoverChannel(name: String, excludeServerIndex: Int, protectRecordings: Boolean = false) =
+        repository.findFailoverChannel(name, excludeServerIndex, protectRecordings)
+
+    suspend fun backupTargetAllowed(target: Int, from: Int) = repository.backupTargetAllowed(target, from, fresh = true)
 
     suspend fun getVodStreamUrl(streamId: Int, extension: String): String =
         repository.getVodStreamUrl(streamId, extension)

@@ -2581,6 +2581,28 @@ class XtreamRepository @Inject constructor(
             }
         }
 
+    /**
+     * May an automatic backup move playback from [from] onto provider [target]? This device's
+     * recordings running on [target] are read now; with any, the panel is asked fresh, and a
+     * missing answer keeps playback where it is (see BackupCapacity). Never moves a recording.
+     */
+    suspend fun backupTargetAllowed(target: Int, from: Int, fresh: Boolean = false): Boolean {
+        val recording = try {
+            db.recordingDao().recordingServerIndexesNow().count { it == target }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return false
+        }
+        if (target == from && recording == 0) return true
+        val playing = target != from && com.iptvapp.perf.AdaptivePerformance.playerStreamServer() == target
+        val limits = kotlinx.coroutines.withTimeoutOrNull(BACKUP_LIMITS_TIMEOUT_MS) {
+            accountLimits(target, forceRefresh = fresh || recording > 0 || playing)
+        }
+        return com.iptvapp.util.BackupCapacity.allows(
+            target, from, recording, limits?.maxConnections, limits?.activeConnections, limits?.isActive, playing,
+        )
+    }
+
     /** Raw credentials in, reachability out — doesn't require the server to be saved/configured
      * yet, unlike checkAllProviderHealth() below (which only knows about servers already in
      * prefs.getExtraServersWithNick()). This is what the Add/Edit Provider dialogs' "Test
@@ -3841,7 +3863,11 @@ class XtreamRepository @Inject constructor(
      * only used as a fallback, in original server-config order, when no scored primary candidate
      * exists or every primary candidate has no reliability history at all.
      * @return (serverIndex, streamId, name) of the best match, or null if no other provider has it. */
-    suspend fun findFailoverChannel(name: String, excludeServerIndex: Int): Triple<Int, Int, String>? {
+    suspend fun findFailoverChannel(
+        name: String,
+        excludeServerIndex: Int,
+        protectRecordings: Boolean = false,
+    ): Triple<Int, Int, String>? {
         val servers = allConfiguredServers().filter { it.serverIndex != excludeServerIndex }
         val primaryMatches = mutableListOf<Triple<Int, Int, String>>()
         val mergedMatches = mutableListOf<Triple<Int, Int, String>>()
@@ -3856,8 +3882,11 @@ class XtreamRepository @Inject constructor(
         }
         // Feed scores now cover every provider, so a merged copy with a clean record can beat a
         // flaky primary one. With no history anywhere, every copy ties and config order wins.
-        return rankFeeds(primaryMatches + mergedMatches).firstOrNull()
-            ?.let { Triple(it.serverIndex, it.streamId, it.name) }
+        val ranked = rankFeeds(primaryMatches + mergedMatches)
+        // Automatic failover skips accounts busy recording or at their limit (BackupCapacity).
+        val pick = if (!protectRecordings) ranked.firstOrNull()
+            else firstAllowed(ranked, excludeServerIndex)
+        return pick?.let { Triple(it.serverIndex, it.streamId, it.name) }
     }
 
     /**
@@ -4011,7 +4040,17 @@ class XtreamRepository @Inject constructor(
                     sameChannel(it.third, name)
             }
         }
-        rankFeeds(candidates).firstOrNull()?.takeIf { it.score >= MIN_BACKUP_SCORE }
+        firstAllowed(rankFeeds(candidates).filter { it.score >= MIN_BACKUP_SCORE }, currentServerIndex)
+    }
+
+    /** The best copy whose account can take it, asking each account at most once. */
+    private suspend fun firstAllowed(ranked: List<RankedFeed>, from: Int): RankedFeed? {
+        val asked = HashMap<Int, Boolean>()
+        for (feed in ranked) {
+            val ok = asked[feed.serverIndex] ?: backupTargetAllowed(feed.serverIndex, from).also { asked[feed.serverIndex] = it }
+            if (ok) return feed
+        }
+        return null
     }
 
     /**
@@ -4141,6 +4180,8 @@ class XtreamRepository @Inject constructor(
 
         /** A copy scoring below this has failed or stalled enough that it is not worth moving to. */
         const val MIN_BACKUP_SCORE = 35
+        /** A backup check waits this long for the panel, then counts as unknown. */
+        const val BACKUP_LIMITS_TIMEOUT_MS = 5_000L
 
         // recordFeedStart and recordFeedWatching read a row and write it back. Reports arrive from
         // separate coroutines (a start and the exit flush can land together), so they take turns.

@@ -1,5 +1,14 @@
 # IPTV App - Changelog
 
+## v8.60
+
+Steadier live TV when your internet drops, and recordings that backups can't interrupt.
+
+- **A dropped connection is no longer blamed on the channel.** When your own internet goes out, MKTV waits instead of marking channels as failing or jumping to another provider. It says it's waiting, then carries on with the same channel once you're back. Press OK or tap to retry at once. The Home mini player and picture-in-picture wait the same way.
+- **Recordings come first.** An automatic switch to a backup never uses a provider that needs its connection for a recording. If MKTV can't confirm there's a free stream, it leaves that provider alone and tries the next one. Movies and Multi-View follow the same rule.
+- **Why it switched:** after an automatic switch, a short reason stays with the player's controls until you pick something else.
+- **Fairer channel scores:** a channel that stops mid-show is now counted once on every backup path, and a brief rebuffer just after tuning no longer counts against it.
+
 ## v8.59
 
 Settings, simplified: the same settings, in clearer places. Nothing to set up again, and nothing changes just by opening Settings.

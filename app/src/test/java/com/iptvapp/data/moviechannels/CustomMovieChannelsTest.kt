@@ -80,6 +80,10 @@ class CustomMovieChannelsTest {
         prefs = PreferencesManager(context)
         runBlocking {
             prefs.saveCredentials("http://provider.test", "u", "p")
+            // Settings live in one DataStore per test process: a Kids profile left on by an earlier
+            // test would hide the restricted title before this test turns it on. Start from a
+            // grown-up profile, and wait until the in-memory copy the catalog reads has it too.
+            setKids(false)
             db.categoryDao().upsertCategories(listOf(
                 CategoryEntity("10", "Action", 0, "vod"),
                 CategoryEntity("30", "4K Action", 0, "vod"),
@@ -99,8 +103,20 @@ class CustomMovieChannelsTest {
         repository = XtreamRepository(api, db, prefs, client)
     }
 
+    /** Sets Kids safe mode and waits (bounded) for PrefsSnapshot, which kidsSafeModeNow reads. */
+    private suspend fun setKids(kids: Boolean) {
+        prefs.setActiveProfileKids(kids)
+        prefs.kidsSafeModeNow() // starts the snapshot if no one has yet
+        kotlinx.coroutines.withTimeout(5_000) {
+            com.iptvapp.data.local.PrefsSnapshot.awaitForTest {
+                (it[androidx.datastore.preferences.core.booleanPreferencesKey("profiles_active_kids")] ?: false) == kids
+            }
+        }
+    }
+
     @After
     fun tearDown() {
+        runBlocking { setKids(false) }
         db.close()
         context.filesDir.resolve("movie_channels").deleteRecursively()
     }
@@ -336,7 +352,7 @@ class CustomMovieChannelsTest {
         val m = mc()
         val c = m.saveCustom(def("v66", "v1").copy(categoryIds = listOf("66")))!!
         assertEquals(2, m.previewCustom(c, july).movies)
-        prefs.setActiveProfileKids(true)
+        setKids(true)
         val p = m.previewCustom(c, july)
         assertEquals(1, p.movies)
         assertFalse(p.sample.any { it.contains("Grown-ups") })
