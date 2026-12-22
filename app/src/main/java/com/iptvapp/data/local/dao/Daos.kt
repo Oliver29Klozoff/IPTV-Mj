@@ -402,7 +402,7 @@ interface VodDao {
     suspend fun dismissStaleContinueWatching(cutoffMs: Long)
     // Backs fetchVodStreams' preserve-across-refresh merge — same pattern
     // ChannelDao.getUserData() already uses for live channels.
-    @Query("SELECT streamId, isFavorite, watchedMs, durationMs FROM vod_streams")
+    @Query("SELECT streamId, isFavorite, watchedMs, durationMs, dismissedFromContinueWatching, lastWatchedAt FROM vod_streams")
     suspend fun getUserData(): List<VodUserData>
     // Rows the provider no longer returns. Chunked by the caller: SQLite bounds ~999 variables.
     // Only rows with nothing of the user's on them, checked here at delete time: a title favorited,
@@ -414,7 +414,10 @@ interface VodDao {
     suspend fun deleteStaleByIds(streamIds: List<Int>)
 }
 
-data class VodUserData(val streamId: Int, val isFavorite: Boolean, val watchedMs: Long, val durationMs: Long)
+data class VodUserData(
+    val streamId: Int, val isFavorite: Boolean, val watchedMs: Long, val durationMs: Long,
+    val dismissedFromContinueWatching: Boolean = false, val lastWatchedAt: Long = 0L,
+)
 
 @Dao
 interface SeriesDao {
@@ -490,7 +493,7 @@ interface SeriesDao {
     suspend fun getDurationMs(streamId: Int): Long
     // Backs fetchSeries' preserve-across-refresh merge — same pattern
     // ChannelDao.getUserData() already uses for live channels.
-    @Query("SELECT seriesId, isFavorite, watchedMs, durationMs, isHidden FROM series")
+    @Query("SELECT seriesId, isFavorite, watchedMs, durationMs, isHidden, dismissedFromContinueWatching, lastWatchedAt FROM series")
     suspend fun getUserData(): List<SeriesUserData>
     // Same rule as VodDao.deleteStaleByIds. Episode progress lives in episode_watched, not on the
     // series row, so a show with any watched or started episode keeps its row too.
@@ -596,7 +599,10 @@ interface SeriesDao {
     suspend fun dismissStaleContinueWatching(cutoffMs: Long)
 }
 
-data class SeriesUserData(val seriesId: Int, val isFavorite: Boolean, val watchedMs: Long, val durationMs: Long, val isHidden: Boolean = false)
+data class SeriesUserData(
+    val seriesId: Int, val isFavorite: Boolean, val watchedMs: Long, val durationMs: Long, val isHidden: Boolean = false,
+    val dismissedFromContinueWatching: Boolean = false, val lastWatchedAt: Long = 0L,
+)
 
 data class InProgressSeriesRow(
     @Embedded val series: SeriesEntity,

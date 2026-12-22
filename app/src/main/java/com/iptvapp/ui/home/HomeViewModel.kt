@@ -2694,9 +2694,8 @@ class HomeViewModel @Inject constructor(
     }
 
     // Dismiss just hides the row from Continue Watching — resume position is preserved, and the
-    // dismissal is cleared automatically the next time progress is saved (see
-    // VodDao.updateWatchProgress / EpisodeWatchedDao.saveProgress), so resuming playback brings
-    // the item right back.
+    // dismissal ends the next time it is watched, here or on a linked device (see WatchState), so
+    // resuming playback brings the item right back.
     fun dismissVodFromContinueWatching(streamId: Int) {
         viewModelScope.launch { repository.dismissVodFromContinueWatching(streamId) }
     }

@@ -68,6 +68,7 @@ object SetupCodec {
             put("progress", JSONArray(p.progress.map { g ->
                 JSONObject().put("k", g.kind.id).put("p", tagOut(p, g.provider)).put("i", g.id).put("n", g.name)
                     .put("w", g.watchedMs).put("d", g.durationMs).put("s", g.season).put("e", g.episode).put("at", g.watchedAt)
+                    .also { o -> g.mark?.let { o.put("x", it) } }
             }))
         }
     }
@@ -241,7 +242,9 @@ object SetupCodec {
         val e = (g.opt("e") as? Number)?.toInt()?.takeIf { it in 0..10_000 } ?: 0
         val at = (g.opt("at") as? Number)?.toLong()?.coerceAtLeast(0L) ?: 0L
         if (kind == ProgressKind.EPISODE && (s <= 0 && e <= 0)) return null
-        return ProgressItem(kind, tag(g.optString("p")), id, name, w, d, s, e, at)
+        // A mark that can't be read is left out: the item is then plain progress.
+        val mark = g.optString("x").takeIf { com.iptvapp.data.watch.WatchCodec.decode(it) != null }
+        return ProgressItem(kind, tag(g.optString("p")), id, name, w, d, s, e, at, mark)
     }
 
     private fun names(m: JSONObject?, keyShape: Regex, out: MutableMap<String, String>): Int {

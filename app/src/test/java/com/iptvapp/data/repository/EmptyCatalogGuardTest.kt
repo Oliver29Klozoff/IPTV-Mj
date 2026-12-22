@@ -10,6 +10,7 @@ import com.iptvapp.data.local.PreferencesManager
 import com.iptvapp.data.local.entities.SeriesEntity
 import com.iptvapp.data.local.entities.VodEntity
 import com.iptvapp.util.Resource
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -47,6 +48,7 @@ class EmptyCatalogGuardTest {
         context = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(context, IptvDatabase::class.java).allowMainThreadQueries().build()
         val prefs = PreferencesManager(context)
+        prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
         prefs.saveCredentials("http://provider.test", "u", "p")
         // The provider: answers each request from [answers] without touching the network.
         val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -86,6 +88,28 @@ class EmptyCatalogGuardTest {
 
     private suspend fun storeShows(count: Int) =
         db.seriesDao().upsertSeries((1..count).map { SeriesEntity(it, "Show $it", null, null, null, null, "1") })
+
+    /** v8.61: a refresh rebuilds every row, and used to forget what was removed and when things were watched. */
+    @Test
+    fun aRefreshKeepsRemovalsPlacesAndProgressThatCameFirst() = runBlocking {
+        storeMovies(3); storeShows(2)
+        repository.saveVodProgress(1, 600_000L, 1_200_000L)
+        repository.saveVodProgress(2, 300_000L, 1_200_000L)
+        repository.dismissVodFromContinueWatching(1)
+        repository.saveEpisodeProgress(1, 1, 1, 60_000L, 1_200_000L)
+        repository.dismissSeriesFromContinueWatching(1)
+        // Synced from another device before this movie was in the list here.
+        repository.saveVodProgress(9, 480_000L, 1_200_000L)
+        val watchedAt = db.vodDao().getVodByStreamId(2)!!.lastWatchedAt
+        answers["get_vod_streams"] = 200 to movieJson(1..9)
+        answers["get_series"] = 200 to showJson(1..2)
+        repository.fetchVodStreams(); repository.fetchSeries()
+        assertEquals("removed, with its place", listOf(true, 600_000L), db.vodDao().getVodByStreamId(1)!!.let { listOf(it.dismissedFromContinueWatching, it.watchedMs) })
+        assertEquals(watchedAt, db.vodDao().getVodByStreamId(2)!!.lastWatchedAt)
+        assertEquals(480_000L, db.vodDao().getVodByStreamId(9)!!.watchedMs)
+        assertEquals(setOf(2, 9), db.vodDao().getInProgressVodRecent(20).map { it.streamId }.toSet())
+        assertEquals(emptyList<Int>(), repository.getInProgressSeries().first().map { it.series.seriesId })
+    }
 
     @Test
     fun aLargeMovieCatalogSurvivesAnEmptyResponse() = runBlocking {

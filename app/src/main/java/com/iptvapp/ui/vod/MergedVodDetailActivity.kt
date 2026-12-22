@@ -95,7 +95,7 @@ class MergedVodDetailActivity : com.iptvapp.ui.MktvActivity() {
                 binding.btnClearProgress.visibility = View.VISIBLE
                 binding.btnClearProgress.setOnClickListener {
                     lifecycleScope.launch {
-                        repository.saveMergedVodProgress(serverIndex, streamId, 0L, 0L)
+                        repository.clearVodProgress(serverIndex, streamId)
                         binding.progressVod.visibility = View.GONE
                         binding.btnPlay.text = "▶  Play"
                         binding.btnClearProgress.visibility = View.GONE

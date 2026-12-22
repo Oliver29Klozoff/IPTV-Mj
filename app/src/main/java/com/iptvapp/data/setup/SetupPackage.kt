@@ -87,6 +87,8 @@ data class ProgressItem(
     val season: Int = 0,
     val episode: Int = 0,
     val watchedAt: Long = 0L,
+    /** Which viewing or choice this is (WatchCodec), so a copy never undoes a newer one. Null from before v8.61. */
+    val mark: String? = null,
 )
 
 /**

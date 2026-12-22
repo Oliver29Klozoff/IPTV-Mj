@@ -45,6 +45,8 @@ class XtreamRepository @Inject constructor(
     private val xmltvGuideWriter = XmltvGuideWriter(db)
     private val xmltvEpgRefresh = XmltvEpgRefresh(xmltvGuideWriter)
     private val primaryCatalog = PrimaryCatalogRefresh(db)
+    /** Every change to watch progress goes through here, so linked devices can agree on it. */
+    val watch = com.iptvapp.data.watch.WatchStore(db, prefs)
 
     private suspend fun creds() = prefs.credentials.first()
 
@@ -324,6 +326,7 @@ class XtreamRepository @Inject constructor(
             clearMergedProviderData(-1)
         } else {
             prefs.saveCredentials(url, user, pass)
+            watch.accountMoved(accountOf(old.serverUrl, old.username), accountOf(url, user))
         }
         return otherAccount || url != old.serverUrl
     }
@@ -338,7 +341,10 @@ class XtreamRepository @Inject constructor(
         servers[index] = listOf(url, user, pass, nick, epgUrl) + old.drop(5)
         prefs.saveExtraServersWithNick(servers)
         if (user != old[1]) clearMergedProviderData(index)
+        else watch.accountMoved(accountOf(old[0], old[1]), accountOf(url, user))
     }
+
+    private fun accountOf(url: String, user: String) = com.iptvapp.handoff.AppHandoffCatalog.identity(url, user)
 
     /** Held while live categories are written and while a provider switch clears and saves the
      * new login, so categories downloaded for the old login can't land after the switch. */
@@ -953,7 +959,9 @@ class XtreamRepository @Inject constructor(
                         added = item.added,
                         isFavorite = prev?.isFavorite ?: false,
                         watchedMs = prev?.watchedMs ?: 0L,
-                        durationMs = prev?.durationMs ?: 0L
+                        durationMs = prev?.durationMs ?: 0L,
+                        dismissedFromContinueWatching = prev?.dismissedFromContinueWatching ?: false,
+                        lastWatchedAt = prev?.lastWatchedAt ?: 0L
                     )
                 }, onProgress)
                 // Pending favorites are wiped when their owner is not the current login. A refresh
@@ -962,6 +970,8 @@ class XtreamRepository @Inject constructor(
                     throw CatalogRefreshSuperseded()
                 }
                 applyPendingPrimaryVodFavorites()
+                // Progress that came before its movie did, or was saved while this was writing.
+                watch.showWaiting()
                 prefs.updateLauncherAvailability(c, "movie", list.asSequence().map { it.streamId }, db.vodDao().getInProgressVodRecent(20).map { it.streamId })
                 logCatalogTiming("vod", list.size, startMs, fetchedMs)
                 list
@@ -1489,7 +1499,9 @@ class XtreamRepository @Inject constructor(
                         isFavorite = prev?.isFavorite ?: false,
                         watchedMs = prev?.watchedMs ?: 0L,
                         durationMs = prev?.durationMs ?: 0L,
-                        isHidden = prev?.isHidden ?: false
+                        isHidden = prev?.isHidden ?: false,
+                        dismissedFromContinueWatching = prev?.dismissedFromContinueWatching ?: false,
+                        lastWatchedAt = prev?.lastWatchedAt ?: 0L
                     )
                 }, onProgress)
                 // Same as movies: do not consume pending series favorites after this refresh lost its turn.
@@ -1497,6 +1509,7 @@ class XtreamRepository @Inject constructor(
                     throw CatalogRefreshSuperseded()
                 }
                 applyPendingPrimarySeriesFavorites()
+                watch.showWaiting()
                 prefs.updateLauncherAvailability(c, "series", list.asSequence().map { it.seriesId }, db.seriesDao().launcherRecent().map { it.seriesId })
                 logCatalogTiming("series", list.size, startMs, fetchedMs)
                 list
@@ -1975,9 +1988,17 @@ class XtreamRepository @Inject constructor(
     fun getEpgForStream(streamId: Int): Flow<List<EpgEntity>> =
         db.epgDao().getEpgForStream(streamId)
 
-    suspend fun saveVodProgress(streamId: Int, watchedMs: Long, durationMs: Long) {
-        db.vodDao().updateWatchProgress(streamId, watchedMs, durationMs)
+    /** Watched up to here just now. A player keeps its own WatchBase from the start instead. */
+    private suspend fun viewedNow(target: com.iptvapp.data.watch.WatchTarget, watchedMs: Long, durationMs: Long) {
+        watch.saveViewing(watch.begin(target), watchedMs, durationMs, watch.owner.now())
     }
+
+    suspend fun saveVodProgress(streamId: Int, watchedMs: Long, durationMs: Long) =
+        viewedNow(com.iptvapp.data.watch.WatchTarget.Movie(-1, streamId), watchedMs, durationMs)
+
+    /** Clear Progress: back to not started, here and (after the next sync) on linked devices. */
+    suspend fun clearVodProgress(serverIndex: Int, streamId: Int) =
+        watch.clear(com.iptvapp.data.watch.WatchTarget.Movie(serverIndex, streamId))
 
     suspend fun getVodProgress(streamId: Int): Pair<Long, Long> {
         val watched = db.vodDao().getWatchedMs(streamId) ?: 0L
@@ -1995,14 +2016,8 @@ class XtreamRepository @Inject constructor(
         return Pair(watched, duration)
     }
 
-    suspend fun saveEpisodeProgress(seriesId: Int, season: Int, episode: Int, watchedMs: Long, durationMs: Long) {
-        db.episodeWatchedDao().saveProgress(seriesId, season, episode, watchedMs, durationMs)
-        runCatching { prefs.rememberLauncherEpisode(creds(), seriesId, season, episode) }
-        // getInProgressSeries() is actually driven by episode_watched rows (see its own kdoc),
-        // not series.watchedMs/durationMs — but series.lastWatchedAt is what
-        // ContinueWatchingCleanupWorker checks for staleness, so it needs to be touched here too.
-        db.seriesDao().touchLastWatched(seriesId)
-    }
+    suspend fun saveEpisodeProgress(seriesId: Int, season: Int, episode: Int, watchedMs: Long, durationMs: Long) =
+        viewedNow(com.iptvapp.data.watch.WatchTarget.Episode(seriesId, season, episode), watchedMs, durationMs)
 
     suspend fun getEpisodeProgress(seriesId: Int, season: Int, episode: Int): Pair<Long, Long> {
         val watched = db.episodeWatchedDao().getWatchedMs(seriesId, season, episode) ?: 0L
@@ -2056,8 +2071,8 @@ class XtreamRepository @Inject constructor(
 
     fun getInProgressVod(): Flow<List<VodEntity>> = db.vodDao().getInProgressVod()
     fun getInProgressSeries(): Flow<List<com.iptvapp.data.local.dao.InProgressSeriesRow>> = db.seriesDao().getInProgressSeries()
-    suspend fun dismissVodFromContinueWatching(streamId: Int) = db.vodDao().dismissFromContinueWatching(streamId)
-    suspend fun dismissSeriesFromContinueWatching(seriesId: Int) = db.seriesDao().dismissFromContinueWatching(seriesId)
+    suspend fun dismissVodFromContinueWatching(streamId: Int) = watch.removeFromRow(com.iptvapp.data.watch.WatchTarget.Movie(-1, streamId))
+    suspend fun dismissSeriesFromContinueWatching(seriesId: Int) = watch.removeFromRow(com.iptvapp.data.watch.WatchTarget.Series(seriesId))
 
     fun getWatchHistoryVod(): Flow<List<VodEntity>> = db.vodDao().getWatchHistoryVod()
     fun getWatchHistoryEpisodes(): Flow<List<com.iptvapp.data.local.dao.WatchedEpisodeRow>> = db.episodeWatchedDao().getWatchHistoryEpisodes()
@@ -3327,6 +3342,7 @@ class XtreamRepository @Inject constructor(
             }
             db.mergedVodDao().upsertAll(results)
             applyPendingMergedVodRestoreData(servers)
+            watch.showWaiting()
         }
         errors
     } }
@@ -3360,9 +3376,8 @@ class XtreamRepository @Inject constructor(
         streamIds.chunked(500).forEach { db.mergedVodDao().bulkSetHidden(serverIndex, it) }
     }
 
-    suspend fun saveMergedVodProgress(serverIndex: Int, streamId: Int, watchedMs: Long, durationMs: Long) {
-        db.mergedVodDao().updateWatchProgress(serverIndex, streamId, watchedMs, durationMs)
-    }
+    suspend fun saveMergedVodProgress(serverIndex: Int, streamId: Int, watchedMs: Long, durationMs: Long) =
+        viewedNow(com.iptvapp.data.watch.WatchTarget.Movie(serverIndex, streamId), watchedMs, durationMs)
 
     suspend fun getMergedVodProgress(serverIndex: Int, streamId: Int): Pair<Long, Long> {
         val watched = db.mergedVodDao().getWatchedMs(serverIndex, streamId) ?: 0L

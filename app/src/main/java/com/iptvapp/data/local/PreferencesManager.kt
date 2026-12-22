@@ -113,6 +113,14 @@ class PreferencesManager @Inject constructor(
         context.getSharedPreferences("launcher_missing", 0).edit().putStringSet(launcherMissingKey(credentials, kind), missing.take(1000).map { it.toString() }.toSet()).apply()
         com.iptvapp.tv.TvHomeIntegration.request()
     }
+    /**
+     * This device in watch progress (WatchState.device): random, only breaks exact ties. Kept apart
+     * from the settings so no backup or setup copy gives two devices the same one.
+     */
+    fun watchDeviceId(): String = context.getSharedPreferences("watch_device", Context.MODE_PRIVATE).let { p ->
+        p.getString("id", null) ?: java.util.UUID.randomUUID().toString().filter { it != '-' }.take(10).also { p.edit().putString("id", it).apply() }
+    }
+
     fun rememberLauncherEpisode(credentials: ServerCredentials, id: Int, season: Int, episode: Int) {
         com.iptvapp.tv.LauncherEpisodeCache.remember(context, credentials, id, season, episode)
     }
