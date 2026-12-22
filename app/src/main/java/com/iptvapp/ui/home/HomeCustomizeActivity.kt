@@ -106,7 +106,7 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
                     return@setOnClickListener
                 }
                 change { HomeLayout.setShowHomeTab(it, show) }
-                if (!show) Toast.makeText(this, "Home is hidden from the sidebar. Personalize MKTV is in Settings → Personalize.", Toast.LENGTH_LONG).show()
+                if (!show) Toast.makeText(this, "Home is hidden from the sidebar. Personalize MKTV is in Settings → Personalization.", Toast.LENGTH_LONG).show()
             }
             // The rest of the sidebar: its order and which entries show.
             binding.btnCustomizeSidebar.visibility = View.VISIBLE

@@ -100,6 +100,7 @@ object SetupSettings {
         i("sports_mode", P, "Sports mode", 0, 10),
         i("picture_mode", P, "Picture mode", 0, 20),
         b("extra_buffering_enabled", P, "Extra buffering"),
+        id("extra_buffering_mode", P, "Extra buffering (Auto, On or Off)"),
         b("auto_backup_feed", P, "Switch to a backup feed"),
         b("pip_enabled", P, "Picture-in-picture"),
         b("pre_warm_on_focus", P, "Start channels early"),

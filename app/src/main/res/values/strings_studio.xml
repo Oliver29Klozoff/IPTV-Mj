@@ -25,7 +25,7 @@
     <string name="studio_preview_heading">Live preview</string>
     <string name="studio_theme_heading">Base theme</string>
     <string name="studio_accent_heading">Accent</string>
-    <string name="studio_accent_more">More colors in Settings → Personalize: your own color.</string>
+    <string name="studio_accent_more">More colors in Settings → Personalization: your own color.</string>
     <string name="studio_theme_saved">%1$s · %2$s</string>
 
     <!-- Remote & Navigation -->

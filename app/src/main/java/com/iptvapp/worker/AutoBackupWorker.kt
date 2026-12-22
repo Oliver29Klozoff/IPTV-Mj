@@ -72,7 +72,11 @@ class AutoBackupWorker @AssistedInject constructor(
                 put("dv7FallbackEnabled", prefs.dv7FallbackEnabled.first())
                 put("audioPassthroughFallbackEnabled", prefs.audioPassthroughFallbackEnabled.first())
                 put("autoplayNextEpisodeEnabled", prefs.autoplayNextEpisodeEnabled.first())
-                put("extraBufferingEnabled", prefs.extraBufferingEnabled.first())
+                // The saved choice, not the session's effective value (Auto may be boosted right now).
+                prefs.extraBufferingMode.first().let { mode ->
+                    put("extraBufferingEnabled", com.iptvapp.data.local.ExtraBuffering.legacyFor(mode))
+                    put("extraBufferingMode", mode)
+                }
                 put("autoBackupFeed", prefs.autoBackupFeed.first())
                 put("combineDuplicates", prefs.combineDuplicates.first())
                 put("sportsPreferredNetworks", prefs.sportsPreferredNetworks.first())

@@ -138,7 +138,7 @@
     <!-- Settings → Accessibility (AccessibilitySettings) -->
     <string name="a11y_group_title">Accessibility</string>
     <string name="a11y_senior_title">High-Visibility / Senior Mode</string>
-    <string name="a11y_senior_desc">Text 30% bigger, the channel banner and player controls stay on screen longer (6.5 s and 12 s), a bold 4 dp focus outline on TV, bigger cards and bigger buttons to tap.</string>
+    <string name="a11y_senior_desc">Keeps every screen of Full MKTV and makes it easier to see: text 30% bigger, the channel banner and player controls stay on screen longer (6.5 s and 12 s), a bold 4 dp focus outline on TV, bigger cards and bigger buttons to tap. Easy Mode (above) is the simpler home instead; you can use both.</string>
     <string name="a11y_senior_on">High-Visibility mode on</string>
     <string name="a11y_senior_off">High-Visibility mode off</string>
     <string name="a11y_text_size_title">Text size</string>

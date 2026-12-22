@@ -126,7 +126,9 @@ class PreferencesManager @Inject constructor(
     fun subtitlesEnabledNow() = PrefsSnapshot.read(context, readSubtitlesEnabled)
     fun preferredAudioLanguageNow() = PrefsSnapshot.read(context, readPreferredAudioLanguage)
     fun preferredSubtitleLanguageNow() = PrefsSnapshot.read(context, readPreferredSubtitleLanguage)
+    /** Whether the next player builds with the bigger buffer: On, or Auto during a session boost. */
     fun extraBufferingEnabledNow() = PrefsSnapshot.read(context, readExtraBufferingEnabled)
+    fun extraBufferingModeNow() = PrefsSnapshot.read(context, readExtraBufferingMode)
     fun autoBackupFeedNow() = PrefsSnapshot.read(context, readAutoBackupFeed)
     fun smartChannelDisplayNow() = PrefsSnapshot.read(context, readSmartChannelDisplay)
     fun smartAutoBackupNow() = PrefsSnapshot.read(context, readSmartAutoBackup)
@@ -178,7 +180,8 @@ class PreferencesManager @Inject constructor(
     private val readTunneledPlaybackEnabled = { p: Preferences -> p[Keys.TUNNELED_PLAYBACK_ENABLED] ?: false }
     private val readDv7FallbackEnabled = { p: Preferences -> p[Keys.DV7_FALLBACK_ENABLED] ?: false }
     private val readAudioPassthroughFallbackEnabled = { p: Preferences -> p[Keys.AUDIO_PASSTHROUGH_FALLBACK_ENABLED] ?: false }
-    private val readExtraBufferingEnabled = { p: Preferences -> p[Keys.EXTRA_BUFFERING_ENABLED] ?: true }
+    private val readExtraBufferingMode = { p: Preferences -> ExtraBuffering.resolve(p[Keys.EXTRA_BUFFERING_MODE], p[Keys.EXTRA_BUFFERING_ENABLED]) }
+    private val readExtraBufferingEnabled = { p: Preferences -> ExtraBuffering.effective(readExtraBufferingMode(p)) }
     private val readAutoBackupFeed = { p: Preferences -> p[Keys.AUTO_BACKUP_FEED] ?: true }
     private val readCombineDuplicates = { p: Preferences -> p[Keys.COMBINE_DUPLICATES] ?: true }
     private val readSmartChannelDisplay = { p: Preferences -> p[Keys.SMART_CHANNEL_DISPLAY] ?: com.iptvapp.util.SmartChannels.DISPLAY_OFF }
@@ -380,6 +383,8 @@ class PreferencesManager @Inject constructor(
         val INTERACTIVE_SCREENSAVER = stringPreferencesKey("interactive_screensaver")
         val SILENT_SELF_UPDATE_ENABLED = booleanPreferencesKey("silent_self_update_enabled")
         val EXTRA_BUFFERING_ENABLED = booleanPreferencesKey("extra_buffering_enabled")
+        // v8.59: Auto / On / Off. Absent means the boolean above decides (see ExtraBuffering.resolve).
+        val EXTRA_BUFFERING_MODE = stringPreferencesKey("extra_buffering_mode")
         // Move a live channel that keeps stalling to another provider's copy of it. On by default.
         val AUTO_BACKUP_FEED = booleanPreferencesKey("auto_backup_feed")
         // One row per channel in category lists; see DuplicateChannels. On by default.
@@ -591,7 +596,17 @@ class PreferencesManager @Inject constructor(
     val extraBufferingEnabled: Flow<Boolean> = context.dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map(readExtraBufferingEnabled)
-    suspend fun setExtraBufferingEnabled(v: Boolean) = context.dataStore.edit { it[Keys.EXTRA_BUFFERING_ENABLED] = v }
+    /** Pre-v8.59 callers and backups: true is On, false is Off. */
+    suspend fun setExtraBufferingEnabled(v: Boolean) = setExtraBufferingMode(if (v) ExtraBuffering.ON else ExtraBuffering.OFF)
+    val extraBufferingMode: Flow<String> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map(readExtraBufferingMode)
+    /** The person's choice. The old boolean is kept in step for older readers. */
+    suspend fun setExtraBufferingMode(mode: String) = context.dataStore.edit {
+        val m = ExtraBuffering.resolve(mode, null)
+        it[Keys.EXTRA_BUFFERING_MODE] = m
+        it[Keys.EXTRA_BUFFERING_ENABLED] = ExtraBuffering.legacyFor(m)
+    }
     val autoBackupFeed: Flow<Boolean> = context.dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map(readAutoBackupFeed)

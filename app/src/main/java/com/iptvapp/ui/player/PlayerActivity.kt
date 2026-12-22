@@ -4212,35 +4212,26 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         refreshTimeshiftUi()
     }
 
-    // Global (not per-server) — if this network/provider is stalling repeatedly in the same
-    // viewing session, turning on the bigger buffer profile automatically saves a trip to
-    // Settings after the fact. Only escalates once per session and only if it isn't already
-    // on; the new profile applies starting with the next player rebuild (retry/channel
-    // change), not instantly, since DefaultLoadControl is fixed at ExoPlayer construction.
+    // Extra buffering on Auto: when this network or provider keeps stalling in one session, the
+    // next player builds with the bigger buffer, for the rest of this session only. The saved
+    // choice is never written here, so an explicit On or Off stays exactly as the person set it
+    // (before v8.59 this wrote Extra Buffering back on). Applies from the next player build
+    // (retry or channel change), since DefaultLoadControl is fixed at ExoPlayer construction.
     private val stallTimestamps = mutableListOf<Long>()
-    private var autoEnabledExtraBuffering = false
 
     private fun noteStallEvent() {
-        if (autoEnabledExtraBuffering) return
-        val now = System.currentTimeMillis()
-        stallTimestamps.add(now)
-        stallTimestamps.removeAll { now - it > 120_000L }
-        if (stallTimestamps.size < 3) return
-        autoEnabledExtraBuffering = true
-        lifecycleScope.launch {
-            if (!prefs.extraBufferingEnabled.first()) {
-                prefs.setExtraBufferingEnabled(true)
-                com.iptvapp.IptvApplication.logPlaybackEvent(
-                    applicationContext,
-                    "AUTO-ENABLED extra buffering after ${stallTimestamps.size} stalls in 2min: streamId=$streamId url=$streamUrl"
-                )
-                Toast.makeText(
-                    applicationContext,
-                    "Repeated stalls detected — enabled Extra Buffering for future streams",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
+        val mode = prefs.extraBufferingModeNow()
+        if (!com.iptvapp.data.local.ExtraBuffering.shouldBoost(mode, stallTimestamps, System.currentTimeMillis())) return
+        com.iptvapp.data.local.ExtraBuffering.sessionBoost = true
+        com.iptvapp.IptvApplication.logPlaybackEvent(
+            applicationContext,
+            "AUTO extra buffering for this session after ${stallTimestamps.size} stalls in 2min: streamId=$streamId"
+        )
+        Toast.makeText(
+            applicationContext,
+            "Repeated stalls: using extra buffering for now (Settings unchanged)",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     /** Media3's HttpDataSource surfaces a rejected/kicked connection as a plain bad-HTTP-status
