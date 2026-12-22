@@ -1,7 +1,7 @@
 {
-  "versionCode": 697,
-  "versionName": "8.59",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.59/MKTV.apk",
-  "apkSha256": "b89d1c55594ebfcf198110505003135a733d529ea6c08007a5f916a6a0cc6daf",
-  "changelog": "Simpler Settings: eight clear sections, with rarely used options in Advanced. Extra buffering is now Auto, On or Off, and Off stays off even after stalls. Duplicate channels and device transfer options are explained in one place. Nothing to set up again."
+  "versionCode": 698,
+  "versionName": "8.60",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.60/MKTV.apk",
+  "apkSha256": "3536aee60f70de701ec90bd6576e0d4b413a63485d655a7a8bd6039f061dad61",
+  "changelog": "Steadier live TV: when your own internet drops, MKTV waits and carries on with the same channel instead of blaming it or switching provider. Automatic backups never take a connection a recording needs. After an automatic switch, the player controls say why."
 }
