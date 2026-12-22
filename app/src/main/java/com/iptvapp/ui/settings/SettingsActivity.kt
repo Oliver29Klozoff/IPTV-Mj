@@ -1151,7 +1151,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
     private fun setupBaseThemePicker() {
         com.iptvapp.ui.theme.ThemePicker.buildBaseThemes(
             binding.baseThemeRow, currentBaseTheme,
-            com.iptvapp.ui.theme.ThemePicker.accentOf(currentAccentColor, currentAccentColorEnd)
+            com.iptvapp.ui.theme.ThemePicker.accentOf(currentAccentColor, currentAccentColorEnd),
+            com.iptvapp.data.theme.AppBaseTheme.offered(prefs.interfaceModeNow())
         ) { theme ->
             if (theme == currentBaseTheme) return@buildBaseThemes
             currentBaseTheme = theme
@@ -1159,7 +1160,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             com.iptvapp.util.ThemeEngine.apply(this, binding.root, theme)
             setupBaseThemePicker()
             // The rebuilt cards replace the focused one: keep the remote on the new choice.
-            binding.baseThemeRow.getChildAt(com.iptvapp.data.theme.AppBaseTheme.entries.indexOf(theme))?.requestFocus()
+            binding.baseThemeRow.getChildAt(com.iptvapp.data.theme.AppBaseTheme.offered(prefs.interfaceModeNow()).indexOf(theme))?.requestFocus()
         }
         paintThemePreview()
     }
@@ -5114,11 +5115,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             // so restoring onto a new device silently reset all of these to defaults instead of
             // "get back to exactly how I had it." No security reason to exclude any of these
             // (unlike Trakt/GitHub tokens below, which are live credentials).
-            put("accentColor", prefs.accentColor.first())
-            put("accentColorEnd", prefs.accentColorEnd.first())
-            put("baseTheme", prefs.baseTheme.first().id)
-            // Older builds read only this: on for OLED Pure Black, the closest they have.
-            put("amoledBlack", prefs.baseTheme.first() == com.iptvapp.data.theme.AppBaseTheme.OLED_BLACK)
+            prefs.putLook(this)
             put("cardDensity", prefs.cardDensity.first().id)
             prefs.accessibility.first().let { a ->
                 put("seniorMode", a.seniorMode)
@@ -5443,17 +5440,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         if (json.has("showSeries")) prefs.setShowSeries(json.optBoolean("showSeries", true))
         if (json.has("showWatching")) prefs.setShowWatching(json.optBoolean("showWatching", true))
         if (json.has("showProviders")) prefs.setShowProviders(json.optBoolean("showProviders", false))
-        json.optString("accentColor", "").takeIf { it.isNotEmpty() }?.let { start ->
-            val end = json.optString("accentColorEnd", "")
-            if (end.isNotEmpty()) prefs.setAccentGradient(start, end) else prefs.setAccentColor(start)
-        }
-        if (json.has("baseTheme")) {
-            prefs.setBaseTheme(com.iptvapp.data.theme.AppBaseTheme.fromId(json.optString("baseTheme")))
-        } else if (json.optBoolean("amoledBlack", false)) {
-            // A backup from before base themes: AMOLED black on is OLED Pure Black. Off leaves the
-            // theme as it is (off was the plain default, which no longer exists as its own look).
-            prefs.setBaseTheme(com.iptvapp.data.theme.AppBaseTheme.OLED_BLACK)
-        }
+        // Interface, accent and base theme.
+        prefs.restoreLook(json)
         // Card size (Customize Home, or Senior Mode's Expanded), then the four accessibility settings
         // and the size Senior Mode puts back when it goes off.
         json.optString("cardDensity", "").takeIf { it.isNotEmpty() }?.let {

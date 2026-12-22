@@ -801,6 +801,7 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
      */
     private fun setupLook() {
         theme = prefs.baseThemeNow()
+        interfaceMode = prefs.interfaceModeNow()
         lifecycleScope.launch {
             accentStart = com.iptvapp.util.AccentColors.validOr(prefs.accentColor.first(), com.iptvapp.util.AccentColors.DEFAULT_HEX)
             accentEnd = com.iptvapp.util.AccentColors.validOr(prefs.accentColorEnd.first(), "")
@@ -810,11 +811,35 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
         renderLook(focus = null)
     }
 
+    private var interfaceMode = com.iptvapp.data.theme.InterfaceMode.CLASSIC
+
+    /** Interface: one card each for Classic and Cinematic, saved as it is pressed. Nothing else changes. */
+    private fun renderInterface(accent: com.iptvapp.util.RackAccent.Accent, focus: com.iptvapp.data.theme.InterfaceMode?) {
+        com.iptvapp.ui.theme.ThemePicker.buildInterface(binding.studioInterface, interfaceMode, accent) { picked ->
+            if (picked == interfaceMode) return@buildInterface
+            interfaceMode = picked
+            lifecycleScope.launch(NonCancellable) {
+                prefs.setInterfaceMode(picked)
+                // The theme and accent shown here can follow it, when neither was ever chosen.
+                theme = prefs.baseTheme.first()
+                accentStart = com.iptvapp.util.AccentColors.validOr(prefs.accentColor.first(), com.iptvapp.util.AccentColors.DEFAULT_HEX)
+                if (isDestroyed) return@launch
+                com.iptvapp.util.ThemeEngine.apply(this@HomeCustomizeActivity, binding.root, theme)
+                renderLook(focus = picked)
+                paintTabs()
+                refreshSummary()
+            }
+        }
+        focus?.let { binding.studioInterface.getChildAt(it.ordinal)?.requestFocus() }
+    }
+
     /** Rebuilds the theme cards and accent chips (focus back on [focus]'s replacement) and the sample. */
     private fun renderLook(focus: Any?) {
         val accent = com.iptvapp.ui.theme.ThemePicker.accentOf(accentStart, accentEnd)
+        renderInterface(accent, focus as? com.iptvapp.data.theme.InterfaceMode)
         val themes = binding.studioThemes
-        com.iptvapp.ui.theme.ThemePicker.buildBaseThemes(themes, theme, accent) { picked ->
+        val offered = com.iptvapp.data.theme.AppBaseTheme.offered(interfaceMode)
+        com.iptvapp.ui.theme.ThemePicker.buildBaseThemes(themes, theme, accent, offered) { picked ->
             if (picked == theme) return@buildBaseThemes
             theme = picked
             com.iptvapp.util.ThemeEngine.apply(this, binding.root, picked)
@@ -837,7 +862,7 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
         // The rebuilt cards and chips replace the focused one: keep the remote on the new choice.
         when (focus) {
             is com.iptvapp.data.theme.AppBaseTheme ->
-                themes.getChildAt(com.iptvapp.data.theme.AppBaseTheme.entries.indexOf(focus))?.requestFocus()
+                themes.getChildAt(offered.indexOf(focus))?.requestFocus()
             is com.iptvapp.data.theme.ThemePalette.AccentPreset ->
                 (accents.getChildAt(0) as? ViewGroup)?.getChildAt(
                     com.iptvapp.data.theme.ThemePalette.PRESET_ACCENTS.indexOf(focus)

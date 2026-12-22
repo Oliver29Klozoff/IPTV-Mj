@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:orientation="vertical"
+    android:paddingTop="8dp">
+
+    <TextView
+        android:id="@+id/cineRowTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:fontFamily="@font/barlow_semibold"
+        android:paddingStart="48dp"
+        android:paddingEnd="48dp"
+        android:textSize="18sp" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/cineRowCards"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:paddingStart="48dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="48dp"
+        android:paddingBottom="6dp"
+        android:scrollbars="none" />
+
+    <!-- A row kept while empty (Smart Rows), or Customize Home at the end. -->
+    <TextView
+        android:id="@+id/cineRowHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="48dp"
+        android:layout_marginBottom="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="@font/barlow_medium"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:paddingHorizontal="20dp"
+        android:textSize="16sp"
+        android:visibility="gone" />
+</LinearLayout>

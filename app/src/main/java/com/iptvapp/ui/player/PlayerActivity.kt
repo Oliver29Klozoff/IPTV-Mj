@@ -98,6 +98,9 @@ import javax.inject.Inject
 private const val ONE_STREAM_TRIP_MS = 15_000L
 private const val ONE_STREAM_STALL_MS = 8_000L
 
+/** True when Resume was the button pressed to open the player, so it doesn't ask "Resume or start over?" again. */
+const val EXTRA_RESUME_CHOSEN = "resume_chosen"
+
 @AndroidEntryPoint
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.ScreensaverGate.Never, com.iptvapp.remote.RemoteControlHooks.Tuner,
@@ -871,7 +874,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             if (bedtime > 0L && savedInstanceState == null) armSleepTimer((bedtime - System.currentTimeMillis()).coerceAtLeast(1_000L))
         }
         // Only when it was just opened: coming back to it carries on without asking again.
-        else if (isVod && resumePositionMs > 0L && handoffTx == null && savedInstanceState == null) showResumeDialog()
+        // Nor when Resume was the button pressed to get here (Cinematic Home).
+        else if (isVod && resumePositionMs > 0L && handoffTx == null && savedInstanceState == null &&
+            !intent.getBooleanExtra(EXTRA_RESUME_CHOSEN, false)) showResumeDialog()
     }
 
     /** The tune banner for a Movie Channel: its number and name, the title and how far in it is. */

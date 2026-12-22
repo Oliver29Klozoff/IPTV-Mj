@@ -265,7 +265,9 @@ class SmartHomeAdapter(
 
     private object CardDiff : DiffUtil.ItemCallback<HomeCard>() {
         override fun areItemsTheSame(a: HomeCard, b: HomeCard) = a.hit == b.hit
-        override fun areContentsTheSame(a: HomeCard, b: HomeCard) = a == b
+        // These cards don't show the Cinematic Home's numbers: a change in them redraws nothing here.
+        override fun areContentsTheSame(a: HomeCard, b: HomeCard) =
+            a.copy(remainingMs = null, airProgress = null) == b.copy(remainingMs = null, airProgress = null)
     }
 
     companion object {

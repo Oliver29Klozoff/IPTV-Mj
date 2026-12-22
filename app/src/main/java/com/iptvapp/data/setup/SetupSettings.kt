@@ -43,6 +43,7 @@ object SetupSettings {
     val all: List<Setting> = listOf(
         Setting("accent_color", Type.COLOR, A, "Accent colour"),
         Setting("accent_color_end", Type.COLOR, A, "Accent gradient"),
+        id("interface_mode", A, "Classic or Cinematic"),
         id("app_base_theme", A, "Theme"),
         b("amoled_black", A, "Pure black (older MKTV)"),
         id("home_card_density", A, "Card size"),

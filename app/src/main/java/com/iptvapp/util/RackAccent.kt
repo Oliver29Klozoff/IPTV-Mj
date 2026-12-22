@@ -39,10 +39,14 @@ object RackAccent {
 
     private const val DEFAULT_ACCENT = 0xFF06B6D4.toInt()
 
-    suspend fun load(prefs: PreferencesManager): Accent {
-        val start = runCatching { Color.parseColor(prefs.accentColor.first()) }.getOrDefault(DEFAULT_ACCENT)
-        val end = prefs.accentColorEnd.first().takeIf { it.isNotEmpty() }
-            ?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+    suspend fun load(prefs: PreferencesManager): Accent = of(prefs.accentColor.first(), prefs.accentColorEnd.first())
+
+    /** [load] at once, for a screen that has to open in its colours. */
+    fun now(prefs: PreferencesManager): Accent = prefs.accentNow().let { (start, end) -> of(start, end) }
+
+    private fun of(startHex: String, endHex: String): Accent {
+        val start = runCatching { Color.parseColor(startHex) }.getOrDefault(DEFAULT_ACCENT)
+        val end = endHex.takeIf { it.isNotEmpty() }?.let { runCatching { Color.parseColor(it) }.getOrNull() }
         return Accent(start, end)
     }
 

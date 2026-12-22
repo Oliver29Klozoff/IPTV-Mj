@@ -126,8 +126,16 @@ data class SeriesInfoDetail(
     @SerializedName("director") val director: String?,
     @SerializedName("genre") val genre: String?,
     @SerializedName("rating") val rating: String?,
-    @SerializedName("youtube_trailer") val youtubeTrailer: String?
-)
+    @SerializedName("youtube_trailer") val youtubeTrailer: String?,
+    // A list on most panels, one address or "" on others: read as it comes, so neither breaks the page.
+    @SerializedName("backdrop_path") val backdropPath: com.google.gson.JsonElement? = null
+) {
+    fun backdrops(): List<String> {
+        val e = backdropPath ?: return emptyList()
+        val all = if (e.isJsonArray) e.asJsonArray.toList() else listOf(e)
+        return all.mapNotNull { if (it.isJsonPrimitive) it.asString.trim().ifEmpty { null } else null }
+    }
+}
 
 data class Season(
     @SerializedName("id") val id: String?,

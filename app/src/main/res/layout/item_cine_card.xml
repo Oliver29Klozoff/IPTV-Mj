@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="14dp"
+    android:clipChildren="false"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/cineCardFrame"
+        android:layout_width="200dp"
+        android:layout_height="112dp"
+        android:clickable="true"
+        android:focusable="true">
+
+        <!-- The title in words, under the picture until it loads and whenever there is none. -->
+        <TextView
+            android:id="@+id/cineCardFallback"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_semibold"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:maxLines="3"
+            android:padding="12dp"
+            android:textSize="17sp" />
+
+        <ImageView
+            android:id="@+id/cineCardImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@+id/cineCardBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:background="@drawable/cine_badge"
+            android:fontFamily="@font/barlow_semibold"
+            android:importantForAccessibility="no"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="1dp"
+            android:textColor="#FFFFFFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/cineCardProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_gravity="bottom"
+            android:layout_marginHorizontal="10dp"
+            android:layout_marginBottom="9dp"
+            android:importantForAccessibility="no"
+            android:max="100"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/cineCardTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="7dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/barlow_medium"
+        android:importantForAccessibility="no"
+        android:maxLines="1"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/cineCardLine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/barlow_regular"
+        android:importantForAccessibility="no"
+        android:maxLines="1"
+        android:textSize="14sp" />
+</LinearLayout>
