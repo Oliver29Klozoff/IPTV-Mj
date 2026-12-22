@@ -208,7 +208,7 @@ class EasyTransferActivity : com.iptvapp.ui.MktvActivity() {
         small("Reusable setups such as \"Simple TV\": no logins, no viewing history.")
         button("Open a setup file", tag = "open") { pickFile() }
         button("Restore points & undo", tag = "restore") { go(Screen.Restore) }
-        small("The full backup (with your login) is still in Settings → Backup & restore. Easy Transfer never copies the login.")
+        small("The full backup (with your login) is still in Settings → Backup & Updates. Easy Transfer never copies the login.")
     }
 
     private fun copyPick() {

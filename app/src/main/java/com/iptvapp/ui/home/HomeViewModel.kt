@@ -1666,7 +1666,7 @@ class HomeViewModel @Inject constructor(
     private suspend fun reportChannelLoadError(result: com.iptvapp.util.Resource<*>) {
         if (result !is com.iptvapp.util.Resource.Error) return
         val nick = prefs.serverNickname.first().ifBlank { "your provider" }
-        _channelLoadError.trySend("Couldn't load channels from $nick (${result.message}). Check its server address and login in Settings → Providers.")
+        _channelLoadError.trySend("Couldn't load channels from $nick (${result.message}). Check its server address and login in Settings → Channels & Guide.")
     }
 
     // Manual "↻ Refresh" on the Live tab — deliberately live-channels-only. Movies/Series have

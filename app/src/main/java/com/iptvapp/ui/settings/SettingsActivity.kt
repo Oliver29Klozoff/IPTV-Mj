@@ -92,293 +92,269 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
     private var isLoadingSettings = false
     private var currentPanelIndex = 0
 
-    // The five panels, in tab order (Recordings, between Providers and Devices, opens its own screen).
+    // The seven panels, in tab order (Recordings, between Channels & Guide and Devices & Family,
+    // opens its own screen). Indexes 0–4 are unchanged since v8.58 (EXTRA_OPEN_PANEL callers).
     private val panelViews get() = listOf(
         binding.sectionPersonalize, binding.sectionPlayback, binding.sectionProviders,
-        binding.sectionDevices, binding.sectionBackup
+        binding.sectionDevices, binding.sectionBackup, binding.sectionHelpDiag, binding.sectionAdvanced
     )
     private val navButtonViews get() = listOf(
         binding.headerPersonalize, binding.headerPlayback, binding.headerProviders,
-        binding.headerDevices, binding.headerBackup
+        binding.headerDevices, binding.headerBackup, binding.headerHelpDiag, binding.headerAdvanced
     )
 
-    // Explains what each control in the currently-open section actually does — many of these
-    // toggles (Tunneled Playback, DV7 fallback, DoH, Extra Buffering...) are meaningful but
-    // not self-explanatory to someone who isn't already familiar with streaming internals.
+    // Explains what each control in the currently-open section actually does, in tab order
+    // (panelViews). Many of these are meaningful but not self-explanatory.
     private val sectionHelp = listOf(
-        // 0: Personalize & Experience
-        "Personalize MKTV: one place for how MKTV looks and behaves — viewing styles and Home's "
-            + "rows, theme, accent and card size with a live preview, channel numbers, and "
-            + "Senior Mode and profiles. Open studio, or jump straight to one of its tabs. Switch "
-            + "profile changes who's watching.\n\n"
-            + "Show USA Channels Only / English Movies & Series Only: filters live channels "
-            + "or VOD/series to just those tagged for that country/language by your "
-            + "provider — depends entirely on your provider's own naming, so may not work "
-            + "for every provider.\n\n"
-            + "Show Movies/Series/Watching Tab: hides tabs you don't use to declutter the home "
-            + "screen — the content itself isn't deleted, just the tab.\n\n"
-            + "Auto-Clear Continue Watching: automatically removes an in-progress movie or "
-            + "show from Continue Watching once it's been untouched for the chosen number of "
-            + "days — it comes back automatically if you actually resume it later. Off by "
-            + "default.\n\n"
-            + "Accent Color: the highlight color used for selected tabs, buttons, toggles and "
-            + "progress bars — on this screen and throughout the app.\n\n"
-            + "AMOLED Black: forces pure black backgrounds everywhere instead of dark gray — "
-            + "saves battery on OLED screens and looks better in a dark room. Requires an "
-            + "app restart to fully apply everywhere.\n\n"
-            + "Force TV Mode: uses the TV interface and D-pad navigation on this device even "
-            + "though it's not detected as a TV — for a car head unit/box or other non-standard "
-            + "screen. Restarts the app.\n\n"
-            + "Mosaic: watch up to 6 channels at once in a grid, with audio following whichever "
-            + "tile you select.\n\n"
-            + "Quick Actions: Sort Channels cycles the live channel order (Default, A-Z, "
-            + "Popular, Recent); Multi-view opens the Mosaic; Feature Tour goes back to the "
+        // 0: Personalization
+        "Personalize MKTV: viewing styles and Home's rows, theme, accent and card size with a live "
+            + "preview, channel numbers, and accessibility. Open the studio, or jump straight to one of "
+            + "its tabs. Switch profile changes who's watching.\n\n"
+            + "Easy Mode and High-Visibility (Senior) Mode are different things and can be used "
+            + "together:\n"
+            + "• Easy Mode replaces the home screen with six big buttons (Live TV, Movies, Series, "
+            + "Favorites, Continue Watching, Get Help) and hides advanced player buttons. Turn it off "
+            + "for Full MKTV; nothing is lost either way.\n"
+            + "• High-Visibility Mode keeps every screen of Full MKTV and makes it easier to see: "
+            + "bigger text and cards, longer on-screen controls, a bold focus outline.\n\n"
+            + "Show USA Channels Only / English Movies & Series Only: filters by your provider's own "
+            + "country and language tags, so it may not work for every provider.\n\n"
+            + "Show Movies/Series/Watching Tab: hides tabs you don't use; the content isn't deleted.\n\n"
+            + "Auto-Clear Continue Watching: removes an in-progress title untouched for the chosen "
+            + "number of days. It comes back if you resume it. Off by default.\n\n"
+            + "Force TV Mode: the TV interface and D-pad navigation on a device not detected as a TV "
+            + "(car box, unusual screen). Restarts the app.\n\n"
+            + "Quick actions: Android TV Home integration and the Feature Tour, which goes back to the "
             + "home screen and walks you through its tabs and buttons.",
-        // 1: Playback & Audio
-        "Stream Format (TS/M3U8): which container the provider serves live channels in. TS "
-            + "is the primary format; M3U8 is used as a fallback if TS fails.\n\n"
-            + "Video Player: which app actually plays streams — the built-in player, an "
-            + "installed external player (VLC/MX Player), or asking each time.\n\n"
-            + "DNS over HTTPS (DoH): encrypts DNS lookups so your ISP can't see (or throttle "
-            + "based on) which streaming domains you're connecting to.\n\n"
-            + "Tunneled Playback: lets the device handle audio/video sync in hardware instead "
-            + "of the app doing it in software — smoother on supported devices, but can cause "
-            + "glitches on some. Off by default.\n\n"
-            + "Dolby Vision Fallback: on a TV that can't show Dolby Vision, MKTV already plays "
-            + "the ordinary HDR10, HLG or SDR picture underneath it. Turn this on to do that on "
-            + "every screen, for a device that shows a black screen or fails on Dolby Vision. "
-            + "Profile 5 has no such picture, so it always plays as Dolby Vision.\n\n"
-            + "Audio Passthrough Fallback: some TV boxes report Dolby/DTS passthrough support "
-            + "but produce no sound at all when no receiver is actually connected — this forces "
-            + "stereo audio instead. Off by default since it disables surround sound on setups "
-            + "that DO have a receiver; only turn it on if some channels/movies have no audio.\n\n"
-            + "Autoplay Next Episode: shows a cancelable 10-second Up Next prompt and "
-            + "auto-advances to the next episode when one finishes, including into the next "
-            + "season once the current one runs out. On by default.\n\n"
-            + "Extra Buffering: builds up a bigger buffer before playback starts, "
-            + "trading a slower start for fewer stalls mid-stream on slow/unreliable "
-            + "connections. On by default.\n\n"
-            + "Live Reconnect Speed: how fast a live channel keeps retrying after a "
-            + "dropped/stalled connection. Aggressive retries quickly with a lower ceiling; "
-            + "Patient waits longer between attempts — useful for slower or less reliable "
-            + "providers.\n\n"
-            + "Data Saver: caps video at 480p / about 1.2 Mbps for slow Wi-Fi like on a plane. "
-            + "Only helps on channels your provider offers in more than one quality — a "
-            + "single-quality channel plays as usual. Takes effect the next time a channel "
-            + "starts.\n\n"
-            + "Allow Picture-in-Picture: shrinks live playback into a small floating window "
-            + "when you leave the app (e.g. press Home) instead of stopping it. On by default.\n\n"
-            + "Live Preview on Press-and-Hold: hold a channel's logo in the list to play a small "
-            + "muted preview before you commit to tuning in. Uses a real connection to your "
-            + "provider per preview, so it's off by default.\n\n"
-            + "Preferred Audio / Subtitle Language: when a stream offers multiple language "
-            + "tracks, automatically selects the one matching your choice instead of whatever "
-            + "the stream defaults to. Only works if the stream actually tags its tracks with "
-            + "language info — depends on your provider.\n\n"
-            + "Subtitle Style (size, position, bold, colors, outline): customizes how subtitles "
-            + "look during playback — lives under Audio & Subtitles alongside the language "
-            + "settings since both apply to subtitles.\n\n"
-            + "New Episode Notifications: checks your favorited shows once a day and notifies "
-            + "you when one gets a new episode.",
-        // 2: Providers & Guide
-        "Add, edit, or switch between multiple Xtream provider logins if you have more than "
-            + "one IPTV subscription — only one is active for playback at a time, but you "
-            + "can switch instantly without re-entering credentials.\n\n"
-            + "EPG Refresh / Auto Refresh Schedule: how often the program guide data is "
-            + "re-downloaded from your provider in the background.\n\n"
-            + "Refresh only channels missing guide data: skips channels that already have "
-            + "EPG data, making refreshes faster.\n\n"
-            + "Remind Me Before a Show: how long before a program starts a Guide \"Remind Me\" "
-            + "notification fires — gives you time to actually switch over instead of finding "
-            + "out right as it starts.\n\n"
-            + "Provider Speed Test: measures how fast your current provider responds, to help "
-            + "compare multiple providers if you have them.\n\n"
-            + "Catalog — Refresh: re-downloads your primary provider's live channels, movies or "
-            + "series right now instead of waiting for the automatic refresh.\n\n"
-            + "Hidden Channels: lists every channel you hid from its long-press menu, on any "
-            + "provider — tick the ones to bring back, or Unhide all.\n\n"
-            + "Clear Favorite Channels: un-favorites every channel on your primary provider. "
-            + "Favorites on other providers, folders, and movie/series favorites are not "
-            + "affected. Can't be undone.",
-        // 3: Devices & Sync
-        "Paired MKTV Devices: TVs and phones on your home network that can pass what's "
-            + "playing to each other.\n\n"
-            + "Cross-Device Sync: keeps your favorites and watch history in sync across your "
-            + "devices via a private Firebase-backed store — nothing public, only devices "
-            + "using the same Pairing Code see each other's data.\n\n"
-            + "Push to Cloud / Pull from Cloud: manually send this device's data up, or pull "
-            + "another device's data down, instead of waiting for automatic sync.\n\n"
-            + "Pairing Code: the code that links devices together — enter the same code on "
-            + "every device you want kept in sync.\n\n"
-            + "Connect Trakt: links your Trakt.tv account so movies and TV episodes you watch "
-            + "in fullscreen are automatically tracked there — check trakt.tv itself (Currently "
-            + "Watching / History) to confirm it's working, since there's no local record in "
-            + "this app. Only counts something as \"watched\" once you've watched past "
-            + "roughly 80% of it, same as Trakt does everywhere else. Only tracks fullscreen "
-            + "playback, not the mini player.",
+        // 1: Playback & Performance
+        "Performance: the Channel Tuning Engine sets how fast channels change and how a dropped "
+            + "channel reconnects (Standard, Turbo, Low bandwidth).\n\n"
+            + "Extra buffering: Auto, On or Off. On always builds a bigger buffer (slower start, fewer "
+            + "stalls). Off never does. Auto uses the bigger buffer only after channels keep stalling, "
+            + "for the rest of that session; your choice itself never changes. MKTV also eases off "
+            + "extras such as previews when the device is struggling (Adaptive Performance).\n\n"
+            + "Data Saver: caps video near 480p for slow connections, on channels offered in more "
+            + "than one quality.\n\n"
+            + "Autoplay Next Episode: a 10-second Up Next prompt between episodes. On by default.\n\n"
+            + "Audio & subtitles: preferred languages (only when the provider tags its tracks), "
+            + "OpenSubtitles, and subtitle size, position and colours.\n\n"
+            + "Timeshift, Picture, Sports mode and Match frame rate: pause and rewind live TV, picture "
+            + "profiles, a low-latency buffer for games, and switching the TV to the video's own "
+            + "frame rate.\n\n"
+            + "Allow Picture-in-Picture (phones): keeps live TV in a small window when you leave the app.\n\n"
+            + "Live preview on press-and-hold and movie auto-preview: small muted previews. Each uses a "
+            + "real provider connection, so they only start when your account has a stream to spare.\n\n"
+            + "Stream format, external players, DNS over HTTPS and the hardware fallbacks are in Advanced.",
+        // 2: Channels & Guide
+        "Providers & sources: add, edit or switch between provider logins.\n\n"
+            + "Guide (EPG): refresh now, an automatic schedule, Fix TV Guide, reminders and show "
+            + "alerts, and your own guide link.\n\n"
+            + "Catalog: re-download live channels, movies or series now; bring back hidden channels.\n\n"
+            + "Duplicate channels & backup streams:\n"
+            + "• Combine duplicate channels shows one row per channel in a category.\n"
+            + "• Smart Channels group copies that share a guide identity. They need Combine duplicate "
+            + "channels on; choosing Smart Channels turns it on.\n"
+            + "• Preferred source: your pick stays ahead of a copy that only advertises a higher "
+            + "resolution. Manage Smart Channels reviews matches and pins sources.\n"
+            + "• Freeze recovery (any live channel) switches to the best other copy when one keeps "
+            + "failing. Verified-group backup does the same only inside verified Smart Channels groups, "
+            + "and never moves a pinned source until you allow it.\n"
+            + "These switch the stream you're watching. Recording copies are in Recordings; backups of "
+            + "your settings are in Backup & Updates.",
+        // 3: Devices & Family
+        "Family Support: someone you trust checks MKTV and asks to fix things. Nothing happens "
+            + "unless you say yes.\n\n"
+            + "Move & sync between devices (\"Which one do I need?\" explains them):\n"
+            + "• Easy Transfer copies once, from this device to another, or applies a Setup Profile. "
+            + "You choose what goes; your provider login never does.\n"
+            + "• Sync with a TV over Wi-Fi pushes this device's favorites and settings to a paired TV, "
+            + "or pulls the TV's favorites here.\n"
+            + "• Cloud sync keeps favorites and watch history in step every day across devices that "
+            + "use the same pairing code. Push and Pull send now, in one direction.\n\n"
+            + "Paired MKTV devices: TVs and phones on your home network that pass what's playing to "
+            + "each other.\n\n"
+            + "Trakt: tracks the movies and episodes you watch full screen on trakt.tv.",
         // 4: Backup & Updates
-        "Backup / Restore: saves your provider login, favorites, and settings to a file you "
-            + "choose (Downloads, Drive, USB, etc.), or loads them back in — useful before "
-            + "a factory reset or when moving to a new device. Nothing is uploaded "
-            + "anywhere automatically; you pick the exact file location yourself.\n\n"
-            + "Auto backup (weekly): does the same backup automatically once a week to that "
-            + "same chosen location, without you having to remember to do it manually.\n\n"
-            + "Check for Updates: manually checks for a new version right now instead of waiting "
-            + "for the automatic background check.\n\n"
-            + "What's New / Changelog: shows what changed in the current and past versions.\n\n"
-            + "Silent Self-Update: on Android 12+, skips the \"Install update?\" confirmation "
-            + "screen when the OS allows it, updating more seamlessly. Off by default since "
-            + "it bypasses a normal Android security prompt — only turn this on if you're "
-            + "comfortable with that.\n\n"
-            + "Automatic Crash Reporting: automatically sends crash details so bugs can be found "
-            + "and fixed without you needing to send a debug report. No account info is "
-            + "included.\n\n"
-            + "Share Anonymous Stream Health Data: off by default. When on, a hashed (never the "
-            + "raw URL or your login) provider identifier plus the channel name and error type "
-            + "are shared anonymously so other users can see \"N people reported issues with "
-            + "this channel recently\". No account info is included.\n\n"
-            + "Send Debug Report: uploads device info and recent playback error logs so a "
-            + "problem can be diagnosed — no account credentials are included."
+        "Back up / Restore: your provider login, favorites and settings in a file you pick "
+            + "(Downloads, Drive, USB). Nothing is uploaded automatically.\n\n"
+            + "Auto backup (weekly): the same, once a week, to the same place.\n\n"
+            + "Clear favorite channels: your primary provider only. Asks twice; can't be undone.\n\n"
+            + "Check for updates and What's new. Silent self-update is in Advanced.",
+        // 5: Help & Diagnostics
+        "Fix My MKTV: checks the internet, your TV service, channels, guide, playback and storage, "
+            + "and fixes what it safely can.\n\n"
+            + "Provider health: the report lists each provider's recent starts, failures and stalls; "
+            + "the weather map shows the same at a glance, channel by channel.\n\n"
+            + "Automatic crash reporting and anonymous stream health sharing (off by default): no "
+            + "account info is ever included.\n\n"
+            + "Send debug report: device info and recent playback errors, without your login.\n\n"
+            + "Provider speed test, Watch stats and Data usage.",
+        // 6: Advanced
+        "Controls most people never need. Each keeps the value you set.\n\n"
+            + "Stream format (TS/M3U8): how live channels are requested. Video player: the built-in "
+            + "player, VLC, MX Player, or ask each time.\n\n"
+            + "DNS over HTTPS: encrypts DNS lookups so an ISP can't throttle by streaming domain.\n\n"
+            + "Tunneled playback: hardware audio/video sync; smoother on some devices, glitchy on "
+            + "others. Dolby Vision fallback: plays the HDR10/SDR picture under Dolby Vision on every "
+            + "screen. Audio passthrough fallback: stereo for boxes that go silent on Dolby/DTS. All "
+            + "off by default.\n\n"
+            + "Pictures on one-stream accounts (experimental): seek pictures over a brief second "
+            + "connection; some providers drop the movie for it.\n\n"
+            + "LAN export: download MKTV data to another device on your network by QR code.\n\n"
+            + "Silent self-update (Android 12+): skips the install confirmation when Android allows "
+            + "it. Off by default, since it bypasses a normal Android prompt."
     )
 
     // ─── Search ─────────────────────────────────────────────────────────────
-    // Hand-mapped rather than parsed from the layout — row labels and view ids don't follow one
-    // convention that could be walked automatically.
-    // Each entry: (label, disclosure row to open first if the setting sits inside one (null
-    // otherwise), target view to scroll to and highlight). The tab is the one whose panel holds
-    // the target (panelOf), so moving a group to another tab needs no change here. A target
-    // that's a toggle resolves to its whole row (see jumpToSettingSearchResult).
-    private data class SettingSearchEntry(val label: String, val headerId: Int?, val targetId: Int)
-
-    private val settingSearchIndex: List<SettingSearchEntry> by lazy {
+    // Hand-mapped rather than parsed from the layout. Each entry: the name shown, the disclosure
+    // row to open first if the setting sits inside one (null otherwise), the view to scroll to and
+    // highlight, and older or other names that find it too (v8.59 kept every pre-cleanup search
+    // term as an alias). The tab is the one whose panel holds the target (panelOf), so moving a
+    // group needs no change here. Results show each place once (SettingsSearch.matches).
+    private val settingSearchIndex: List<SettingsSearch.Entry> by lazy {
+        fun e(label: String, target: Int, vararg aliases: String, header: Int? = null) =
+            SettingsSearch.Entry(label, header, target, aliases.toList())
         listOf(
-            SettingSearchEntry("EPG Refresh", null, R.id.btnRefreshEpg),
-            SettingSearchEntry("EPG Health / Fix TV Guide", null, R.id.rowEpgHealth),
-            SettingSearchEntry("Auto Refresh Schedule", null, R.id.rgAutoEpgRefresh),
-            SettingSearchEntry("Remind Me Lead Time", null, R.id.rowReminderLeadTime),
-            SettingSearchEntry("Show Alerts", null, R.id.rowShowAlerts),
-            SettingSearchEntry("EPG URL", R.id.hdrEpgUrl, R.id.hdrEpgUrl),
-            SettingSearchEntry("Send guide link from phone (QR)", R.id.hdrEpgUrl, R.id.btnEpgScanQr),
-            SettingSearchEntry("Default US Guide", R.id.hdrEpgUrl, R.id.cbUseDefaultUsEpg),
-            SettingSearchEntry("Stream Format", null, R.id.rgFormat),
-            SettingSearchEntry("Video Player", null, R.id.rgPlayer),
-            SettingSearchEntry("Autoplay Next Episode", null, R.id.switchAutoplayNextEpisode),
-            SettingSearchEntry("Use the Most Reliable Copy", null, R.id.switchAutoBackupStream),
-            SettingSearchEntry("Tunneled Playback", null, R.id.switchTunneledPlayback),
-            SettingSearchEntry("Dolby Vision Fallback", null, R.id.switchDv7Fallback),
-            SettingSearchEntry("Audio Passthrough Fallback", null, R.id.switchAudioPassthroughFallback),
-            SettingSearchEntry("Preferred Audio Language", R.id.hdrLanguage, R.id.spinnerAudioLanguage),
-            SettingSearchEntry("Preferred Subtitle Language", R.id.hdrLanguage, R.id.spinnerSubtitleLanguage),
-            SettingSearchEntry("OpenSubtitles", R.id.hdrLanguage, R.id.rowOpenSubtitles),
-            SettingSearchEntry("Subtitle Appearance", R.id.hdrLanguage, R.id.rowSubtitleAppearance),
-            SettingSearchEntry("Subtitle Size / Color / Outline", R.id.hdrLanguage, R.id.rowSubtitleAppearance),
-            SettingSearchEntry("Extra Buffering", null, R.id.switchExtraBuffering),
-            SettingSearchEntry("Switch to Backup Stream on Freeze", null, R.id.switchAutoBackupStream),
-            SettingSearchEntry("Automatic Backup Feed", null, R.id.switchAutoBackupStream),
-            SettingSearchEntry("Combine Duplicate Channels", null, R.id.switchCombineDuplicates),
-            SettingSearchEntry("Smart Channels", null, R.id.rowSmartChannels),
-            SettingSearchEntry("Automatic Backup", null, R.id.rowSmartBackup),
-            SettingSearchEntry("Preferred Source", null, R.id.rowSmartPreferred),
-            SettingSearchEntry("Manage Smart Channels", null, R.id.rowManageSmartChannels),
-            SettingSearchEntry("Timeshift", null, R.id.rowTimeshift),
-            SettingSearchEntry("Picture", null, R.id.rowPictureMode),
-            SettingSearchEntry("Sports mode", null, R.id.rowSportsMode),
-            SettingSearchEntry("Match frame rate", null, R.id.rowFrameRateMatch),
-            SettingSearchEntry("Seek preview pictures", null, R.id.switchSeekPreview),
-            SettingSearchEntry("Pictures on one-stream accounts", null, R.id.switchSeekPreviewOneStream),
-            SettingSearchEntry("Score overlay", null, R.id.switchSportsScore),
-            SettingSearchEntry("Favorite teams", null, R.id.rowFavoriteTeams),
-            SettingSearchEntry("Game alerts", null, R.id.switchGameAlerts),
-            SettingSearchEntry("Live scores", null, R.id.switchLiveScores),
-            SettingSearchEntry("Channel Tuning Engine", null, R.id.rowTuningEngine),
-            SettingSearchEntry("Turbo Tune / Channel Change Speed", null, R.id.rowTuningEngine),
-            SettingSearchEntry("Live Reconnect Speed", null, R.id.rowTuningEngine),
-            SettingSearchEntry("Data Saver", null, R.id.switchDataSaver),
-            SettingSearchEntry("DNS over HTTPS", null, R.id.cbDohEnabled),
-            SettingSearchEntry("Provider Speed Test", null, R.id.btnSpeedTest),
-            SettingSearchEntry("Picture-in-Picture", null, R.id.switchPipEnabled),
-            SettingSearchEntry("Live Channel Preview", null, R.id.switchLiveChannelPreview),
-            SettingSearchEntry("Show USA Channels Only", null, R.id.cbUsaOnlyChannels),
-            SettingSearchEntry("Show English Movies & Series Only", null, R.id.cbEnglishOnlyMovies),
-            SettingSearchEntry("Movie Channel Preferences", null, R.id.btnMovieChannelPrefs),
-            SettingSearchEntry("Channels & Tabs", null, R.id.cbUsaOnlyChannels),
-            SettingSearchEntry("Show Movies Tab", null, R.id.cbShowMovies),
-            SettingSearchEntry("Show Series Tab", null, R.id.cbShowSeries),
-            SettingSearchEntry("Show Watching Tab", null, R.id.cbShowWatching),
-            SettingSearchEntry("Show Providers Tab", null, R.id.cbShowProviders),
-            SettingSearchEntry("Personalize MKTV", null, R.id.cardPersonalizeStudio),
-            SettingSearchEntry("Customize Home", null, R.id.cardPersonalizeStudio),
-            SettingSearchEntry("Viewing Style", null, R.id.cardPersonalizeStudio),
-            SettingSearchEntry("Start Screen", null, R.id.cardPersonalizeStudio),
-            SettingSearchEntry("Hide Home Tab", null, R.id.cardPersonalizeStudio),
-            SettingSearchEntry("Switch Profile", null, R.id.btnSettingsSwitchProfile),
-            SettingSearchEntry("Add Profile", null, R.id.btnSettingsSwitchProfile),
-            SettingSearchEntry("Customize Sidebar Sections", null, R.id.rowCustomizeSidebar),
-            SettingSearchEntry("Auto-Clear Continue Watching", null, R.id.rowAutoClearContinueWatching),
-            SettingSearchEntry("Refresh Channels, Movies or Series", null, R.id.btnRefreshChannels),
-            SettingSearchEntry("Hidden Channels", null, R.id.rowHiddenChannels),
-            SettingSearchEntry("Clear Favorite Channels", null, R.id.btnClearFavoriteChannels),
-            SettingSearchEntry("Accent Color", null, R.id.accentColorRow),
-            SettingSearchEntry("Base Theme", null, R.id.baseThemeRow),
-            SettingSearchEntry("OLED Pure Black", null, R.id.baseThemeRow),
-            SettingSearchEntry("Midnight Navy", null, R.id.baseThemeRow),
-            SettingSearchEntry("Charcoal Dark", null, R.id.baseThemeRow),
-            SettingSearchEntry("Force TV Mode", null, R.id.switchForceTvMode),
-            SettingSearchEntry("High-Visibility / Senior Mode", null, R.id.switchSeniorMode),
-            SettingSearchEntry("Accessibility", null, R.id.switchSeniorMode),
-            SettingSearchEntry("Text Size / Large Print", null, R.id.rgTextSize),
-            SettingSearchEntry("Banner Display Time", null, R.id.rgBannerTime),
-            SettingSearchEntry("High-Contrast Focus Outline", null, R.id.switchHighContrastFocus),
-            SettingSearchEntry("Channel Numbers / Numbering (LCN)", null, R.id.rowLcnMode),
-            SettingSearchEntry("Tune by Number / Number Keys", null, R.id.switchDirectNumberTuning),
-            SettingSearchEntry("Auto-Number Favorites", null, R.id.btnAutoNumberFavorites),
-            SettingSearchEntry("Mosaic", null, R.id.btnOpenMosaic),
-            SettingSearchEntry("Add Provider", null, R.id.btnAddServer),
-            SettingSearchEntry("Share login (QR)", null, R.id.btnShareLogin),
-            SettingSearchEntry("Backup", null, R.id.btnBackupSettings),
-            SettingSearchEntry("Restore", null, R.id.btnRestoreSettings),
-            SettingSearchEntry("Auto backup", null, R.id.switchAutoBackup),
-            SettingSearchEntry("Manage Backups", null, R.id.btnManageBackups),
-            SettingSearchEntry("Auto-preview Movies", null, R.id.switchVodAutoPreview),
-            SettingSearchEntry("Monthly Data Cap", null, R.id.btnBandwidthBudget),
-            SettingSearchEntry("New Episode Notifications", null, R.id.switchNewEpisodeNotifications),
-            SettingSearchEntry("Cross-Device Sync", null, R.id.switchSyncEnabled),
-            SettingSearchEntry("Family Support (get help / help someone)", null, R.id.rowFamilySupport),
-            SettingSearchEntry("Fix My MKTV (check and repair problems)", null, R.id.rowFixMyMktv),
-            SettingSearchEntry("Device Center (trusted devices, health, help requests)", null, R.id.rowFamilySupport),
-            SettingSearchEntry("Interactive Screensaver (screen saver, dashboard, clock, weather)", null, R.id.rowScreensaver),
-            SettingSearchEntry("Start screensaver now", null, R.id.rowScreensaverStart),
-            SettingSearchEntry("Paired MKTV Devices (Send to TV / phone)", null, R.id.rowPairedDevices),
-            SettingSearchEntry("Easy Transfer & Setup Profiles (copy to a new device, undo an import)", null, R.id.rowEasyTransfer),
-            SettingSearchEntry("Setup Profiles (Simple TV, Movie Lover, Sports Fan)", null, R.id.rowEasyTransfer),
-            SettingSearchEntry("Let my phone pair with this device (car box, tablet)", null, R.id.rowCarBoxPairing),
-            SettingSearchEntry("Easy Mode (simple home, big buttons)", null, R.id.rowEasyMode),
-            SettingSearchEntry("Push to Cloud", null, R.id.btnSyncUp),
-            SettingSearchEntry("Pull from Cloud", null, R.id.btnSyncDown),
-            SettingSearchEntry("Pairing Code", null, R.id.etPairingCode),
-            SettingSearchEntry("Join Watch Party", null, R.id.btnJoinWatchParty),
-            SettingSearchEntry("Diagnostics", null, R.id.switchCrashReporting),
-            SettingSearchEntry("Crash Reporting", null, R.id.switchCrashReporting),
-            SettingSearchEntry("Send Debug Report", null, R.id.btnSendDebugReport),
-            SettingSearchEntry("Provider Health", null, R.id.btnProviderHealth),
-            SettingSearchEntry("Data Usage", null, R.id.btnDataUsage),
-            SettingSearchEntry("Watch Stats", null, R.id.btnWatchStats),
-            SettingSearchEntry("LAN Export", null, R.id.btnLanExport),
-            SettingSearchEntry("Receive a Cast", null, R.id.btnReceiveCast),
+            // Personalization
+            e("Personalize MKTV", R.id.cardPersonalizeStudio, "Customize Home", "Viewing Style", "Start Screen", "Hide Home Tab"),
+            e("Switch Profile", R.id.btnSettingsSwitchProfile, "Add Profile"),
+            e("Easy Mode (simple home, big buttons)", R.id.rowEasyMode),
+            e("Show USA Channels Only", R.id.cbUsaOnlyChannels, "Channels & Tabs"),
+            e("Show English Movies & Series Only", R.id.cbEnglishOnlyMovies),
+            e("Movie Channel Preferences", R.id.btnMovieChannelPrefs),
+            e("Show Movies Tab", R.id.cbShowMovies),
+            e("Show Series Tab", R.id.cbShowSeries),
+            e("Show Watching Tab", R.id.cbShowWatching),
+            e("Show Providers Tab", R.id.cbShowProviders),
+            e("Customize Sidebar Sections", R.id.rowCustomizeSidebar),
+            e("Auto-Clear Continue Watching", R.id.rowAutoClearContinueWatching),
+            e("Interactive Screensaver (screen saver, dashboard, clock, weather)", R.id.rowScreensaver),
+            e("Start screensaver now", R.id.rowScreensaverStart),
+            e("Accent Color", R.id.accentColorRow),
+            e("Base Theme", R.id.baseThemeRow, "OLED Pure Black", "Midnight Navy", "Charcoal Dark"),
+            e("Force TV Mode", R.id.switchForceTvMode),
+            e("High-Visibility / Senior Mode", R.id.switchSeniorMode, "Accessibility"),
+            e("Text Size / Large Print", R.id.rgTextSize),
+            e("Banner Display Time", R.id.rgBannerTime),
+            e("High-Contrast Focus Outline", R.id.switchHighContrastFocus),
+            e("Channel Numbers / Numbering (LCN)", R.id.rowLcnMode),
+            e("Tune by Number / Number Keys", R.id.switchDirectNumberTuning),
+            e("Auto-Number Favorites", R.id.btnAutoNumberFavorites),
+            e("Mosaic", R.id.btnOpenMosaic, "Multi-view"),
+            e("Android TV Home Integration", R.id.btnTvHomeIntegration, "Quick Actions"),
+            // Channel order lives in Personalize MKTV → Remote & Navigation.
+            e("Sort Channels", R.id.btnJumpRemote),
+            e("Feature Tour", R.id.btnFeatureTour),
+            // Playback & Performance
+            e("Channel Tuning Engine", R.id.rowTuningEngine, "Turbo Tune / Channel Change Speed", "Live Reconnect Speed"),
+            e("Extra Buffering (Auto / On / Off)", R.id.rowExtraBuffering, "Extra Buffering", "Buffer"),
+            e("Data Saver", R.id.switchDataSaver),
+            e("Autoplay Next Episode", R.id.switchAutoplayNextEpisode),
+            e("Preferred Audio Language", R.id.spinnerAudioLanguage, header = R.id.hdrLanguage),
+            e("Preferred Subtitle Language", R.id.spinnerSubtitleLanguage, header = R.id.hdrLanguage),
+            e("OpenSubtitles", R.id.rowOpenSubtitles, header = R.id.hdrLanguage),
+            e("Subtitle Appearance", R.id.rowSubtitleAppearance, "Subtitle Size / Color / Outline", header = R.id.hdrLanguage),
+            e("Timeshift", R.id.rowTimeshift, "Pause live TV"),
+            e("Picture", R.id.rowPictureMode, "Picture mode"),
+            e("Sports mode", R.id.rowSportsMode),
+            e("Match frame rate", R.id.rowFrameRateMatch),
+            e("Seek preview pictures", R.id.switchSeekPreview),
+            e("Score overlay", R.id.switchSportsScore),
+            e("Favorite teams", R.id.rowFavoriteTeams),
+            e("Game alerts", R.id.switchGameAlerts),
+            e("Live scores", R.id.switchLiveScores),
+            e("Picture-in-Picture", R.id.switchPipEnabled),
+            e("Live Channel Preview", R.id.switchLiveChannelPreview),
+            e("Auto-preview Movies", R.id.switchVodAutoPreview),
+            e("Monthly Data Cap", R.id.btnBandwidthBudget),
+            e("New Episode Notifications", R.id.switchNewEpisodeNotifications),
+            // Channels & Guide
+            e("Add Provider", R.id.btnAddServer),
+            e("Share login (QR)", R.id.btnShareLogin),
+            e("EPG Refresh", R.id.btnRefreshEpg, "Refresh guide"),
+            e("EPG Health / Fix TV Guide", R.id.rowEpgHealth),
+            e("Auto Refresh Schedule", R.id.rgAutoEpgRefresh),
+            e("Remind Me Lead Time", R.id.rowReminderLeadTime),
+            e("Show Alerts", R.id.rowShowAlerts),
+            e("EPG URL", R.id.hdrEpgUrl, header = R.id.hdrEpgUrl),
+            e("Default US Guide", R.id.cbUseDefaultUsEpg, header = R.id.hdrEpgUrl),
+            e("Refresh Channels, Movies or Series", R.id.btnRefreshChannels),
+            e("Hidden Channels", R.id.rowHiddenChannels),
+            e("Combine Duplicate Channels", R.id.switchCombineDuplicates),
+            e("Smart Channels", R.id.rowSmartChannels),
+            e("Preferred Source", R.id.rowSmartPreferred),
+            e("Manage Smart Channels", R.id.rowManageSmartChannels),
+            e("Freeze recovery: switch to a backup copy", R.id.switchAutoBackupStream,
+                "Use the Most Reliable Copy", "Switch to Backup Stream on Freeze", "Automatic Backup Feed", "Backup stream"),
+            e("Verified-group backup (Smart Channels)", R.id.rowSmartBackup, "Automatic Backup"),
+            // Devices & Family
+            e("Family Support (get help / help someone)", R.id.rowFamilySupport, "Device Center (trusted devices, health, help requests)"),
+            e("Move & sync between devices (which one do I need?)", R.id.rowDeviceTransferGuide, "Transfer"),
+            e("Paired MKTV Devices (Send to TV / phone)", R.id.rowPairedDevices),
+            e("Easy Transfer & Setup Profiles (copy to a new device, undo an import)", R.id.rowEasyTransfer,
+                "Setup Profiles (Simple TV, Movie Lover, Sports Fan)"),
+            e("Sync with a TV over Wi-Fi", R.id.rowSyncTv, "Sync with TV (Wi-Fi)", "Wi-Fi sync"),
+            e("Receive a Cast", R.id.btnReceiveCast),
+            e("Let my phone pair with this device (car box, tablet)", R.id.rowCarBoxPairing),
+            e("Cross-Device Sync", R.id.switchSyncEnabled, "Cloud sync", "Auto sync to cloud"),
+            e("Push to Cloud", R.id.btnSyncUp),
+            e("Pull from Cloud", R.id.btnSyncDown),
+            e("Pairing Code", R.id.etPairingCode),
+            e("Join Watch Party", R.id.btnJoinWatchParty),
             // tvTraktStatus rather than the Trakt buttons: which of those is visible depends on
             // whether Trakt is connected, and a hidden view has no position to scroll to.
-            SettingSearchEntry("Connect Trakt", null, R.id.tvTraktStatus),
-            SettingSearchEntry("Sync Watched History from Trakt", null, R.id.tvTraktStatus),
-            SettingSearchEntry("Check for Updates", null, R.id.btnCheckUpdate),
-            SettingSearchEntry("What's New / Changelog", null, R.id.btnWhatsNew),
-            SettingSearchEntry("Silent Self-Update", null, R.id.switchSilentSelfUpdate),
-            SettingSearchEntry("Quick Actions", null, R.id.btnTvHomeIntegration),
-            // Channel order lives in Personalize MKTV → Remote & Navigation now.
-            SettingSearchEntry("Sort Channels", null, R.id.btnJumpRemote),
-            SettingSearchEntry("Android TV Home Integration", null, R.id.btnTvHomeIntegration),
-            SettingSearchEntry("Feature Tour", null, R.id.btnFeatureTour)
+            e("Connect Trakt", R.id.tvTraktStatus, "Sync Watched History from Trakt"),
+            // Backup & Updates
+            e("Backup", R.id.btnBackupSettings),
+            e("Restore", R.id.btnRestoreSettings),
+            e("Auto backup", R.id.switchAutoBackup),
+            e("Manage Backups", R.id.btnManageBackups),
+            e("Clear Favorite Channels", R.id.btnClearFavoriteChannels),
+            e("Check for Updates", R.id.btnCheckUpdate),
+            e("What's New / Changelog", R.id.btnWhatsNew),
+            // Help & Diagnostics
+            e("Fix My MKTV (check and repair problems)", R.id.rowFixMyMktv),
+            e("Provider Health report", R.id.btnProviderHealth, "Provider Health"),
+            e("Provider health weather map", R.id.btnProviderWeather, "Weather map"),
+            e("Crash Reporting", R.id.switchCrashReporting, "Diagnostics"),
+            e("Share anonymous stream health data", R.id.switchCommunityHealthSharing),
+            e("Send Debug Report", R.id.btnSendDebugReport),
+            e("Provider Speed Test", R.id.btnSpeedTest),
+            e("Watch Stats", R.id.btnWatchStats),
+            e("Data Usage", R.id.btnDataUsage),
+            // Advanced
+            e("Stream Format", R.id.rgFormat, "TS", "M3U8"),
+            e("Video Player", R.id.rgPlayer, "External player", "VLC", "MX Player"),
+            e("DNS over HTTPS", R.id.cbDohEnabled, "DoH"),
+            e("Tunneled Playback", R.id.switchTunneledPlayback),
+            e("Dolby Vision Fallback", R.id.switchDv7Fallback),
+            e("Audio Passthrough Fallback", R.id.switchAudioPassthroughFallback),
+            e("Pictures on one-stream accounts (experimental)", R.id.switchSeekPreviewOneStream),
+            e("LAN Export", R.id.btnLanExport),
+            e("Silent Self-Update", R.id.switchSilentSelfUpdate),
         )
     }
+
+    /** Views a search target may sit inside while GONE: the jump opens them (disclosure bodies) or they hide only while empty. */
+    private val searchHiddenOk: Set<Int> get() = setOf(R.id.bodyEpgUrl, R.id.bodyLanguage, R.id.tvTraktStatus)
+
+    /**
+     * True when [targetId] is on screen on this device once its tab is open: no hidden row or
+     * group above it (unsupported controls are hidden, so search hides them the same way).
+     */
+    private fun isSearchable(targetId: Int): Boolean {
+        val panels = panelViews
+        var v: View? = findViewById(targetId) ?: return false
+        while (v != null && v !in panels) {
+            if (v.visibility == View.GONE && v.id !in searchHiddenOk) return false
+            v = v.parent as? View
+        }
+        return v != null
+    }
+
+    /** The tab name a result lives under, shown after it so moved settings are easy to find. */
+    private fun sectionNameOf(targetId: Int): String =
+        findViewById<View>(targetId)?.let { navButtonViews.getOrNull(panelOf(it))?.text?.toString() }.orEmpty()
 
     private fun showSettingsSearchDialog() {
         val container = android.widget.LinearLayout(this).apply {
@@ -401,18 +377,14 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             .setNegativeButton("Cancel", null)
             .create()
 
-        var currentMatches: List<SettingSearchEntry> = emptyList()
+        var currentMatches: List<SettingsSearch.Entry> = emptyList()
         fun renderMatches(query: String) {
-            currentMatches = if (query.isBlank()) emptyList()
-                else settingSearchIndex.filter {
-                    it.label.contains(query, ignoreCase = true) &&
-                        // Customize Sidebar is TV only: off a TV its row is hidden, so search skips it.
-                        (it.targetId != R.id.rowCustomizeSidebar || isLargeScreenDevice()) &&
-                        // Car box pairing is the phone layout's; a TV hides that row.
-                        (it.targetId != R.id.rowCarBoxPairing || binding.rowCarBoxPairing.visibility == View.VISIBLE)
-                }
+            // One result per place, never a control this device hides (TV-only rows on a phone,
+            // car box pairing on a TV, unsupported controls).
+            currentMatches = SettingsSearch.matches(settingSearchIndex, query, ::isSearchable)
             resultsList.adapter = android.widget.ArrayAdapter(
-                this, android.R.layout.simple_list_item_1, currentMatches.map { it.label }
+                this, android.R.layout.simple_list_item_1,
+                currentMatches.map { m -> sectionNameOf(m.targetId).let { if (it.isEmpty()) m.label else "${m.label}  ·  $it" } }
             )
         }
         resultsList.setOnItemClickListener { _, _, position, _ ->
@@ -440,7 +412,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         return 0
     }
 
-    private fun jumpToSettingSearchResult(match: SettingSearchEntry) {
+    private fun jumpToSettingSearchResult(match: SettingsSearch.Entry) {
         // Same path as tapping the tab, so the active tab's accent styling stays consistent.
         val found = findViewById<View>(match.targetId) ?: return
         val index = panelOf(found)
@@ -476,6 +448,13 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         }
         panel.requestLayout()
     }
+
+    // Tests: the real search index, search and jump, and the open tab.
+    internal fun searchIndexForTest(): List<SettingsSearch.Entry> = settingSearchIndex
+    internal fun searchForTest(query: String): List<SettingsSearch.Entry> = SettingsSearch.matches(settingSearchIndex, query, ::isSearchable)
+    internal fun jumpForTest(entry: SettingsSearch.Entry) = jumpToSettingSearchResult(entry)
+    internal val currentPanelForTest: Int get() = currentPanelIndex
+    internal fun panelIndexForTest(targetId: Int): Int = findViewById<View>(targetId)?.let { panelOf(it) } ?: -1
 
     private fun showSettingsHelp() {
         val idx = currentPanelIndex.coerceIn(sectionHelp.indices)
@@ -582,6 +561,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         // white where the accent goes, so they need a tint before the first frame.
         applyRackAccent()
         wireToggleRows(binding.root)
+        hideUnsupportedControls()
         hideWhileEmpty(
             binding.tvEpgRefreshStatus, binding.tvSpeedTestResult, binding.tvUpdateStatus,
             binding.tvBackupStatus, binding.tvAutoBackupPath, binding.tvReportStatus,
@@ -915,7 +895,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         // Rebuilt for a new text size: back on the setting that was changed.
         intent.getIntExtra(EXTRA_A11Y_RETURN_TO, 0).takeIf { it != 0 }?.let { id ->
             intent.removeExtra(EXTRA_A11Y_RETURN_TO)
-            jumpToSettingSearchResult(SettingSearchEntry("", null, id))
+            jumpToSettingSearchResult(SettingsSearch.Entry("", null, id))
         }
         setupBackupRestore()
         setupServers()
@@ -1763,6 +1743,49 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
      * Easy Mode (EasyMode): on opens the Easy home in place of everything open; off opens Full
      * MKTV's home. Only the presentation changes, so there is nothing to undo either way.
      */
+    /**
+     * Smart Channels show only while duplicates are combined: say so, and dim the rows that depend
+     * on it, without changing either setting (choosing Smart Channels turns Combine on itself).
+     */
+    private fun updateGroupingDependency(combine: Boolean) {
+        binding.tvGroupingNeedsCombine.visibility = if (combine) View.GONE else View.VISIBLE
+        listOf(binding.rowSmartPreferred, binding.rowManageSmartChannels, binding.rowSmartBackup)
+            .forEach { it.alpha = if (combine) 1f else 0.55f }
+    }
+
+    /** One entry point for the three ways to move or sync MKTV between devices, and which way each goes. */
+    private fun showDeviceTransferGuide() {
+        val options = arrayOf(
+            "Easy Transfer: copy once, from this device to another, or apply a Setup Profile. You choose what goes; your provider login never does. The other device shows what will change and asks first.",
+            "Sync with a TV over Wi-Fi: push this device's favorites and settings to a paired TV, or pull the TV's favorites here. Both on the same Wi-Fi.",
+            "Cloud sync: favorites and watch history kept in step every day on devices with the same pairing code. Push or Pull sends now, one way."
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Move or sync between devices")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> binding.rowEasyTransfer.performClick()
+                    1 -> showSyncTvDialog()
+                    else -> jumpToSettingSearchResult(SettingsSearch.Entry("", null, R.id.switchSyncEnabled))
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    /**
+     * Controls that do nothing on this device are hidden, so the tabs and search agree: silent
+     * self-update needs Android 12, and picture-in-picture is never entered on a TV or large screen.
+     */
+    private fun hideUnsupportedControls() {
+        if (!SettingsSupport.silentSelfUpdate(android.os.Build.VERSION.SDK_INT)) {
+            (binding.switchSilentSelfUpdate.parent as? View)?.visibility = View.GONE
+        }
+        if (!SettingsSupport.pictureInPicture(android.os.Build.VERSION.SDK_INT, isLargeScreenDevice())) {
+            (binding.switchPipEnabled.parent as? View)?.visibility = View.GONE
+        }
+    }
+
     private fun setupEasyMode() {
         binding.switchEasyMode.isChecked = com.iptvapp.data.easy.EasyMode.isOn(this)
         binding.switchEasyMode.setOnCheckedChangeListener { _, on ->
@@ -3323,9 +3346,14 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 binding.switchDv7Fallback.isChecked = prefs.dv7FallbackEnabled.first()
                 binding.switchAudioPassthroughFallback.isChecked = prefs.audioPassthroughFallbackEnabled.first()
                 binding.switchAutoplayNextEpisode.isChecked = prefs.autoplayNextEpisodeEnabled.first()
-                binding.switchExtraBuffering.isChecked = prefs.extraBufferingEnabled.first()
+                when (prefs.extraBufferingMode.first()) {
+                    com.iptvapp.data.local.ExtraBuffering.AUTO -> binding.rbBufferAuto.isChecked = true
+                    com.iptvapp.data.local.ExtraBuffering.OFF -> binding.rbBufferOff.isChecked = true
+                    else -> binding.rbBufferOn.isChecked = true
+                }
                 binding.switchAutoBackupStream.isChecked = prefs.autoBackupStreamOnFreeze.first()
                 binding.switchCombineDuplicates.isChecked = prefs.combineDuplicates.first()
+                updateGroupingDependency(binding.switchCombineDuplicates.isChecked)
                 binding.tvSmartChannelsValue.text = com.iptvapp.util.SmartChannels.displayLabel(prefs.smartChannelDisplay.first())
                 binding.tvSmartBackupValue.text = com.iptvapp.util.SmartChannels.backupLabel(prefs.smartAutoBackup.first())
                 binding.tvSmartPreferredValue.text = com.iptvapp.util.SmartChannels.preferLabel(prefs.smartPreferHealthy.first())
@@ -4634,15 +4662,21 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             if (isLoadingSettings) return@setOnCheckedChangeListener
             lifecycleScope.launch { prefs.setAutoplayNextEpisodeEnabled(enabled) }
         }
-        binding.switchExtraBuffering.setOnCheckedChangeListener { _, enabled ->
+        binding.rgExtraBuffering.setOnCheckedChangeListener { _, checkedId ->
             if (isLoadingSettings) return@setOnCheckedChangeListener
-            lifecycleScope.launch { prefs.setExtraBufferingEnabled(enabled) }
+            val mode = when (checkedId) {
+                R.id.rbBufferAuto -> com.iptvapp.data.local.ExtraBuffering.AUTO
+                R.id.rbBufferOff -> com.iptvapp.data.local.ExtraBuffering.OFF
+                else -> com.iptvapp.data.local.ExtraBuffering.ON
+            }
+            lifecycleScope.launch { prefs.setExtraBufferingMode(mode) }
         }
         binding.switchAutoBackupStream.setOnCheckedChangeListener { _, enabled ->
             if (isLoadingSettings) return@setOnCheckedChangeListener
             lifecycleScope.launch { prefs.setAutoBackupStreamOnFreeze(enabled) }
         }
         binding.switchCombineDuplicates.setOnCheckedChangeListener { _, enabled ->
+            updateGroupingDependency(enabled)
             if (isLoadingSettings) return@setOnCheckedChangeListener
             lifecycleScope.launch { prefs.setCombineDuplicates(enabled) }
         }
@@ -4686,9 +4720,12 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rowEpgHealth.setOnClickListener { startActivity(com.iptvapp.ui.epg.EpgHealthActivity.intent(this)) }
         binding.rowPairedDevices.setOnClickListener { com.iptvapp.ui.handoff.PairedDevicesUi.show(this) }
         binding.rowEasyTransfer.setOnClickListener { startActivity(com.iptvapp.ui.setup.EasyTransferActivity.intent(this)) }
+        binding.rowDeviceTransferGuide.setOnClickListener { showDeviceTransferGuide() }
         setupCarBoxPairing()
         setupEasyMode()
         binding.switchSeekPreview.setOnCheckedChangeListener { _, enabled ->
+            // Loading the saved value must not save it (before v8.59 opening Settings wrote this key).
+            if (isLoadingSettings) return@setOnCheckedChangeListener
             lifecycleScope.launch { prefs.setSeekPreviewPictures(enabled) }
         }
         binding.switchSeekPreviewOneStream.setOnCheckedChangeListener { _, enabled ->
@@ -5099,7 +5136,12 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             put("autoplayNextEpisodeEnabled", prefs.autoplayNextEpisodeEnabled.first())
             put("preferReliableCopy", prefs.preferReliableCopy.first())
             put("showAlertKeywords", org.json.JSONArray(prefs.getShowAlertKeywords()))
-            put("extraBufferingEnabled", prefs.extraBufferingEnabled.first())
+            // The saved choice, not the session's effective value (Auto may be boosted right now).
+            // The old boolean stays for MKTV before v8.59.
+            prefs.extraBufferingMode.first().let { mode ->
+                put("extraBufferingEnabled", com.iptvapp.data.local.ExtraBuffering.legacyFor(mode))
+                put("extraBufferingMode", mode)
+            }
             put("autoBackupFeed", prefs.autoBackupFeed.first())
             put("combineDuplicates", prefs.combineDuplicates.first())
             put("smartChannelDisplay", prefs.smartChannelDisplay.first())
@@ -5451,7 +5493,10 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         if (json.has("autoplayNextEpisodeEnabled")) prefs.setAutoplayNextEpisodeEnabled(json.optBoolean("autoplayNextEpisodeEnabled", true))
         if (json.has("preferReliableCopy")) prefs.setPreferReliableCopy(json.optBoolean("preferReliableCopy", true))
         json.optJSONArray("showAlertKeywords")?.let { arr -> prefs.setShowAlertKeywords((0 until arr.length()).map { arr.optString(it) }) }
-        if (json.has("extraBufferingEnabled")) prefs.setExtraBufferingEnabled(json.optBoolean("extraBufferingEnabled", true))
+        com.iptvapp.data.local.ExtraBuffering.fromBackup(
+            json.optString("extraBufferingMode").takeIf { json.has("extraBufferingMode") },
+            if (json.has("extraBufferingEnabled")) json.optBoolean("extraBufferingEnabled", true) else null
+        )?.let { prefs.setExtraBufferingMode(it) }
         if (json.has("autoBackupFeed")) prefs.setAutoBackupFeed(json.optBoolean("autoBackupFeed", true))
         if (json.has("combineDuplicates")) prefs.setCombineDuplicates(json.optBoolean("combineDuplicates", true))
         if (json.has("smartChannelDisplay")) prefs.setSmartChannelDisplay(json.optInt("smartChannelDisplay", com.iptvapp.util.SmartChannels.DISPLAY_OFF))

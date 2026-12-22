@@ -106,10 +106,11 @@ class PersonalizeStudioTest {
     }
 
     @Test
-    fun settingsHasFivePanelsWithTheStudioCardFirst() {
+    fun settingsHasSevenPanelsWithTheStudioCardFirst() {
         val b = ActivitySettingsBinding.inflate(activity().layoutInflater)
-        val panels = listOf(b.sectionPersonalize, b.sectionPlayback, b.sectionProviders, b.sectionDevices, b.sectionBackup)
-        // Exactly these five share the panel frame.
+        val panels = listOf(b.sectionPersonalize, b.sectionPlayback, b.sectionProviders, b.sectionDevices, b.sectionBackup,
+            b.sectionHelpDiag, b.sectionAdvanced)
+        // Exactly these seven share the panel frame (v8.59 added Help & Diagnostics and Advanced).
         assertEquals(panels.toSet<View>(), (0 until (b.sectionPersonalize.parent as ViewGroup).childCount)
             .map { (b.sectionPersonalize.parent as ViewGroup).getChildAt(it) }.toSet())
         assertEquals(View.VISIBLE, b.sectionPersonalize.visibility)
@@ -117,15 +118,16 @@ class PersonalizeStudioTest {
         assertEquals(0, where(R.id.cardPersonalizeStudio))
         assertEquals(0, where(R.id.switchSeniorMode))
         assertEquals(0, where(R.id.rowLcnMode))
-        assertEquals(1, where(R.id.rgFormat))
-        assertEquals(1, where(R.id.switchTunneledPlayback))
+        assertEquals(6, where(R.id.rgFormat))
+        assertEquals(6, where(R.id.switchTunneledPlayback))
+        assertEquals(1, where(R.id.rowExtraBuffering))
         assertEquals(1, where(R.id.switchNewEpisodeNotifications))
         assertEquals(2, where(R.id.llServers))
         assertEquals(2, where(R.id.btnRefreshEpg))
         assertEquals(2, where(R.id.rowHiddenChannels))
         assertEquals(3, where(R.id.switchSyncEnabled))
         assertEquals(4, where(R.id.btnCheckUpdate))
-        assertEquals(4, where(R.id.btnSendDebugReport))
+        assertEquals(5, where(R.id.btnSendDebugReport))
         assertFalse(b.cardPersonalizeStudio.findViewById<View>(R.id.btnOpenStudio) == null)
         // The card's first row is the studio's button, so the remote reaches it first.
         assertEquals(0, (b.cardPersonalizeStudio.parent as ViewGroup).indexOfChild(b.cardPersonalizeStudio))

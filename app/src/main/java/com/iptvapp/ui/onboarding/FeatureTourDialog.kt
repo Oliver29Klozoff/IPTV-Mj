@@ -135,20 +135,20 @@ object FeatureTourDialog {
         val settings = if (tv) "Settings in the sidebar" else "Settings"
         return when (topic) {
             Topic.SMART_CHANNELS -> SpotlightStep("🔗", "Smart Channels",
-                "A channel you have more than once (HD, SD, backup feeds) can become one Smart Channel that switches to a working feed by itself. Set it up in $settings under Smart Channels.")
+                "A channel you have more than once (HD, SD, backup feeds) can become one Smart Channel that switches to a working feed by itself. Set it up in $settings → Channels & Guide, under Duplicate channels & backup streams.")
             Topic.CONCIERGE -> SpotlightStep("✦", "Concierge",
                 if (tv) "Choose Concierge in the sidebar and say or type what you'd like, such as \"comedy movies from the 90s\" or \"remind me when my team plays\"."
                 else "Tap the blue chat button and type what you'd like, such as \"comedy movies from the 90s\" or \"remind me when my team plays\".")
             Topic.FAMILY_SUPPORT -> SpotlightStep("🤝", "Family Support",
-                "Get help from someone you trust, or help them. They see only what you allow, and Remote Control is on only while you say so. Find it in $settings under Family Support.")
+                "Get help from someone you trust, or help them. They see only what you allow, and Remote Control is on only while you say so. Find it in $settings → Devices & Family.")
             Topic.DEVICE_CENTER -> SpotlightStep("🖥", "Device Center",
                 "See your trusted MKTV devices in one place, and share their health with a helper only if you choose. In $settings, search for \"Device Center\".")
             Topic.FIX_MY_MKTV -> SpotlightStep("🩺", "Fix My MKTV",
-                "Something not working? Fix My MKTV checks the app and your provider and offers safe repairs. Find it in $settings.")
+                "Something not working? Fix My MKTV checks the app and your provider and offers safe repairs. Find it in $settings → Help & Diagnostics.")
             Topic.SCREENSAVER -> SpotlightStep("🌙", "Interactive Screensaver",
-                "When MKTV sits idle it can show the time, weather, artwork or live TV. Pick what it shows in $settings under Interactive Screensaver.")
+                "When MKTV sits idle it can show the time, weather, artwork or live TV. Pick what it shows in $settings → Personalization, under Interactive Screensaver.")
             Topic.EASY_TRANSFER -> SpotlightStep("📦", "Easy Transfer",
-                "Copy your setup to a new device, or give someone a ready-made Setup Profile. Your TV provider login is never copied, and every import can be undone. In $settings, search for \"Easy Transfer\".")
+                "Copy your setup to a new device, or give someone a ready-made Setup Profile. Your TV provider login is never copied, and every import can be undone. In $settings → Devices & Family, or search for \"Easy Transfer\".")
             Topic.HOME, Topic.WHATS_NEW -> null
         }
     }

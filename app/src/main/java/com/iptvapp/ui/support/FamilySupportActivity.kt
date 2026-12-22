@@ -365,7 +365,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
         askBox = section()
         controlBox = section()
         small("You can keep using MKTV. A bar at the top of the screen shows while help is on.")
-        if (isTv) small("To stop at any time, hold BACK on your remote, or come back here: Settings → Family Support.")
+        if (isTv) small("To stop at any time, hold BACK on your remote, or come back here: Settings → Devices & Family → Family Support.")
         // Car boxes and some phones have no Back key on screen: this leaves the page, help stays on.
         button("Back to MKTV (help stays on)", primary = true) { backToMktv() }
         button("End Support", danger = true) { s.end() }
@@ -438,7 +438,7 @@ class FamilySupportActivity : com.iptvapp.ui.MktvActivity(), FamilySupport.Shows
 
     private fun helperForm() {
         title("Help Someone")
-        body("Ask the person you're helping to open MKTV, go to Settings → Family Support and choose Get Help. They will read you a 9-number code.")
+        body("Ask the person you're helping to open MKTV, go to Settings → Devices & Family → Family Support and choose Get Help. They will read you a 9-number code.")
         val code = field("Their code", lastCode, InputType.TYPE_CLASS_NUMBER, 11)
         codeField = code
         formError = small("").apply { setTextColor(WARN) }

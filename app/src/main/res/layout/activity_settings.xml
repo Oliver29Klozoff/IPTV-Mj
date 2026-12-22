@@ -179,7 +179,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- TABS — the five panel tabs (and Recordings, which opens its own screen) are restyled at runtime by SettingsActivity.styleNavTab (the
+    <!-- TABS — the seven panel tabs (and Recordings, which opens its own screen) are restyled at runtime by SettingsActivity.styleNavTab (the
          active one gets the accent). Scrolls sideways on a phone, fading out at the right edge. -->
     <HorizontalScrollView
         android:id="@+id/settingsNavRail"
@@ -202,7 +202,7 @@
                 android:layout_height="48dp"
                 android:focusable="true"
                 android:focusableInTouchMode="false"
-                android:text="Personalize" />
+                android:text="Personalization" />
             <Button
                 android:id="@+id/headerPlayback"
                 style="@style/Rack.Tab"
@@ -210,7 +210,7 @@
                 android:layout_height="48dp"
                 android:focusable="true"
                 android:focusableInTouchMode="false"
-                android:text="Playback &amp; Audio" />
+                android:text="Playback &amp; Performance" />
             <Button
                 android:id="@+id/headerProviders"
                 style="@style/Rack.Tab"
@@ -218,7 +218,7 @@
                 android:layout_height="48dp"
                 android:focusable="true"
                 android:focusableInTouchMode="false"
-                android:text="Providers &amp; Guide" />
+                android:text="Channels &amp; Guide" />
             <!-- Not a panel: opens the Recording Scheduler (hence the ↗ marker). -->
             <Button
                 android:id="@+id/headerRecordings"
@@ -235,7 +235,7 @@
                 android:layout_height="48dp"
                 android:focusable="true"
                 android:focusableInTouchMode="false"
-                android:text="Devices &amp; Sync" />
+                android:text="Devices &amp; Family" />
             <Button
                 android:id="@+id/headerBackup"
                 style="@style/Rack.Tab"
@@ -244,6 +244,22 @@
                 android:focusable="true"
                 android:focusableInTouchMode="false"
                 android:text="Backup &amp; Updates" />
+            <Button
+                android:id="@+id/headerHelpDiag"
+                style="@style/Rack.Tab"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:focusable="true"
+                android:focusableInTouchMode="false"
+                android:text="Help &amp; Diagnostics" />
+            <Button
+                android:id="@+id/headerAdvanced"
+                style="@style/Rack.Tab"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:focusable="true"
+                android:focusableInTouchMode="false"
+                android:text="Advanced" />
         </LinearLayout>
     </HorizontalScrollView>
 
@@ -392,7 +408,7 @@
                                     style="@style/Rack.Helper"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="A simple home with big buttons: Live TV, Movies, Series, Favorites, Continue Watching and Get Help. Your channels, favorites and settings stay as they are; turn it off for Full MKTV." />
+                                    android:text="A different, simpler home: six big buttons (Live TV, Movies, Series, Favorites, Continue Watching, Get Help) and fewer player buttons. Your channels, favorites and settings stay as they are; turn it off for Full MKTV. For bigger text instead, use High-Visibility Mode below." />
                             </LinearLayout>
                             <Switch
                                 android:id="@+id/switchEasyMode"
@@ -1088,6 +1104,133 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
+                <LinearLayout
+                    style="@style/Rack.Group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        style="@style/Rack.GroupTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Performance" />
+                    <LinearLayout
+                        android:id="@+id/boxPerformance"
+                        style="@style/Rack.GroupBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/Rack.Helper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="8dp"
+                            android:text="Channel changes, buffering and data use. MKTV also eases off extras by itself when this device is struggling (Adaptive Performance)." />
+                        <LinearLayout
+                            android:id="@+id/rowTuningEngine"
+                            style="@style/Rack.Row.Tappable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Channel tuning engine" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="How fast channels change and how a dropped channel reconnects" />
+                            </LinearLayout>
+                            <TextView
+                                android:id="@+id/tvTuningEngineValue"
+                                style="@style/Rack.Value"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Standard" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/rowExtraBuffering"
+                            style="@style/Rack.Row.Stacked"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Extra buffering" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Auto uses a bigger buffer only while channels keep stalling, for this session. On always buffers more (slower start, fewer stalls). Off never does." />
+                            </LinearLayout>
+                            <RadioGroup
+                                android:id="@+id/rgExtraBuffering"
+                                style="@style/Rack.Segments"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp">
+                                <RadioButton
+                                    android:id="@+id/rbBufferAuto"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Auto" />
+                                <RadioButton
+                                    android:id="@+id/rbBufferOn"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="On" />
+                                <RadioButton
+                                    android:id="@+id/rbBufferOff"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Off" />
+                            </RadioGroup>
+                        </LinearLayout>
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Data saver" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Caps video near 480p for slow connections" />
+                            </LinearLayout>
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchDataSaver"
+                                style="@style/Rack.SwitchMaterial"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
                 <!-- PLAYBACK -->
                 <LinearLayout
                     style="@style/Rack.Group"
@@ -1102,96 +1245,6 @@
                         style="@style/Rack.GroupBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content">
-                        <LinearLayout
-                            style="@style/Rack.Row"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Stream format" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="How live channels are requested" />
-                            </LinearLayout>
-                            <RadioGroup
-                                android:id="@+id/rgFormat"
-                                style="@style/Rack.Segments"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="12dp">
-                                <RadioButton
-                                    android:id="@+id/rbM3u8"
-                                    style="@style/Rack.Segment"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="m3u8" />
-                                <RadioButton
-                                    android:id="@+id/rbTs"
-                                    style="@style/Rack.Segment"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="ts" />
-                            </RadioGroup>
-                        </LinearLayout>
-                        <LinearLayout
-                            style="@style/Rack.Row.Stacked"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <TextView
-                                style="@style/Rack.Label"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="Player" />
-                            <TextView
-                                style="@style/Rack.Helper"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:text="Which app plays your streams" />
-                            <RadioGroup
-                                android:id="@+id/rgPlayer"
-                                style="@style/Rack.Segments"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp">
-                                <RadioButton
-                                    android:id="@+id/rbPlayerInternal"
-                                    style="@style/Rack.Segment"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Built-in" />
-                                <RadioButton
-                                    android:id="@+id/rbPlayerVlc"
-                                    style="@style/Rack.Segment"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="VLC" />
-                                <RadioButton
-                                    android:id="@+id/rbPlayerMx"
-                                    style="@style/Rack.Segment"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="MX Player" />
-                                <RadioButton
-                                    android:id="@+id/rbPlayerSystem"
-                                    style="@style/Rack.Segment"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Ask" />
-                            </RadioGroup>
-                        </LinearLayout>
                         <LinearLayout
                             style="@style/Rack.Row.Toggle"
                             android:layout_width="match_parent"
@@ -1214,84 +1267,6 @@
                             </LinearLayout>
                             <Switch
                                 android:id="@+id/switchAutoplayNextEpisode"
-                                style="@style/Rack.Switch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Tunneled playback" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Hardware A/V sync — smoother on some devices, glitchy on others" />
-                            </LinearLayout>
-                            <Switch
-                                android:id="@+id/switchTunneledPlayback"
-                                style="@style/Rack.Switch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Dolby Vision fallback" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Always play the HDR10 picture under Dolby Vision. Automatic on TVs without Dolby Vision." />
-                            </LinearLayout>
-                            <Switch
-                                android:id="@+id/switchDv7Fallback"
-                                style="@style/Rack.Switch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Audio passthrough fallback" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Stereo only — for channels that play with no sound" />
-                            </LinearLayout>
-                            <Switch
-                                android:id="@+id/switchAudioPassthroughFallback"
                                 style="@style/Rack.Switch"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
@@ -1432,7 +1407,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- NETWORK -->
+                <!-- LIVE TV, PICTURE & SPORTS -->
                 <LinearLayout
                     style="@style/Rack.Group"
                     android:layout_width="match_parent"
@@ -1441,199 +1416,11 @@
                         style="@style/Rack.GroupTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Network" />
+                        android:text="Live TV, picture &amp; sports" />
                     <LinearLayout
                         style="@style/Rack.GroupBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content">
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Extra buffering" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Slower start, fewer stalls mid-stream" />
-                            </LinearLayout>
-                            <Switch
-                                android:id="@+id/switchExtraBuffering"
-                                style="@style/Rack.Switch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Switch to a backup stream on freeze" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="When a live channel keeps failing or stalling, play the best other copy of it, on any provider" />
-                            </LinearLayout>
-                            <Switch
-                                android:id="@+id/switchAutoBackupStream"
-                                style="@style/Rack.Switch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Combine duplicate channels" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="One row per channel in a category, playing the copy that works best. Long-press for All Sources." />
-                            </LinearLayout>
-                            <Switch
-                                android:id="@+id/switchCombineDuplicates"
-                                style="@style/Rack.Switch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <LinearLayout
-                            android:id="@+id/rowSmartChannels"
-                            style="@style/Rack.Row.Tappable"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:focusable="true">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Smart Channels" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Group copies that share a guide identity. Off leaves the channel list as it is." />
-                            </LinearLayout>
-                            <TextView
-                                android:id="@+id/tvSmartChannelsValue"
-                                style="@style/Rack.Value"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Off" />
-                        </LinearLayout>
-                        <LinearLayout
-                            android:id="@+id/rowSmartBackup"
-                            style="@style/Rack.Row.Tappable"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:focusable="true">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Automatic backup" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="For verified groups only. A pinned source stays put until you allow a backup." />
-                            </LinearLayout>
-                            <TextView
-                                android:id="@+id/tvSmartBackupValue"
-                                style="@style/Rack.Value"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Off" />
-                        </LinearLayout>
-                        <LinearLayout
-                            android:id="@+id/rowSmartPreferred"
-                            style="@style/Rack.Row.Tappable"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:focusable="true">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Preferred source" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Your pick stays ahead of a source that only advertises a higher resolution." />
-                            </LinearLayout>
-                            <TextView
-                                android:id="@+id/tvSmartPreferredValue"
-                                style="@style/Rack.Value"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Prefer my selected source" />
-                        </LinearLayout>
-                        <LinearLayout
-                            android:id="@+id/rowManageSmartChannels"
-                            style="@style/Rack.Row.Tappable"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:focusable="true">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Manage Smart Channels" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Review matches, set a preferred source, or ungroup. This does not refresh providers." />
-                            </LinearLayout>
-                        </LinearLayout>
                         <LinearLayout
                             android:id="@+id/rowTimeshift"
                             style="@style/Rack.Row.Tappable"
@@ -1785,41 +1572,6 @@
                                     style="@style/Rack.Label"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Pictures on one-stream accounts (experimental)" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Provider movies get pictures over a brief second connection. Some providers drop the movie for it; pictures then stop for that video." />
-                            </LinearLayout>
-                            <Switch
-                                android:id="@+id/switchSeekPreviewOneStream"
-                                style="@style/Rack.Switch"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <TextView
-                            android:id="@+id/tvSeekPreviewReport"
-                            style="@style/Rack.Helper"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
-                            android:paddingBottom="12dp"
-                            android:visibility="gone" />
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
                                     android:text="Score overlay" />
                                 <TextView
                                     style="@style/Rack.Helper"
@@ -1912,160 +1664,6 @@
                                 style="@style/Rack.Switch"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <LinearLayout
-                            android:id="@+id/rowTuningEngine"
-                            style="@style/Rack.Row.Tappable"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Channel tuning engine" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="How fast channels change and how a dropped channel reconnects" />
-                            </LinearLayout>
-                            <TextView
-                                android:id="@+id/tvTuningEngineValue"
-                                style="@style/Rack.Value"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="Standard" />
-                        </LinearLayout>
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Data saver" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Caps video near 480p for slow connections" />
-                            </LinearLayout>
-                            <com.google.android.material.switchmaterial.SwitchMaterial
-                                android:id="@+id/switchDataSaver"
-                                style="@style/Rack.SwitchMaterial"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <LinearLayout
-                            style="@style/Rack.Row.Toggle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="DNS over HTTPS" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Encrypts DNS lookups to get around ISP throttling" />
-                            </LinearLayout>
-                            <CheckBox
-                                android:id="@+id/cbDohEnabled"
-                                style="@style/Rack.CheckToggle"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-                        <!-- Shown only while DNS over HTTPS is on (SettingsActivity toggles it). -->
-                        <RadioGroup
-                            android:id="@+id/rgDohProvider"
-                            style="@style/Rack.Segments"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="16dp"
-                            android:layout_marginTop="10dp"
-                            android:layout_marginEnd="16dp"
-                            android:layout_marginBottom="12dp">
-                            <RadioButton
-                                android:id="@+id/rbDohCloudflare"
-                                style="@style/Rack.Segment"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Cloudflare" />
-                            <RadioButton
-                                android:id="@+id/rbDohGoogle"
-                                style="@style/Rack.Segment"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Google" />
-                            <RadioButton
-                                android:id="@+id/rbDohNextDns"
-                                style="@style/Rack.Segment"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="NextDNS" />
-                        </RadioGroup>
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical">
-                            <LinearLayout
-                                style="@style/Rack.Row"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content">
-                                <LinearLayout
-                                    style="@style/Rack.RowText"
-                                    android:layout_width="0dp"
-                                    android:layout_weight="1"
-                                    android:layout_height="wrap_content">
-                                    <TextView
-                                        style="@style/Rack.Label"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:text="Provider speed test" />
-                                    <TextView
-                                        style="@style/Rack.Helper"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:text="How fast each active provider responds" />
-                                </LinearLayout>
-                                <Button
-                                    android:id="@+id/btnSpeedTest"
-                                    style="@style/Rack.Button.Outline"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="44dp"
-                                    android:layout_marginStart="12dp"
-                                    android:text="Run test" />
-                            </LinearLayout>
-                            <TextView
-                                android:id="@+id/tvSpeedTestResult"
-                                style="@style/Rack.Note"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:paddingStart="16dp"
-                                android:paddingEnd="16dp"
-                                android:paddingBottom="12dp"
-                                android:text="" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
@@ -2673,6 +2271,214 @@
                             </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
+
+                <LinearLayout
+                    style="@style/Rack.Group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        style="@style/Rack.GroupTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Duplicate channels &amp; backup streams" />
+                    <LinearLayout
+                        android:id="@+id/boxGrouping"
+                        style="@style/Rack.GroupBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/Rack.Helper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="8dp"
+                            android:text="Combine duplicate channels shows one row per channel. Smart Channels go one step further and group copies that share a guide identity; they need Combine duplicate channels on." />
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Combine duplicate channels" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="One row per channel in a category, playing the copy that works best. Long-press for All Sources." />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/switchCombineDuplicates"
+                                style="@style/Rack.Switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/rowSmartChannels"
+                            style="@style/Rack.Row.Tappable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:focusable="true">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Smart Channels" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Group copies that share a guide identity. Off leaves the channel list as it is." />
+                            </LinearLayout>
+                            <TextView
+                                android:id="@+id/tvSmartChannelsValue"
+                                style="@style/Rack.Value"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Off" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/rowSmartPreferred"
+                            style="@style/Rack.Row.Tappable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:focusable="true">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Preferred source" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Your pick stays ahead of a source that only advertises a higher resolution." />
+                            </LinearLayout>
+                            <TextView
+                                android:id="@+id/tvSmartPreferredValue"
+                                style="@style/Rack.Value"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Prefer my selected source" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/rowManageSmartChannels"
+                            style="@style/Rack.Row.Tappable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:focusable="true">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Manage Smart Channels" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Review matches, set a preferred source, or ungroup. This does not refresh providers." />
+                            </LinearLayout>
+                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/tvBackupStreamsNote"
+                            style="@style/Rack.Helper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="8dp"
+                            android:text="When a channel freezes: these switch the stream you are watching. They are not recording or settings backups (those are in Recordings and Backup &amp; Updates)." />
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Freeze recovery: switch to a backup copy" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Any live channel: when it keeps failing or stalling, play the best other copy of it, on any provider" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/switchAutoBackupStream"
+                                style="@style/Rack.Switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/rowSmartBackup"
+                            style="@style/Rack.Row.Tappable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:focusable="true">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Verified-group backup" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Smart Channels groups only: may switch to another source in a verified group. A pinned source stays put until you allow a backup." />
+                            </LinearLayout>
+                            <TextView
+                                android:id="@+id/tvSmartBackupValue"
+                                style="@style/Rack.Value"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Off" />
+                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/tvGroupingNeedsCombine"
+                            style="@style/Rack.Helper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="8dp"
+                            android:text="Smart Channels need Combine duplicate channels on. Turn it on to use them." />
+                    </LinearLayout>
+                </LinearLayout>
                 </com.iptvapp.ui.settings.RackColumns>
             </LinearLayout>
         </ScrollView>
@@ -2703,32 +2509,6 @@
                         style="@style/Rack.GroupBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content">
-                        <LinearLayout
-                            android:id="@+id/rowFixMyMktv"
-                            style="@style/Rack.Row.Tappable"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content">
-                            <LinearLayout
-                                style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
-                                android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Fix My MKTV" />
-                                <TextView
-                                    style="@style/Rack.Helper"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:text="Checks the internet, your TV service, channels, guide, playback and storage, and fixes what it safely can." />
-                            </LinearLayout>
-                            <TextView
-                                style="@style/Rack.Chevron"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
                         <LinearLayout
                             android:id="@+id/rowFamilySupport"
                             style="@style/Rack.Row.Tappable"
@@ -2767,11 +2547,37 @@
                         style="@style/Rack.GroupTitle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Cross-device sync" />
+                        android:text="Move &amp; sync between devices" />
                     <LinearLayout
                         style="@style/Rack.GroupBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content">
+                        <LinearLayout
+                            android:id="@+id/rowDeviceTransferGuide"
+                            style="@style/Rack.Row.Tappable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Which one do I need?" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Easy Transfer copies once, Wi-Fi sync pushes or pulls with a paired TV, cloud sync keeps favorites and history in step every day." />
+                            </LinearLayout>
+                            <TextView
+                                style="@style/Rack.Chevron"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
                         <LinearLayout
                             android:id="@+id/rowPairedDevices"
                             style="@style/Rack.Row.Tappable"
@@ -2824,6 +2630,41 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/rowSyncTv"
+                            style="@style/Rack.Row"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Sync with a TV over Wi-Fi" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Push this device's favorites and settings to a paired TV, or pull the TV's favorites here. Asks before it changes anything." />
+                            </LinearLayout>
+                            <Button
+                                android:id="@+id/btnSyncTvSettings"
+                                style="@style/Rack.Button.Outline"
+                                android:layout_width="wrap_content"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="8dp"
+                                android:text="Sync with TV (Wi-Fi)" />
+                        </LinearLayout>
+                        <Button
+                            android:id="@+id/btnReceiveCast"
+                            style="@style/Rack.Button.Link"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Receive a cast" />
                         <LinearLayout
                             android:id="@+id/rowCarBoxPairing"
                             style="@style/Rack.Row.Toggle"
@@ -3142,13 +2983,6 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
                                 android:text="" />
-                            <Button
-                                android:id="@+id/btnSyncTvSettings"
-                                style="@style/Rack.Button.Outline"
-                                android:layout_width="match_parent"
-                                android:layout_height="44dp"
-                                android:layout_marginTop="8dp"
-                                android:text="Sync with TV (Wi-Fi)" />
                         </LinearLayout>
                         <LinearLayout
                             style="@style/Rack.Row.Toggle"
@@ -3280,8 +3114,41 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="What's new" />
+                    </LinearLayout>
+                </LinearLayout>
+
+            </com.iptvapp.ui.settings.RackColumns>
+        </ScrollView>
+
+        <!-- HELP & DIAGNOSTICS PANEL: self-help, provider health, diagnostics. -->
+        <ScrollView
+            android:id="@+id/sectionHelpDiag"
+            style="@style/Rack.Panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+            <com.iptvapp.ui.settings.RackColumns
+                style="@style/Rack.Columns"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    style="@style/Rack.Group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        style="@style/Rack.GroupTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Get help" />
+                    <LinearLayout
+                        android:id="@+id/boxHelpGet"
+                        style="@style/Rack.GroupBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
                         <LinearLayout
-                            style="@style/Rack.Row.Toggle"
+                            android:id="@+id/rowFixMyMktv"
+                            style="@style/Rack.Row.Tappable"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content">
                             <LinearLayout
@@ -3293,23 +3160,57 @@
                                     style="@style/Rack.Label"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Silent self-update (Android 12+)" />
+                                    android:text="Fix My MKTV" />
                                 <TextView
                                     style="@style/Rack.Helper"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Skips the install confirmation when Android allows it. Off by default." />
+                                    android:text="Checks the internet, your TV service, channels, guide, playback and storage, and fixes what it safely can." />
                             </LinearLayout>
-                            <com.google.android.material.switchmaterial.SwitchMaterial
-                                android:id="@+id/switchSilentSelfUpdate"
-                                style="@style/Rack.SwitchMaterial"
+                            <TextView
+                                style="@style/Rack.Chevron"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
-
-                <!-- DIAGNOSTICS -->
+                <LinearLayout
+                    style="@style/Rack.Group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        style="@style/Rack.GroupTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Provider health" />
+                    <LinearLayout
+                        android:id="@+id/boxProviderHealth"
+                        style="@style/Rack.GroupBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/Rack.Helper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="8dp"
+                            android:text="How your providers have been doing: the report lists each provider's recent starts, failures and stalls; the weather map shows the same at a glance, channel by channel." />
+                        <Button
+                            android:id="@+id/btnProviderHealth"
+                            style="@style/Rack.Button.Link"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Provider health" />
+                        <Button
+                            android:id="@+id/btnProviderWeather"
+                            style="@style/Rack.Button.Link"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Provider health weather map" />
+                    </LinearLayout>
+                </LinearLayout>
                 <LinearLayout
                     style="@style/Rack.Group"
                     android:layout_width="match_parent"
@@ -3320,6 +3221,7 @@
                         android:layout_height="wrap_content"
                         android:text="Diagnostics" />
                     <LinearLayout
+                        android:id="@+id/boxDiagnostics"
                         style="@style/Rack.GroupBox"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content">
@@ -3404,18 +3306,48 @@
                                 android:layout_marginStart="12dp"
                                 android:text="Send" />
                         </LinearLayout>
-                        <Button
-                            android:id="@+id/btnProviderHealth"
-                            style="@style/Rack.Button.Link"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="Provider health" />
-                        <Button
-                            android:id="@+id/btnProviderWeather"
-                            style="@style/Rack.Button.Link"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Provider health weather map" />
+                            android:orientation="vertical">
+                            <LinearLayout
+                                style="@style/Rack.Row"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content">
+                                <LinearLayout
+                                    style="@style/Rack.RowText"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
+                                    android:layout_height="wrap_content">
+                                    <TextView
+                                        style="@style/Rack.Label"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="Provider speed test" />
+                                    <TextView
+                                        style="@style/Rack.Helper"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="How fast each active provider responds" />
+                                </LinearLayout>
+                                <Button
+                                    android:id="@+id/btnSpeedTest"
+                                    style="@style/Rack.Button.Outline"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="44dp"
+                                    android:layout_marginStart="12dp"
+                                    android:text="Run test" />
+                            </LinearLayout>
+                            <TextView
+                                android:id="@+id/tvSpeedTestResult"
+                                style="@style/Rack.Note"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:paddingStart="16dp"
+                                android:paddingEnd="16dp"
+                                android:paddingBottom="12dp"
+                                android:text="" />
+                        </LinearLayout>
                         <Button
                             android:id="@+id/btnWatchStats"
                             style="@style/Rack.Button.Link"
@@ -3428,18 +3360,371 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Data usage" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.iptvapp.ui.settings.RackColumns>
+        </ScrollView>
+
+        <!-- ADVANCED PANEL: controls most people never need. Every one keeps its saved value. -->
+        <ScrollView
+            android:id="@+id/sectionAdvanced"
+            style="@style/Rack.Panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+            <com.iptvapp.ui.settings.RackColumns
+                style="@style/Rack.Columns"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    style="@style/Rack.Group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        style="@style/Rack.GroupTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Streams &amp; players" />
+                    <LinearLayout
+                        android:id="@+id/boxAdvStreams"
+                        style="@style/Rack.GroupBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <TextView
+                            style="@style/Rack.Helper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="8dp"
+                            android:text="Most people never need these. The defaults work on nearly every device; change one only to fix a specific problem." />
+                        <LinearLayout
+                            style="@style/Rack.Row"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Stream format" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="How live channels are requested" />
+                            </LinearLayout>
+                            <RadioGroup
+                                android:id="@+id/rgFormat"
+                                style="@style/Rack.Segments"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp">
+                                <RadioButton
+                                    android:id="@+id/rbM3u8"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="m3u8" />
+                                <RadioButton
+                                    android:id="@+id/rbTs"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="ts" />
+                            </RadioGroup>
+                        </LinearLayout>
+                        <LinearLayout
+                            style="@style/Rack.Row.Stacked"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <TextView
+                                style="@style/Rack.Label"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Player" />
+                            <TextView
+                                style="@style/Rack.Helper"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Which app plays your streams" />
+                            <RadioGroup
+                                android:id="@+id/rgPlayer"
+                                style="@style/Rack.Segments"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp">
+                                <RadioButton
+                                    android:id="@+id/rbPlayerInternal"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Built-in" />
+                                <RadioButton
+                                    android:id="@+id/rbPlayerVlc"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="VLC" />
+                                <RadioButton
+                                    android:id="@+id/rbPlayerMx"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="MX Player" />
+                                <RadioButton
+                                    android:id="@+id/rbPlayerSystem"
+                                    style="@style/Rack.Segment"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="Ask" />
+                            </RadioGroup>
+                        </LinearLayout>
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="DNS over HTTPS" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Encrypts DNS lookups to get around ISP throttling" />
+                            </LinearLayout>
+                            <CheckBox
+                                android:id="@+id/cbDohEnabled"
+                                style="@style/Rack.CheckToggle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <!-- Shown only while DNS over HTTPS is on (SettingsActivity toggles it). -->
+                        <RadioGroup
+                            android:id="@+id/rgDohProvider"
+                            style="@style/Rack.Segments"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:layout_marginTop="10dp"
+                            android:layout_marginEnd="16dp"
+                            android:layout_marginBottom="12dp">
+                            <RadioButton
+                                android:id="@+id/rbDohCloudflare"
+                                style="@style/Rack.Segment"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Cloudflare" />
+                            <RadioButton
+                                android:id="@+id/rbDohGoogle"
+                                style="@style/Rack.Segment"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Google" />
+                            <RadioButton
+                                android:id="@+id/rbDohNextDns"
+                                style="@style/Rack.Segment"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="NextDNS" />
+                        </RadioGroup>
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout
+                    style="@style/Rack.Group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        style="@style/Rack.GroupTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Picture &amp; sound fallbacks" />
+                    <LinearLayout
+                        android:id="@+id/boxAdvFallbacks"
+                        style="@style/Rack.GroupBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Tunneled playback" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Hardware A/V sync — smoother on some devices, glitchy on others" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/switchTunneledPlayback"
+                                style="@style/Rack.Switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Dolby Vision fallback" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Always play the HDR10 picture under Dolby Vision. Automatic on TVs without Dolby Vision." />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/switchDv7Fallback"
+                                style="@style/Rack.Switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Audio passthrough fallback" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Stereo only — for channels that play with no sound" />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/switchAudioPassthroughFallback"
+                                style="@style/Rack.Switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout
+                    style="@style/Rack.Group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+                    <TextView
+                        style="@style/Rack.GroupTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Experimental &amp; sharing" />
+                    <LinearLayout
+                        android:id="@+id/boxAdvExperimental"
+                        style="@style/Rack.GroupBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Pictures on one-stream accounts (experimental)" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Provider movies get pictures over a brief second connection. Some providers drop the movie for it; pictures then stop for that video." />
+                            </LinearLayout>
+                            <Switch
+                                android:id="@+id/switchSeekPreviewOneStream"
+                                style="@style/Rack.Switch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/tvSeekPreviewReport"
+                            style="@style/Rack.Helper"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="16dp"
+                            android:paddingEnd="16dp"
+                            android:paddingBottom="12dp"
+                            android:visibility="gone" />
                         <Button
                             android:id="@+id/btnLanExport"
                             style="@style/Rack.Button.Link"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="LAN export (scan a QR code to download)" />
-                        <Button
-                            android:id="@+id/btnReceiveCast"
-                            style="@style/Rack.Button.Link"
+                        <LinearLayout
+                            style="@style/Rack.Row.Toggle"
                             android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Receive a cast" />
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Silent self-update (Android 12+)" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Skips the install confirmation when Android allows it. Off by default." />
+                            </LinearLayout>
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchSilentSelfUpdate"
+                                style="@style/Rack.SwitchMaterial"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </com.iptvapp.ui.settings.RackColumns>

@@ -1,5 +1,17 @@
 # IPTV App - Changelog
 
+## v8.59
+
+Settings, simplified: the same settings, in clearer places. Nothing to set up again, and nothing changes just by opening Settings.
+
+- **Eight clear sections:** Personalization, Playback & Performance, Channels & Guide, Recordings, Devices & Family, Backup & Updates, Help & Diagnostics and Advanced. Things most people never need (stream format, external players, DNS over HTTPS, tunneling and the Dolby Vision and sound fallbacks, LAN export, silent updates) are now in Advanced.
+- **Extra buffering: Auto, On or Off.** On and Off now stay exactly as you set them, even after a run of stalls or a restart (before, repeated stalls quietly switched it back on). Auto buffers more only while channels keep stalling, for that session. Your current choice carries over.
+- **Duplicate channels in one place:** Combine duplicate channels, Smart Channels, Preferred source and Manage Smart Channels sit together in Channels & Guide, with a note when Smart Channels need Combine turned on. "Freeze recovery" (any channel) and "Verified-group backup" (Smart Channels only) are explained side by side.
+- **Moving between devices, explained:** in Devices & Family, "Which one do I need?" explains Easy Transfer, Wi-Fi sync with a TV and cloud sync, including which way each one copies.
+- **Help & Diagnostics:** Fix My MKTV, the provider health report and weather map together, crash reporting, debug reports, the speed test, watch stats and data usage.
+- **Find in Settings** still knows every old name, lists each place once with the section it's in, and never shows something this device can't use.
+- **Fixed:** opening Settings could save the "Seek preview pictures" switch without you touching it.
+
 ## v8.58
 
 Adaptive Performance: MKTV now eases off extras on its own when a device is struggling, and brings them back once it settles. Nothing to set up, and your settings are never changed.

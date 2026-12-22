@@ -384,6 +384,12 @@ class SetupBridge @Inject constructor(
                         val s = SetupSettings.byKey[cell.removePrefix("p:")] ?: run { failed += cell; continue }
                         writePref(p, s, v)
                     }
+                    // A setup from MKTV before v8.59 carries only the old on/off: let it decide, rather
+                    // than this device's own Auto / On / Off quietly winning over what was sent.
+                    val sent = list.map { it.key.removePrefix("p:") }.toSet()
+                    if ("extra_buffering_enabled" in sent && "extra_buffering_mode" !in sent) {
+                        p.remove(stringPreferencesKey("extra_buffering_mode"))
+                    }
                 }
             } catch (e: Exception) {
                 failed += list.map { it.key }
