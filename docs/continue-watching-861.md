@@ -42,7 +42,9 @@ Combining is the same in any order and grouping, and repeating it changes nothin
 | Jump somewhere and leave within 10 s | The last place that was watched is kept |
 | Open and close within 10 s, or the stream fails | Nothing changes |
 | The provider starts from 0:00 by itself | Nothing changes until a minute has been watched there |
-| Play to the end | Finished, new stamp |
+| Play to the end (10 s or more watched) | Finished, new stamp |
+| The stream is cut short | The place where it stopped, not finished |
+| The provider plays a short "not available" clip instead (less than half the known length) | Nothing changes |
 | Clear Progress (movies) / mark unwatched (store only, see below) | Back to not started, on every device. Other episodes keep theirs |
 | Remove from Continue Watching | Hidden on every device. The place is kept |
 | Watch a removed title again | Back in the row everywhere |
@@ -74,7 +76,8 @@ Progress is matched by provider account and id, never by title alone.
 - Each library names its accounts by a keyed hash, so providers can be in a different order, or be the main one on one device and an extra one on another.
 - The same user name at a different address (providers move) counts only for titles whose id **and** name both match.
 - Anything else is left alone, and the sync message says so.
-- Editing a provider's address keeps its progress.
+- Editing a provider's address, or signing in to the same account at a new one, keeps its progress. Logging out clears it, as before.
+- A main-provider movie opened from the Providers list now keeps the same place as in Movies. It used to keep none.
 
 Episodes keep progress on the main provider only, as before. Another provider's movies are now carried in the cloud too.
 

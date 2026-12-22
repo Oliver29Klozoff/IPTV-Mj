@@ -17,6 +17,7 @@ class ViewingSession(
     private var watchedHereMs = 0L
     private var needMs = SETTLE_MS
     private var settled: Long? = null
+    private var watchedInAllMs = 0L
 
     /** The viewer asked to start over: the picture playing at all is enough. */
     fun startedOver() {
@@ -50,7 +51,7 @@ class ViewingSession(
     private fun moved(need: Long) { watchedHereMs = 0L; needMs = need }
 
     private fun count(positionMs: Long, nowMs: Long) {
-        if (playing) watchedHereMs += (nowMs - sinceMs).coerceAtLeast(0L)
+        if (playing) (nowMs - sinceMs).coerceAtLeast(0L).let { watchedHereMs += it; watchedInAllMs += it }
         playing = false
         if (watchedHereMs >= needMs) { settled = positionMs; needMs = 0L }
     }
@@ -63,8 +64,15 @@ class ViewingSession(
         return settled
     }
 
-    /** Played to the end: that is finishing it, however it got there. */
-    fun onEnded(positionMs: Long) { playing = false; settled = positionMs; needMs = 0L; lastPosition = positionMs }
+    /**
+     * It ran out at [positionMs]. After really watching some of it, that is where you got to,
+     * skipped there or not. A stream that ends right after it opened says nothing.
+     */
+    fun onEnded(positionMs: Long, nowMs: Long) {
+        count(positionMs, nowMs)
+        if (watchedInAllMs >= SETTLE_MS) { settled = positionMs; needMs = 0L }
+        lastPosition = positionMs
+    }
 
     companion object {
         const val SETTLE_MS = 10_000L

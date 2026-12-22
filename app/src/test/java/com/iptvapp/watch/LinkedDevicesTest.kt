@@ -309,6 +309,18 @@ class LinkedDevicesTest {
         assertEquals(1, m.unsure)
     }
 
+    @Test fun aMainProviderMovieInTheProvidersListShowsTheSamePlace() = runBlocking {
+        val tv = Device("tv"); val phone = Device("phone")
+        for (d in listOf(tv, phone)) d.db.mergedVodDao().upsertAll(listOf(MergedVodEntity(serverIndex = -1, streamId = 1, name = "Movie 1", streamIcon = null, serverNickname = "Main",
+            categoryId = "1", categoryName = "M", rating = null, containerExtension = "mp4", added = null)))
+        tv.watch(movie(1), 90); tv.watch(movie(1), 8)
+        sync(tv, phone)
+        for (d in listOf(tv, phone)) {
+            assertEquals(8L, d.minutes(1))
+            assertEquals(8L, d.db.mergedVodDao().getWatchedMs(-1, 1)!! / MIN)
+        }
+    }
+
     @Test fun anUnknownProviderIsLeftAloneAndAMovedOneNeedsTheSameTitle() = runBlocking {
         val tv = Device("tv")
         tv.watch(movie(1), 33); tv.watch(movie(2), 44); tv.watch(episode(1, 1), 9)

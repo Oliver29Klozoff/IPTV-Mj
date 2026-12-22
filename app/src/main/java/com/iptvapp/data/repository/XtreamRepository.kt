@@ -106,7 +106,10 @@ class XtreamRepository @Inject constructor(
             val body = response.body()
                 ?: throw com.iptvapp.util.ProviderLoginException(com.iptvapp.util.LoginProblem.UNEXPECTED_RESPONSE)
             com.iptvapp.util.checkLoginAnswer(body)
+            val old = creds()
             prefs.saveCredentials(serverUrl, username, password)
+            // The same account signed in at another address keeps what is known about its titles.
+            if (old.username.isNotBlank() && old.username == username) watch.accountMoved(accountOf(old.serverUrl, username), accountOf(serverUrl, username))
             body
         }
     }

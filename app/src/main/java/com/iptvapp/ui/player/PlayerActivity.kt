@@ -4147,7 +4147,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                             }
                             Player.STATE_ENDED -> {
                                 binding.progressBuffering.visibility = View.GONE
-                                if (isVod) viewing.onEnded(exoPlayer.duration.takeIf { it > 0L } ?: exoPlayer.currentPosition)
+                                // Where it really stopped: a stream cut short is not a finished movie.
+                                if (isVod) viewing.onEnded(exoPlayer.currentPosition, android.os.SystemClock.elapsedRealtime())
                                 // A Start Over replay ran out (the show ended or it caught up with now).
                                 if (startedOverFromLive) backToLive()
                                 else if (handleTimeshiftEnded()) Unit
@@ -6909,8 +6910,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         }
         // Another provider's episode: it keeps no progress, and its made-up stream_id is no movie.
         if (episodeSyncId != null) return null
-        // Another provider's movie plays with streamId = -1 (no main-provider row).
-        if (serverIndex != -1 && mergedStreamId != -1) return com.iptvapp.data.watch.WatchTarget.Movie(serverIndex, mergedStreamId)
+        // A movie from the Providers list plays with streamId = -1, the main provider's (slot -1) too.
+        if (mergedStreamId != -1 && (serverIndex != -1 || streamId < 0)) return com.iptvapp.data.watch.WatchTarget.Movie(serverIndex, mergedStreamId)
         return if (streamId < 0) null else com.iptvapp.data.watch.WatchTarget.Movie(-1, streamId)
     }
 
@@ -6945,6 +6946,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         // launcher without MKTV's own home screen ever coming back to publish it.
         viewingBase = kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) {
             val from = base.await() ?: return@async null
+            if (!com.iptvapp.data.watch.WatchMerge.couldBe(from.state, duration)) return@async from
             try {
                 repository.watch.saveViewing(from, place, duration, at).also { com.iptvapp.tv.TvHomeIntegration.request() }
             } catch (e: kotlinx.coroutines.CancellationException) {

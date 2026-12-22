@@ -94,6 +94,12 @@ object WatchMerge {
         back = base.back || positionMs + BACK_SLACK_MS < base.place,
     )
 
+    /**
+     * Whether what played for [lengthMs] can be the title [known] is about. Some providers answer a
+     * movie with a short "not available" clip; watching that is not finishing the movie.
+     */
+    fun couldBe(known: WatchState, lengthMs: Long): Boolean = known.length <= 0L || lengthMs * 2 >= known.length
+
     /** Progress cleared or marked unwatched: back to not started, everywhere. */
     fun cleared(base: WatchState, atMs: Long, device: String): WatchState =
         base.copy(positionMs = 0L, durationMs = 0L, watchedAt = 0L, stamp = next(base, atMs), device = device, back = true)

@@ -265,11 +265,12 @@ class WatchStore(private val db: IptvDatabase, val owner: WatchOwner) {
 
     private fun slotsOf(key: WatchKey, accounts: Map<Int, String>) = accounts.filterValues { providerId(it) == key.provider }.keys
 
-    private suspend fun rowsOf(key: WatchKey, accounts: Map<Int, String>): List<ProgressRow> = slotsOf(key, accounts).mapNotNull { slot ->
+    // A movie of the main provider can also be in the Providers list, as slot -1 there.
+    private suspend fun rowsOf(key: WatchKey, accounts: Map<Int, String>): List<ProgressRow> = slotsOf(key, accounts).flatMap { slot ->
         when (key.kind) {
-            WatchKind.MOVIE -> if (slot == -1) dao.movieRow(key.id) else dao.extraMovieRow(slot, key.id)
-            WatchKind.EPISODE -> if (slot == -1) dao.episodeRow(key.id, key.season, key.episode) else null
-            WatchKind.SERIES -> if (slot == -1) dao.seriesRow(key.id) else null
+            WatchKind.MOVIE -> listOfNotNull(if (slot == -1) dao.movieRow(key.id) else null, dao.extraMovieRow(slot, key.id))
+            WatchKind.EPISODE -> listOfNotNull(if (slot == -1) dao.episodeRow(key.id, key.season, key.episode) else null)
+            WatchKind.SERIES -> listOfNotNull(if (slot == -1) dao.seriesRow(key.id) else null)
         }
     }
 
@@ -280,8 +281,8 @@ class WatchStore(private val db: IptvDatabase, val owner: WatchOwner) {
         var shown = false
         for (slot in slotsOf(key, accounts)) when (key.kind) {
             WatchKind.MOVIE -> {
-                val n = if (slot == -1) dao.showMovie(key.id, s.place, s.length, s.hidden, at) else dao.showExtraMovie(slot, key.id, s.place, s.length)
-                if (n > 0) shown = true
+                if (slot == -1 && dao.showMovie(key.id, s.place, s.length, s.hidden, at) > 0) shown = true
+                if (dao.showExtraMovie(slot, key.id, s.place, s.length) > 0) shown = true
             }
             WatchKind.EPISODE -> if (slot == -1) {
                 // Re-added so it counts as the series' latest (row order is viewing order there).

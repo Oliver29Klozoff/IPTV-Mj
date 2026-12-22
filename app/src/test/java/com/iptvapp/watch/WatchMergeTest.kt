@@ -17,7 +17,7 @@ class WatchMergeTest {
     private val min = 60_000L
     private val length = 120 * min
 
-    private fun WatchState.watch(minutes: Long, at: Long, device: String) = WatchMerge.viewed(this, minutes * min, length, at, device)
+    private fun WatchState.watch(minutes: Long, at: Long, device: String) = WatchMerge.viewed(this, minutes * min, this@WatchMergeTest.length, at, device)
 
     // ── The decision table ───────────────────────────────────────────────────────
 
@@ -215,10 +215,31 @@ class WatchMergeTest {
     }
 
     @Test fun playingToTheEndIsFinishing() {
-        val v = ViewingSession()
+        val v = ViewingSession(100 * min)
+        v.onPlaying(true, 100 * min, 0)
+        // Twenty seconds, then skipped through the credits.
+        v.onSeek(100 * min + 20_000, length - 2_000, 20_000)
+        v.onEnded(length, 22_000)
+        v.onPlaying(false, length, 22_000)
+        assertEquals(length, v.placeToSave(length, 30_000))
+    }
+
+    @Test fun aStreamThatEndsRightAwayOrIsCutShortIsNotFinished() {
+        val v = ViewingSession(90 * min)
         v.onPlaying(true, 0L, 0)
-        v.onSeek(1_000, length - 2_000, 1_000)
-        v.onEnded(length)
-        assertEquals(length, v.placeToSave(length, 4_000))
+        v.onEnded(3_000, 3_000)
+        assertNull(v.placeToSave(3_000, 4_000))
+        // Cut off by the provider twelve minutes in: that is where you are.
+        val w = ViewingSession()
+        w.onPlaying(true, 0L, 0)
+        w.onEnded(12 * min, 12 * min)
+        assertEquals(12 * min, w.placeToSave(12 * min, 12 * min))
+    }
+
+    @Test fun aNotAvailableClipIsNotTheMovie() {
+        val known = WatchState().watch(90, 1_000, "tv")
+        assertFalse(WatchMerge.couldBe(known, 30_000))
+        assertTrue("another cut of it", WatchMerge.couldBe(known, 100 * min))
+        assertTrue("nothing known yet", WatchMerge.couldBe(WatchState(), 30_000))
     }
 }
