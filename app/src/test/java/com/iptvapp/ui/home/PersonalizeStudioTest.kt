@@ -25,10 +25,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class PersonalizeStudioTest {
+    @get:org.junit.Rule val screens = com.iptvapp.testing.ScreenRule()
+
 
     private fun activity(): AppCompatActivity {
         ApplicationProvider.getApplicationContext<Application>().setTheme(R.style.Theme_IptvApp)
-        return Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().also { it.setTheme(R.style.Theme_IptvApp) }
+        return screens.track(Robolectric.buildActivity(AppCompatActivity::class.java)).setup().get().also { it.setTheme(R.style.Theme_IptvApp) }
     }
 
     @Test

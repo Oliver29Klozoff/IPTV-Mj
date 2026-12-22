@@ -50,8 +50,7 @@ class SettingsCleanupTest {
         context.dataStore.edit { it.clear() }
         ExtraBuffering.sessionBoost = false
         // The screen is built from PrefsSnapshot, which follows DataStore a moment later. Opened
-        // before it caught up, Settings was built with the previous test's text size, and the
-        // accessibility engine rebuilt it mid-launch (Robolectric: "synchronization barrier token").
+        // before it caught up, Settings would show, and be rebuilt for, the previous test's values.
         com.iptvapp.data.local.PrefsSnapshot.read(context) { it }
         kotlinx.coroutines.withTimeout(5_000) { com.iptvapp.data.local.PrefsSnapshot.awaitForTest { it.asMap().isEmpty() } }
     }
