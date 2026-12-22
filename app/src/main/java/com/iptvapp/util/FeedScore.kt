@@ -117,15 +117,24 @@ class StallMonitor(
         unreportedStalls = 0
     }
 
-    /** A rebuffer after the channel was already playing. True when it is time to switch. */
+    /**
+     * A rebuffer after the channel was already playing. True when it is time to switch. One in
+     * the settle window is the fresh stream settling: neither scored nor counted.
+     */
     fun onStall(nowMs: Long): Boolean {
-        unreportedStalls++
         if (nowMs - startedAt < settleMs) return false
+        unreportedStalls++
         stalls.addLast(nowMs)
         while (stalls.isNotEmpty() && nowMs - stalls.first() > windowMs) stalls.removeFirst()
         if (switches >= maxSwitches) return false
         if (lastSwitchAt > 0L && nowMs - lastSwitchAt < cooldownMs) return false
         return stalls.size >= stallsToSwitch
+    }
+
+    /** The same copy reopens after a local outage: it settles again, with the same switch budget. */
+    fun reopened(nowMs: Long) {
+        stalls.clear()
+        startedAt = nowMs
     }
 
     /** The player moved to a backup copy. Its own stalls start from zero. */

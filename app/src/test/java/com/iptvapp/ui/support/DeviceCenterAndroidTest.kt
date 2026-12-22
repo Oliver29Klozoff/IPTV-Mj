@@ -32,6 +32,8 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
 class DeviceCenterAndroidTest {
+    @get:org.junit.Rule val screens = com.iptvapp.testing.ScreenRule()
+
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 
     private fun texts(v: View, out: MutableList<String> = mutableListOf()): List<String> {
@@ -43,8 +45,8 @@ class DeviceCenterAndroidTest {
     private fun settle() = repeat(8) { ShadowLooper.idleMainLooper(); Thread.sleep(50) }
 
     private fun launch(intent: Intent? = null): DeviceCenterActivity {
-        val c = if (intent == null) Robolectric.buildActivity(DeviceCenterActivity::class.java)
-            else Robolectric.buildActivity(DeviceCenterActivity::class.java, intent)
+        val c = if (intent == null) screens.track(Robolectric.buildActivity(DeviceCenterActivity::class.java))
+            else screens.track(Robolectric.buildActivity(DeviceCenterActivity::class.java, intent))
         return c.setup().visible().get().also { settle() }
     }
 

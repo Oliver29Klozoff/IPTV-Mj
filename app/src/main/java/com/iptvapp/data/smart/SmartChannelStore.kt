@@ -383,8 +383,14 @@ class SmartChannelStore @Inject constructor(
     ): List<SmartChannels.Scored> {
         val tried = session.tried()
         val scored = ArrayList<SmartChannels.Scored>()
+        // An account busy recording (or at its limit) is skipped, not scored: no attempt is spent.
+        val capacity = HashMap<Int, Boolean>()
         for (member in group.members) {
             if (!member.eligible || member.key == session.current || member.key in tried) continue
+            val roomy = capacity[member.key.serverIndex]
+                ?: repository.backupTargetAllowed(member.key.serverIndex, session.current.serverIndex)
+                    .also { capacity[member.key.serverIndex] = it }
+            if (!roomy) continue
             val live = repository.smartSource(member.key.serverIndex, member.key.streamId) ?: continue
             if (SmartChannels.isStale(member.epgChannelId, member.nameFingerprint, live)) continue
             val stats = repository.feedQuality(listOf(member.key.serverIndex to member.key.streamId))

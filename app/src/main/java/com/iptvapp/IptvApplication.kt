@@ -62,6 +62,8 @@ class IptvApplication : Application(), Configuration.Provider {
         com.iptvapp.ui.home.PreviewOwner.install(this)
         // Smart Performance Engine: memory, thermal and stall signals turn optional work down.
         com.iptvapp.perf.AdaptivePerformance.install(this)
+        // Tells a local outage from a failing stream (playback, previews, health checks).
+        com.iptvapp.util.ConnectionGate.install(this)
         // Family Support trusted helpers: hears help requests while MKTV is open (helper's phone).
         com.iptvapp.support.TrustedHelpers.install(this)
         // Fix My MKTV's automatic repairs: only when the person turned them on (off by default).

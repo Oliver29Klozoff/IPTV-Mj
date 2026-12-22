@@ -15,12 +15,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-land-car")
 class DeviceCenterCarTest {
+    @get:org.junit.Rule val screens = com.iptvapp.testing.ScreenRule()
+
     @Test
     fun aCarGetsNoDashboard() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         DeviceCenterSamples.seed(ctx)
         (ctx.getSystemService(android.content.Context.UI_MODE_SERVICE) as android.app.UiModeManager).enableCarMode(0)
-        val a = Robolectric.buildActivity(DeviceCenterActivity::class.java).setup().visible().get()
+        val a = screens.track(Robolectric.buildActivity(DeviceCenterActivity::class.java)).setup().visible().get()
         val texts = mutableListOf<String>()
         fun walk(v: android.view.View) {
             if (v is TextView) texts += v.text.toString()

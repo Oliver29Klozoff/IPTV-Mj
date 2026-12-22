@@ -30,6 +30,8 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ScreensaverAndroidTest {
+    @get:org.junit.Rule val screens = com.iptvapp.testing.ScreenRule()
+
 
     class PlainScreen : AppCompatActivity()
     class PlayerLikeScreen : AppCompatActivity(), ScreensaverGate.Never
@@ -52,7 +54,7 @@ class ScreensaverAndroidTest {
     }
 
     private fun <T : AppCompatActivity> front(cls: Class<T>): ActivityController<T> {
-        val c = Robolectric.buildActivity(cls).setup().visible()
+        val c = screens.track(Robolectric.buildActivity(cls)).setup().visible()
         c.get().setTheme(R.style.Theme_IptvApp)
         ScreensaverGate.onResumed(c.get())
         c.windowFocusChanged(true)
@@ -172,7 +174,7 @@ class ScreensaverAndroidTest {
     // ── the screensaver itself ──────────────────────────────────────────────
 
     private fun screensaver(): ActivityController<ScreensaverActivity> =
-        Robolectric.buildActivity(ScreensaverActivity::class.java).setup().visible()
+        screens.track(Robolectric.buildActivity(ScreensaverActivity::class.java)).setup().visible()
 
     private fun texts(v: View): List<String> = when (v) {
         is TextView -> listOf(v.text.toString())

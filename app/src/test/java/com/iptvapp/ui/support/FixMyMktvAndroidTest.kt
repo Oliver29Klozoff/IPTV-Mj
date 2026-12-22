@@ -26,6 +26,8 @@ import org.robolectric.shadows.ShadowLooper
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp-xhdpi")
 class FixMyMktvAndroidTest {
+    @get:org.junit.Rule val screens = com.iptvapp.testing.ScreenRule()
+
     private val ctx: Context get() = ApplicationProvider.getApplicationContext()
 
     private fun texts(v: View, out: MutableList<String> = mutableListOf()): List<String> {
@@ -34,7 +36,7 @@ class FixMyMktvAndroidTest {
         return out
     }
 
-    private fun launch() = Robolectric.buildActivity(FixMyMktvActivity::class.java).setup().visible().get()
+    private fun launch() = screens.track(Robolectric.buildActivity(FixMyMktvActivity::class.java)).setup().visible().get()
         .also { ShadowLooper.idleMainLooper() }
 
     private fun all(a: FixMyMktvActivity) = texts(a.window.decorView).joinToString("\n")

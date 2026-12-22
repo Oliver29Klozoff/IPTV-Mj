@@ -30,6 +30,9 @@ class FeedTracker(private val monitor: StallMonitor = StallMonitor()) {
     private var buffering = false
     private var playingSince = 0L
     private var playedMs = 0L
+    private var lost = false
+    /** Reached a picture at least once: only then can a later failure be a mid-play loss. */
+    private var playedOnce = false
 
     /**
      * A new copy is opening. [automatic] is a backup switch, which keeps the switch budget so
@@ -43,25 +46,40 @@ class FeedTracker(private val monitor: StallMonitor = StallMonitor()) {
         buffering = false
         playingSince = 0L
         playedMs = 0L
+        lost = false
+        playedOnce = false
         if (automatic) monitor.switched(nowMs) else monitor.newChannel(nowMs)
         return out
+    }
+
+    /** The same copy is tried again after a local outage: the outage is not part of its tune time. */
+    fun reopened(nowMs: Long) {
+        if (key == null) return
+        if (!started) openedAt = nowMs
+        monitor.reopened(nowMs)
     }
 
     /** The player reached READY. The first time is a successful start. */
     fun onReady(nowMs: Long): List<Report> {
         val k = key ?: return emptyList()
         buffering = false
+        playedOnce = true
         if (playingSince == 0L) playingSince = nowMs
         if (started) return emptyList()
         started = true
         return listOf(Report.Started(k, played = true, tuneMs = nowMs - openedAt))
     }
 
-    /** The player is buffering. True when this copy should be swapped for a backup. */
-    fun onBuffering(nowMs: Long): Boolean {
+    /**
+     * The player is buffering. True when this copy should be swapped for a backup. A stall that
+     * can't be the copy's fault ([countable] false: the device is offline) pauses the watching
+     * clock but is neither scored nor counted toward a switch.
+     */
+    fun onBuffering(nowMs: Long, countable: Boolean = true): Boolean {
         if (key == null || !started || buffering) return false
         buffering = true
         pausePlaying(nowMs)
+        if (!countable) return false
         return monitor.onStall(nowMs)
     }
 
@@ -76,10 +94,16 @@ class FeedTracker(private val monitor: StallMonitor = StallMonitor()) {
         return listOf(Report.Started(k, played = false, tuneMs = nowMs - openedAt))
     }
 
-    /** This copy played and then failed past recovery: its watching so far, then the failure. */
+    /**
+     * This copy played and then failed past recovery: its watching so far, then the failure.
+     * Once per copy, so two failover paths racing cannot score one loss twice.
+     */
     fun onLost(nowMs: Long): List<Report> {
         val k = key ?: return emptyList()
-        if (!started) return onFailed(nowMs)
+        // Never played: a failed start, reported once (onPlayerError usually already did).
+        if (!playedOnce) return onFailed(nowMs)
+        if (lost) return emptyList()
+        lost = true
         return flush(nowMs) + Report.Lost(k)
     }
 
