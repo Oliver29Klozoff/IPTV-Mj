@@ -1,7 +1,7 @@
 {
-  "versionCode": 698,
-  "versionName": "8.60",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.60/MKTV.apk",
-  "apkSha256": "3536aee60f70de701ec90bd6576e0d4b413a63485d655a7a8bd6039f061dad61",
-  "changelog": "Steadier live TV: when your own internet drops, MKTV waits and carries on with the same channel instead of blaming it or switching provider. Automatic backups never take a connection a recording needs. After an automatic switch, the player controls say why."
+  "versionCode": 699,
+  "versionName": "8.61",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.61/MKTV.apk",
+  "apkSha256": "1516af7c38c979addb5c37946089bca87673853612270e1055ff394f5963e1d6",
+  "changelog": "Continue Watching remembers your choices on every linked device: a restarted movie stays restarted and a removed title stays removed after syncing. Start Over now works, and leaving a movie and coming back carries on where you were. Update all your devices to get this everywhere."
 }
