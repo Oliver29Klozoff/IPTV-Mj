@@ -66,6 +66,7 @@ object AdaptivePerformance {
     @Volatile private var playerStream: Pair<Any, Int>? = null
 
     /** The full player (or PiP) opened a stream on provider [serverIndex] (-1 primary). */
+    @Synchronized
     fun holdPlayerStream(owner: Any, serverIndex: Int) { playerStream = owner to serverIndex }
 
     /** That player closed. Does nothing if a newer player holds the stream. */
