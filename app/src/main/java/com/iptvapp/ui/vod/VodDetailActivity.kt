@@ -186,7 +186,7 @@ class VodDetailActivity : com.iptvapp.ui.MktvActivity() {
                 binding.btnClearProgress.visibility = View.VISIBLE
                 binding.btnClearProgress.setOnClickListener {
                     lifecycleScope.launch {
-                        repository.saveVodProgress(streamId, 0L, 0L)
+                        repository.clearVodProgress(-1, streamId)
                         binding.progressVod.visibility = View.GONE
                         binding.btnPlay.text = "▶  Play"
                         binding.btnClearProgress.visibility = View.GONE

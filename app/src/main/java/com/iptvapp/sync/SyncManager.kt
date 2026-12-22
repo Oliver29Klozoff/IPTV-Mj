@@ -22,6 +22,7 @@ class SyncManager @Inject constructor(
     private val prefs: PreferencesManager,
     private val db: IptvDatabase
 ) {
+    private val watch = com.iptvapp.data.watch.WatchWire(com.iptvapp.data.watch.WatchStore(db, prefs))
     private val auth = FirebaseAuth.getInstance()
     private val firestore = FirebaseFirestore.getInstance()
 
@@ -58,22 +59,10 @@ class SyncManager @Inject constructor(
                 .mapNotNull { ch -> ch.favoriteFolderId?.let { fid -> folderNameById[fid]?.let { name -> ch.streamId.toString() to name } } }
                 .toMap()
 
-            // Only push rows with real progress — most cached VOD/series/episodes were never
-            // started, and including every one would balloon the payload for no benefit (same
-            // reasoning as favoriteChannelIds only including actual favorites, not every channel).
-            val vodProgress = db.vodDao().getUserData()
-                .filter { it.watchedMs > 0 }
-                .associate { it.streamId.toString() to mapOf("watchedMs" to it.watchedMs, "durationMs" to it.durationMs) }
-            val seriesProgress = db.seriesDao().getUserData()
-                .filter { it.watchedMs > 0 }
-                .associate { it.seriesId.toString() to mapOf("watchedMs" to it.watchedMs, "durationMs" to it.durationMs) }
-            val episodesWatched = db.episodeWatchedDao().getAll()
-                .map {
-                    mapOf(
-                        "seriesId" to it.seriesId, "season" to it.season, "episode" to it.episode,
-                        "watchedAt" to it.watchedAt, "watchedMs" to it.watchedMs, "durationMs" to it.durationMs
-                    )
-                }
+            // Only titles with progress or a choice about them (WatchWire): what older versions
+            // read, plus what newer ones need to know which device's place is the latest.
+            val progress = watch.toCloud(user.uid, db.seriesDao().getUserData().filter { it.watchedMs > 0 }
+                .associate { it.seriesId to (it.watchedMs to it.durationMs) })
 
             // Merged/secondary-provider favorites — keyed by the SERVER'S URL, not its local
             // serverIndex, since serverIndex is just "position in this device's own extraServers
@@ -155,9 +144,9 @@ class SyncManager @Inject constructor(
                 // pushed as-is so drag-reordering carries over too, not just which channels
                 // are favorited/foldered.
                 "favoriteOrder"      to allFavorites.map { it.streamId },
-                "vodProgress"        to vodProgress,
-                "seriesProgress"     to seriesProgress,
-                "episodesWatched"    to episodesWatched,
+                "vodProgress"        to progress.vodProgress,
+                "seriesProgress"     to progress.seriesProgress,
+                "episodesWatched"    to progress.episodesWatched,
                 "mergedFavorites"    to mergedFavoritesPayload,
                 "mergedFavoriteCategories" to favoriteMergedCategories,
                 "mergedVodFavorites" to mergedVodFavoritesPayload,
@@ -261,82 +250,10 @@ class SyncManager @Inject constructor(
                     .forEachIndexed { index, streamId -> db.channelDao().updateFavOrder(streamId, index) }
             }
 
-            // Watch progress merges by keeping whichever position is FURTHER ALONG, never the
-            // remote value unconditionally — a stale, less-progressed row (e.g. this device
-            // hasn't synced in a while but you kept watching locally) must not rewind playback
-            // on either device.
-            fun Any?.asLong(): Long? = when (this) {
-                is Long -> this
-                is Number -> this.toLong()
-                else -> null
-            }
-
-            @Suppress("UNCHECKED_CAST")
-            val remoteVodProgress = (doc.get("vodProgress") as? Map<String, Map<*, *>>) ?: emptyMap()
-            var vodProgressMerged = 0
-            // Movies whose progress WOULD have merged (remote is further along) but this device
-            // has no local catalog row for yet — updateWatchProgress is a plain UPDATE, so these
-            // used to silently no-op while still counting toward "N watch progress updates" in
-            // the result toast (found via a real device: Shield's watched movie didn't appear on
-            // phone after a pull that claimed 3 updates — the movie just wasn't in the phone's
-            // VOD catalog cache yet). Surfaced so the count is honest instead of misleading.
-            var vodProgressSkippedUncached = 0
-            remoteVodProgress.forEach { (streamIdStr, progress) ->
-                val streamId = streamIdStr.toIntOrNull() ?: return@forEach
-                val remoteWatched = progress["watchedMs"].asLong() ?: return@forEach
-                val remoteDuration = progress["durationMs"].asLong() ?: return@forEach
-                val localWatched = db.vodDao().getWatchedMs(streamId) ?: 0L
-                if (remoteWatched > localWatched) {
-                    if (db.vodDao().updateWatchProgress(streamId, remoteWatched, remoteDuration) > 0) {
-                        vodProgressMerged++
-                    } else {
-                        vodProgressSkippedUncached++
-                    }
-                }
-            }
-
-            @Suppress("UNCHECKED_CAST")
-            val remoteSeriesProgress = (doc.get("seriesProgress") as? Map<String, Map<*, *>>) ?: emptyMap()
-            remoteSeriesProgress.forEach { (seriesIdStr, progress) ->
-                val seriesId = seriesIdStr.toIntOrNull() ?: return@forEach
-                val remoteWatched = progress["watchedMs"].asLong() ?: return@forEach
-                val remoteDuration = progress["durationMs"].asLong() ?: return@forEach
-                val localWatched = db.seriesDao().getWatchedMs(seriesId)
-                if (remoteWatched > localWatched) {
-                    db.seriesDao().updateWatchProgress(seriesId, remoteWatched, remoteDuration)
-                    vodProgressMerged++
-                }
-            }
-
-            // Episode rows carry both a completed-watch flag (watchedAt > 0, boolean — only
-            // ever applied if not already true locally, never removed) and a resume position
-            // (watchedMs/durationMs, merged by keeping whichever is further along, same rule
-            // as VOD/series progress above).
-            @Suppress("UNCHECKED_CAST")
-            val remoteEpisodesWatched = (doc.get("episodesWatched") as? List<Map<*, *>>) ?: emptyList()
-            remoteEpisodesWatched.forEach { entry ->
-                val seriesId = entry["seriesId"].asLong()?.toInt() ?: return@forEach
-                val season = entry["season"].asLong()?.toInt() ?: return@forEach
-                val episode = entry["episode"].asLong()?.toInt() ?: return@forEach
-                val remoteWatchedAt = entry["watchedAt"].asLong() ?: 0L
-                val remoteWatched = entry["watchedMs"].asLong() ?: 0L
-                val remoteDuration = entry["durationMs"].asLong() ?: 0L
-
-                if (remoteWatchedAt > 0 && !db.episodeWatchedDao().isWatched(seriesId, season, episode)) {
-                    db.episodeWatchedDao().upsert(
-                        com.iptvapp.data.local.entities.EpisodeWatchedEntity(
-                            seriesId = seriesId, season = season, episode = episode,
-                            watchedAt = remoteWatchedAt, watchedMs = remoteWatched, durationMs = remoteDuration
-                        )
-                    )
-                } else if (remoteDuration > 0) {
-                    val localWatched = db.episodeWatchedDao().getWatchedMs(seriesId, season, episode) ?: 0L
-                    if (remoteWatched > localWatched) {
-                        db.episodeWatchedDao().saveProgress(seriesId, season, episode, remoteWatched, remoteDuration)
-                        vodProgressMerged++
-                    }
-                }
-            }
+            // The latest viewing or choice wins (WatchState), not the furthest place: a movie
+            // restarted on one device must not be put back where another one still remembers it.
+            val progress = watch.fromCloud(
+                targetUid, doc.get("vodProgress") as? Map<*, *>, doc.get("seriesProgress") as? Map<*, *>, doc.get("episodesWatched") as? List<*>)
 
             // Merged/secondary-provider favorites — matched to THIS device's local serverIndex
             // by server URL (not the remote device's serverIndex, which is meaningless here —
@@ -516,10 +433,11 @@ class SyncManager @Inject constructor(
             else "Unknown time"
 
             prefs.setLastSyncTime(System.currentTimeMillis())
-            val progressSuffix = if (vodProgressMerged > 0) " and $vodProgressMerged watch progress update${if (vodProgressMerged == 1) "" else "s"}" else ""
-            val skippedSuffix = if (vodProgressSkippedUncached > 0)
-                " ($vodProgressSkippedUncached movie${if (vodProgressSkippedUncached == 1) "" else "s"} skipped — not in this device's catalog yet)"
-            else ""
+            val progressSuffix = if (progress.changed > 0) " and ${progress.changed} watch progress update${if (progress.changed == 1) "" else "s"}" else ""
+            val skippedSuffix = listOfNotNull(
+                if (progress.waiting > 0) "${progress.waiting} title${if (progress.waiting == 1) "" else "s"} not in this device's catalog yet: their progress shows once they are" else null,
+                if (progress.unsure > 0) "progress for another provider was left alone" else null,
+            ).joinToString("; ").let { if (it.isEmpty()) "" else " ($it)" }
             val totalMergedFavorites = mergedFavoritesMerged + mergedVodFavoritesMerged + mergedSeriesFavoritesMerged
             val mergedSuffix = if (totalMergedFavorites > 0) " and $totalMergedFavorites other-provider favorite${if (totalMergedFavorites == 1) "" else "s"}" else ""
             "Pulled ${merged.size} favorites$progressSuffix$mergedSuffix from $syncDevice ($dateStr)$skippedSuffix"

@@ -1,5 +1,18 @@
 # IPTV App - Changelog
 
+## v8.61
+
+Continue Watching now remembers what you chose, on every linked device.
+
+- **A restart stays a restart.** Start a movie over on one device, sync, and the others offer the new place too. Before, whichever device was further along always won. An old tablet coming back online can't undo it either.
+- **Removed titles stay removed.** Taking something out of Continue Watching now reaches your other devices, and a list refresh no longer brings it back. Watch it again and it returns.
+- **Start Over works.** The button in the "Resume from" question left the movie playing where it was. Now it starts from the beginning.
+- **Leaving a movie and coming back carries on where you were.** It used to start again from 0:00.
+- **Your place is safer:** a stream that fails, a quick look or a stray jump no longer replaces it.
+- **Providers in a different order** on two devices still line up, and other profiles' history stays on its own device.
+
+Update all your devices to get this everywhere. A device still on an older version can't undo your choices, but it keeps its own old place until it's updated.
+
 ## v8.60
 
 Steadier live TV when your internet drops, and recordings that backups can't interrupt.

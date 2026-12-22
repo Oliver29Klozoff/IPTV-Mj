@@ -64,6 +64,7 @@ class LocalSyncManager @Inject constructor(
     private val smartChannels: com.iptvapp.data.smart.SmartChannelStore,
     private val movieChannels: com.iptvapp.data.moviechannels.MovieChannels,
 ) {
+    private val watch = com.iptvapp.data.watch.WatchWire(com.iptvapp.data.watch.WatchStore(db, prefs))
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -75,6 +76,9 @@ class LocalSyncManager @Inject constructor(
         private const val TAG = "LocalSyncManager"
         /** Mailbox items read per phone per check. */
         private const val MAILBOX_BATCH = 20
+        /** A TV accepts 512 KB (RemoteControlServer); watch progress takes at most this much of it. */
+        private const val MAX_PAYLOAD = 480_000
+        private const val MAX_WATCH = 300_000
 
         fun get(context: Context): LocalSyncManager =
             EntryPointAccessors.fromApplication(context.applicationContext, LocalSyncEntryPoint::class.java).localSyncManager()
@@ -185,11 +189,6 @@ class LocalSyncManager @Inject constructor(
                 put("combineDuplicates", prefs.combineDuplicates.first())
             })
 
-            // Watch progress (VOD & Series)
-            val vodWatched = db.vodDao().getUserData().filter { it.watchedMs > 0 }
-                .map { JSONObject().apply { put("streamId", it.streamId); put("watchedMs", it.watchedMs); put("durationMs", it.durationMs) } }
-            put("vodProgress", JSONArray(vodWatched))
-
             // My Channels of the profile watching here (none without a main provider).
             val mine = try { movieChannels.customDefinitions() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
             if (mine.isNotEmpty()) {
@@ -197,6 +196,9 @@ class LocalSyncManager @Inject constructor(
                 put("customChannels", JSONArray(out.map { it.toJson() }))
                 putCustomChannelNames(this, out)
             }
+
+            // Watch progress (WatchWire), last: it takes the room the rest leaves in what a TV accepts.
+            watch.toLocal(this, tags, room = (MAX_PAYLOAD - toString().toByteArray(Charsets.UTF_8).size).coerceIn(0, MAX_WATCH))
         }
     }
 
@@ -621,19 +623,9 @@ class LocalSyncManager @Inject constructor(
                 if (prefJson.has("combineDuplicates")) prefs.setCombineDuplicates(prefJson.optBoolean("combineDuplicates", true))
             }
 
-            // 7. VOD Progress (movie ids belong to one provider)
-            val vodProgress = json.optJSONArray("vodProgress")
-            if (vodProgress != null && samePrimary) {
-                for (i in 0 until vodProgress.length()) {
-                    val item = vodProgress.optJSONObject(i) ?: continue
-                    val sid = item.optInt("streamId", -1)
-                    val watched = item.optLong("watchedMs", 0L)
-                    val dur = item.optLong("durationMs", 0L)
-                    if (sid > 0 && watched > 0) {
-                        val current = db.vodDao().getWatchedMs(sid) ?: 0L
-                        if (watched > current) db.vodDao().updateWatchProgress(sid, watched, dur)
-                    }
-                }
+            // 7. Watch progress: the latest viewing or choice wins, on the same provider only.
+            watch.fromLocal(json, samePrimary) { tag ->
+                if (tag.isEmpty()) null else localTags.entries.firstOrNull { HandoffCrypto.constantTimeEquals(it.value, tag) }?.key?.toIntOrNull()
             }
 
             // 8. My Channels.

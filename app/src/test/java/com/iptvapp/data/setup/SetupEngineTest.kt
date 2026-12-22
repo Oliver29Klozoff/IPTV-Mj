@@ -309,6 +309,28 @@ class SetupEngineTest {
         assertEquals(100L, w.getLong("at"))
     }
 
+    @Test fun aCopyNeverUndoesARestartAndANewerOneComesIn() {
+        val W = com.iptvapp.data.watch.WatchCodec
+        val M = com.iptvapp.data.watch.WatchMerge
+        val start = com.iptvapp.data.watch.WatchState.unstamped(90_000, 120_000)
+        val restarted = M.viewed(start, 8_000, 120_000, 2_000, "tv")
+        val current = mapOf<String, Any?>("g:vod:5" to JSONObject().put("w", 8_000).put("d", 120_000).put("at", 2_000).put("x", W.encode(restarted)))
+        fun planned(g: ProgressItem) = SetupPlanner.plan(pkg(sections = setOf(SetupSection.PROGRESS)), target,
+            Resolution(progress = listOf(Resolved(g, "g:vod:5"))), current).changes["g:vod:5"] as JSONObject?
+        // From before v8.61, or an older viewing: the restart stays, however far along the copy is.
+        val old = ProgressItem(ProgressKind.MOVIE, tagA, 5, "Heat", 90_000, 120_000, watchedAt = 9_000)
+        assertNull(planned(old))
+        assertNull(planned(old.copy(mark = W.encode(M.viewed(start, 110_000, 120_000, 1_000, "phone")))))
+        // Watched again since, elsewhere: that comes in, with its record.
+        val newer = M.viewed(restarted, 30_000, 120_000, 3_000, "phone")
+        val w = planned(old.copy(watchedMs = 30_000, mark = W.encode(newer)))!!
+        assertEquals(30_000L, w.getLong("w"))
+        assertEquals(newer, W.decode(w.getString("x")))
+        // And the mark travels in a setup file, or is dropped when it can't be read.
+        val kept = SetupCodec.decode(SetupCodec.encode(pkg(sections = setOf(SetupSection.PROGRESS), progress = listOf(old.copy(mark = W.encode(newer)), old.copy(id = 6, mark = "junk"))))).progress
+        assertEquals(listOf(W.encode(newer), null), kept.map { it.mark })
+    }
+
     @Test fun aCombinedListFavoriteRemembersItsList() {
         val p = roundTrip(pkg(favorites = listOf(
             FavItem(FavKind.CHANNEL, tagA, "12", "ESPN"),

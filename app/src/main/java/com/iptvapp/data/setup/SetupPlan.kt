@@ -380,14 +380,19 @@ object SetupPlanner {
             val g = res.item
             val cur = current[res.cell] as? JSONObject
             if (cur != null) existing++
-            // Only where the incoming copy is further on: never sets anyone back, however recent it is.
-            if (cur != null && cur.optLong("w") >= g.watchedMs) {
+            // The latest viewing or choice wins, as in every sync (WatchState). Between copies that
+            // don't say when, the one further on, and never over a title restarted or cleared here.
+            val W = com.iptvapp.data.watch.WatchCodec
+            val mine = cur?.let { W.incoming(it.optString("x"), it.optLong("w"), it.optLong("d")) } ?: com.iptvapp.data.watch.WatchState()
+            val merged = com.iptvapp.data.watch.WatchMerge.merge(mine, W.incoming(g.mark, g.watchedMs, g.durationMs))
+            if (cur != null && merged.place == mine.place) {
                 further++; continue
             }
-            val at = maxOf(g.watchedAt, cur?.optLong("at") ?: 0L)
-            put(SetupSection.PROGRESS, res.cell!!, JSONObject().put("w", g.watchedMs).put("d", g.durationMs).put("at", at))
+            val at = if (merged.place == 0L) 0L else maxOf(g.watchedAt, cur?.optLong("at") ?: 0L)
+            put(SetupSection.PROGRESS, res.cell!!, JSONObject().put("w", merged.place).put("d", merged.length).put("at", at)
+                .also { o -> W.encode(merged)?.let { o.put("x", it) } })
         }
-        if (further > 0) notes += "$further are further along here already and were kept."
+        if (further > 0) notes += "$further are up to date or further along here already and were kept."
         return existing
     }
 }

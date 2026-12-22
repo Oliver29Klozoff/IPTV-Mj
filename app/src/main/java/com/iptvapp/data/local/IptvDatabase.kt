@@ -41,9 +41,10 @@ import com.iptvapp.data.local.entities.*
         SmartChannelGroupEntity::class,
         SmartChannelMemberEntity::class,
         SmartChannelRejectionEntity::class,
-        WatchLogEntity::class
+        WatchLogEntity::class,
+        com.iptvapp.data.watch.WatchStateEntity::class
     ],
-    version = 51,
+    version = 52,
     exportSchema = true
 )
 abstract class IptvDatabase : RoomDatabase() {
@@ -56,6 +57,7 @@ abstract class IptvDatabase : RoomDatabase() {
     abstract fun seriesRecordingDao(): SeriesRecordingDao
     abstract fun reliabilityDao(): ReliabilityDao
     abstract fun episodeWatchedDao(): EpisodeWatchedDao
+    abstract fun watchStateDao(): com.iptvapp.data.watch.WatchStateDao
     abstract fun mergedChannelDao(): MergedChannelDao
     abstract fun favoriteFolderDao(): FavoriteFolderDao
     abstract fun mergedVodDao(): MergedVodDao
@@ -702,6 +704,14 @@ abstract class IptvDatabase : RoomDatabase() {
             }
         }
 
+        // Watch progress that linked devices can agree on (data/watch). Only adds a table: progress
+        // stays where it was and is read as "unstamped" until each title is next watched.
+        val MIGRATION_51_52 = object : Migration(51, 52) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `watch_state` (`profileId` TEXT NOT NULL, `provider` TEXT NOT NULL, `kind` TEXT NOT NULL, `id` INTEGER NOT NULL, `season` INTEGER NOT NULL, `episode` INTEGER NOT NULL, `positionMs` INTEGER NOT NULL, `durationMs` INTEGER NOT NULL, `watchedAt` INTEGER NOT NULL, `stamp` INTEGER NOT NULL, `device` TEXT NOT NULL, `back` INTEGER NOT NULL, `hiddenStamp` INTEGER NOT NULL, `oldPositionMs` INTEGER NOT NULL, `oldDurationMs` INTEGER NOT NULL, `oldWatchedAt` INTEGER NOT NULL, PRIMARY KEY(`profileId`, `provider`, `kind`, `id`, `season`, `episode`))")
+            }
+        }
+
         val MIGRATION_50_51 = object : Migration(50, 51) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS `watch_log` (`day` TEXT NOT NULL, `serverIndex` INTEGER NOT NULL, `streamId` INTEGER NOT NULL, `name` TEXT NOT NULL, `minutes` REAL NOT NULL, `stalls` INTEGER NOT NULL, `starts` INTEGER NOT NULL, `failures` INTEGER NOT NULL, PRIMARY KEY(`day`, `serverIndex`, `streamId`))")
@@ -735,7 +745,8 @@ abstract class IptvDatabase : RoomDatabase() {
             MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46,
             MIGRATION_46_47,
             MIGRATION_47_48,
-            MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51
+            MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51,
+            MIGRATION_51_52
         )
     }
 }

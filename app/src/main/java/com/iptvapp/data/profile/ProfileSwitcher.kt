@@ -17,6 +17,7 @@ import com.iptvapp.data.home.ViewingPersona
 import com.iptvapp.data.local.IptvDatabase
 import com.iptvapp.data.local.PreferencesManager
 import com.iptvapp.data.repository.XtreamRepository
+import com.iptvapp.data.watch.WatchStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -64,11 +65,16 @@ class ProfileSwitcher @Inject constructor(
             val current = prefs.activeProfileId.first()
             if (current == target.id) return@withLock true
             repository.withPersonalDataExclusive {
-                // Saved first, then the marker: from here a crash finishes the switch at next start.
-                writeAtomically(snapshotFile(current), capture().toString())
-                writeAtomically(markerFile(), JSONObject().put("to", target.id).toString())
-                finish(target)
+                // No watch progress is written between the save and the swap: one that was on its
+                // way is kept for the profile that was watching (WatchStore.saveViewing).
+                WatchStore.lock.withLock {
+                    // Saved first, then the marker: from here a crash finishes the switch at next start.
+                    writeAtomically(snapshotFile(current), capture().toString())
+                    writeAtomically(markerFile(), JSONObject().put("to", target.id).toString())
+                    finish(target)
+                }
             }
+            repository.watch.showWaiting()
             true
         }
     }
@@ -80,13 +86,17 @@ class ProfileSwitcher @Inject constructor(
             val to = runCatching { JSONObject(marker.readText()).optString("to") }.getOrNull()
             val target = ProfileStore.profilesSaved(prefs).firstOrNull { it.id == to }
                 ?: ProfileStore.profilesSaved(prefs).first()
-            repository.withPersonalDataExclusive { finish(target) }
+            repository.withPersonalDataExclusive { WatchStore.lock.withLock { finish(target) } }
+            repository.watch.showWaiting()
         }
     }
 
     /** Forgets a removed profile's saved data. */
     suspend fun deleteData(profileId: String) = withContext(Dispatchers.IO) {
-        lock.withLock { snapshotFile(profileId).delete() }
+        lock.withLock {
+            snapshotFile(profileId).delete()
+            repository.watch.forgetProfile(profileId)
+        }
     }
 
     // Puts [target]'s data in (the leaving profile's is already saved). Safe to run again.

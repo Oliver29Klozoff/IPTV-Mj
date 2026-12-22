@@ -69,7 +69,34 @@ function check(name, got, want) {
     else { fail++; console.log('  FAIL ' + name + ' - got ' + got + ', want ' + want); }
 }
 
+// What v8.61 sends (data/watch/WatchWire): the same three fields, with more inside each entry.
+const V861 = {
+    version: 1, syncedAt: 1790000000000, device: 'SHIELD Android TV',
+    favoriteChannelIds: [1], favoriteCategoryIds: ['2'], recentlyWatchedIds: [1], favoriteFolders: [], channelFolders: {}, favoriteOrder: [1],
+    vodProgress: {
+        _: { p: '0123456789abcdef', u: 'fedcba9876543210' },
+        5: { watchedMs: 480000, durationMs: 7200000, x: '1;muvw0e80;shield;b;aado;4aeq0;0;0;1h5ts;4aeq0;0', n: '1a2b3c4d' },
+        6: { watchedMs: 0, durationMs: 0, x: '1;muvw0e80;shield;b;0;0;0;0;0;0;0' },
+        'x0123456789abcdef:9': { watchedMs: 60000, durationMs: 7200000, x: '1;muvw0e80;shield;;1aa0;4aeq0;0;0;0;0;0' }
+    },
+    seriesProgress: { 7: { x: '1;0;;;0;0;0;muvw0e80;0;0;0', n: '1a2b3c4d' } },
+    episodesWatched: [{ seriesId: 7, season: 1, episode: 2, watchedAt: 0, watchedMs: 60000, durationMs: 1200000, x: '1;muvw0e80;shield;;1aa0;ppq8;0;0;0;0;0' }],
+    mergedFavorites: [], mergedFavoriteCategories: [], mergedVodFavorites: [], mergedSeriesFavorites: [],
+    hiddenMergedVodCategories: [], hiddenMergedSeriesCategories: []
+};
+
 (async () => {
+    console.log('v8.61 watch progress goes through the rules as they are:');
+    check('create', await call('PATCH', '/users/watcher861aaaa', 'watcher861aaaa', doc(V861)), 200);
+    check('update', await call('PATCH', '/users/watcher861aaaa', 'watcher861aaaa', doc({ ...V861, syncedAt: 1790000000001, vodProgress: { ...V861.vodProgress, 5: { watchedMs: 1, durationMs: 2 } } })), 200);
+    check('over a library from an older version', await (async () => {
+        await call('PATCH', '/users/watcher861bbbb', 'watcher861bbbb', doc({ version: 1, vodProgress: { 5: { watchedMs: 1000, durationMs: 5000 } } }));
+        return call('PATCH', '/users/watcher861bbbb', 'watcher861bbbb', doc(V861));
+    })(), 200);
+    check('and an older version back over it', await call('PATCH', '/users/watcher861bbbb', 'watcher861bbbb', doc({ version: 1, vodProgress: { 5: { watchedMs: 1000, durationMs: 5000 } } })), 200);
+    check('the paired device reads it', await call('GET', '/users/watcher861aaaa', 'someoneelse'), 200);
+    check('nobody else writes it', await call('PATCH', '/users/watcher861aaaa', 'someoneelse', doc(V861)), 403);
+
     const fresh = () => ({ createdAt: new Date(), box: null, url: null, title: null });
 
     console.log('phase 1 cast sessions stay open to a signed-in client:');

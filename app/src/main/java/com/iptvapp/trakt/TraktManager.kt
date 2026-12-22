@@ -42,6 +42,7 @@ class TraktManager @Inject constructor(
     private val prefs: PreferencesManager,
     private val db: IptvDatabase
 ) {
+    private val watch = com.iptvapp.data.watch.WatchStore(db, prefs)
     private val clientId = BuildConfig.TRAKT_CLIENT_ID
     private val proxyUrl = BuildConfig.TRAKT_PROXY_URL
 
@@ -238,11 +239,20 @@ class TraktManager @Inject constructor(
         val token = validAccessToken() ?: return SyncBackResult(0, 0, 0)
         val auth = "Bearer $token"
 
+        val profile = watch.owner.profileId()
+        val accounts = watch.owner.accounts()
+        // Trakt knows what was finished, not when it was started again here: it counts as plain
+        // progress, so a movie you restarted or an episode you cleared stays that way.
+        suspend fun seen(items: List<Pair<com.iptvapp.data.watch.WatchTarget, com.iptvapp.data.watch.WatchState>>) {
+            watch.mergeAll(profile, items.map { (t, s) -> com.iptvapp.data.watch.WatchStore.keyOf(t, accounts) to s })
+        }
+
         var moviesMatched = 0
         val unmatchedMovies = mutableListOf<String>()
         try {
             val watchedMovies = api.getWatchedMovies(auth, clientId).body().orEmpty()
             val localVod = db.vodDao().getAllVod().first()
+            val finished = ArrayList<Pair<com.iptvapp.data.watch.WatchTarget, com.iptvapp.data.watch.WatchState>>()
             for (watched in watchedMovies) {
                 val match = localVod.firstOrNull { vod ->
                     val parsed = parseTitle(vod.name)
@@ -254,9 +264,10 @@ class TraktManager @Inject constructor(
                     continue
                 }
                 val duration = match.durationMs.takeIf { it > 0 } ?: 1L
-                db.vodDao().updateWatchProgress(match.streamId, duration, duration)
+                finished += com.iptvapp.data.watch.WatchTarget.Movie(-1, match.streamId) to com.iptvapp.data.watch.WatchState.unstamped(duration, duration)
                 moviesMatched++
             }
+            seen(finished)
         } catch (e: Exception) {
             Log.e("TraktManager", "Movie history sync failed: ${e.message}")
         }
@@ -268,6 +279,7 @@ class TraktManager @Inject constructor(
         try {
             val watchedShows = api.getWatchedShows(auth, clientId).body().orEmpty()
             val localSeries = db.seriesDao().getAllSeries().first()
+            val finished = ArrayList<Pair<com.iptvapp.data.watch.WatchTarget, com.iptvapp.data.watch.WatchState>>()
             for (watched in watchedShows) {
                 val match = localSeries.firstOrNull { series ->
                     parseTitle(series.name).title.equals(watched.show.title, ignoreCase = true)
@@ -278,13 +290,17 @@ class TraktManager @Inject constructor(
                 }
                 showsMatched++
                 matchedShows += MatchedShow(match.seriesId, match.name, match.cover, match.genre, match.rating, match.plot)
+                // Already marked: left as it is, so its place and the order of watching stay too.
+                val marked = db.episodeWatchedDao().getForSeries(match.seriesId).filter { it.watchedAt > 0L }.map { it.season to it.episode }.toSet()
                 for (season in watched.seasons) {
                     for (ep in season.episodes) {
-                        db.episodeWatchedDao().upsert(EpisodeWatchedEntity(match.seriesId, season.number, ep.number))
+                        if (season.number to ep.number !in marked) finished += com.iptvapp.data.watch.WatchTarget.Episode(match.seriesId, season.number, ep.number) to
+                            com.iptvapp.data.watch.WatchState.unstamped(0L, 0L, watchedAt = watch.owner.now())
                         episodesMarked++
                     }
                 }
             }
+            seen(finished)
         } catch (e: Exception) {
             Log.e("TraktManager", "Show history sync failed: ${e.message}")
         }

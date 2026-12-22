@@ -160,6 +160,30 @@ class ProfileStoreTest {
         assertEquals(setOf(2), favorites())
     }
 
+    /** v8.61: a player closed during a switch saves for the profile that was watching. */
+    @Test
+    fun aLateSaveAfterASwitchNeverLandsInTheOtherProfile() = runBlocking {
+        val toy = com.iptvapp.data.watch.WatchTarget.Movie(-1, 10)
+        repository.saveVodProgress(10, 600_000L, 1_200_000L)
+        val watching = repository.watch.begin(toy)
+        val dad = add("Dad")
+        switcher.switchTo(dad.id)
+        repository.watch.saveViewing(watching, 900_000L, 1_200_000L, System.currentTimeMillis())
+        assertEquals(0L, db.vodDao().getVodByStreamId(10)?.watchedMs)
+        // Dad starts it, removes it, and Primary's place and row are still Primary's.
+        repository.saveVodProgress(10, 60_000L, 1_200_000L)
+        repository.dismissVodFromContinueWatching(10)
+        switcher.switchTo(Profile.PRIMARY_ID)
+        assertEquals("kept for Primary, and shown when it is back", 900_000L, db.vodDao().getVodByStreamId(10)?.watchedMs)
+        assertEquals(false, db.vodDao().getVodByStreamId(10)?.dismissedFromContinueWatching)
+        switcher.switchTo(dad.id)
+        assertEquals(60_000L, db.vodDao().getVodByStreamId(10)?.watchedMs)
+        assertEquals(true, db.vodDao().getVodByStreamId(10)?.dismissedFromContinueWatching)
+        switcher.switchTo(Profile.PRIMARY_ID)
+        switcher.deleteData(dad.id)
+        assertEquals(0, db.watchStateDao().count(dad.id))
+    }
+
     @Test
     fun aKidsProfileHidesAdultCategoriesAndTheirChannels() = runBlocking {
         val kid = add("Kids", kids = true)

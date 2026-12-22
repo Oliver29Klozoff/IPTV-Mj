@@ -24,6 +24,7 @@ import com.iptvapp.util.isLargeScreenDevice
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -154,7 +155,24 @@ class SetupBridge @Inject constructor(
             SetupCodec.decode(SetupCodec.encode(pkg))
         }
 
-    private fun readProgressOut(tag: String): List<ProgressItem> {
+    private fun targetOf(parts: List<String>): com.iptvapp.data.watch.WatchTarget? = when (parts[1]) {
+        "vod" -> com.iptvapp.data.watch.WatchTarget.Movie(-1, parts[2].toInt())
+        "ep" -> com.iptvapp.data.watch.WatchTarget.Episode(parts[2].toInt(), parts[3].toInt(), parts[4].toInt())
+        else -> null
+    }
+
+    private suspend fun readProgressOut(tag: String): List<ProgressItem> {
+        val marks = repository.watch.marks()
+        return readRowsOut(tag).map { g ->
+            when (g.kind) {
+                ProgressKind.MOVIE -> g.copy(mark = marks[com.iptvapp.data.watch.WatchTarget.Movie(-1, g.id)])
+                ProgressKind.EPISODE -> g.copy(mark = marks[com.iptvapp.data.watch.WatchTarget.Episode(g.id, g.season, g.episode)])
+                ProgressKind.SERIES -> g
+            }
+        }
+    }
+
+    private fun readRowsOut(tag: String): List<ProgressItem> {
         val sql = db.openHelper.readableDatabase
         val out = ArrayList<ProgressItem>()
         sql.query("SELECT streamId, name, watchedMs, durationMs, lastWatchedAt FROM vod_streams WHERE watchedMs > 0").use { c ->
@@ -320,6 +338,7 @@ class SetupBridge @Inject constructor(
             db.favoriteFolderDao().getAll().first().associate { it.id to it.name }
         } else emptyMap()
         val favCats = if (cells.any { it.startsWith("f:cat:") }) prefs.favoriteLiveCategoryIds.first() else emptySet()
+        val marks = if (cells.any { it.startsWith("g:") }) repository.watch.marks() else emptyMap()
         val sql = db.openHelper.readableDatabase
         for (cell in cells) {
             val parts = cell.split(':')
@@ -330,7 +349,7 @@ class SetupBridge @Inject constructor(
                     if (c.moveToFirst() && !c.isNull(0)) c.getInt(0) else null
                 }
                 "f" -> readFavorite(FavKind.of(parts[1]), parts[2].toInt(), parts.drop(3).joinToString(":"), folderNames, favCats)
-                "g" -> readProgress(parts)
+                "g" -> readProgress(parts, marks)
                 "b" -> when (cell) {
                     Cells.MY_CHANNELS -> if (repository.movieChannelProvider() == null) null else JSONArray(currentMyChannels()).toString()
                     Cells.MOVIE_PREFS -> JSONObject().put("prefs", movieChannels.smartPrefs().toJson()).put("decades", JSONArray(movieChannels.decadeChannelsOn().sorted())).toString()
@@ -356,19 +375,25 @@ class SetupBridge @Inject constructor(
         }
     }
 
-    private fun readProgress(parts: List<String>): Any? {
+    private fun readProgress(parts: List<String>, marks: Map<com.iptvapp.data.watch.WatchTarget, String>): Any? {
         val sql = db.openHelper.readableDatabase
+        val mark = targetOf(parts)?.let { marks[it] }
+        fun marked(o: JSONObject?): JSONObject? = when {
+            mark == null -> o
+            // Cleared here: nothing to resume, but a choice a copy must not undo.
+            else -> (o ?: JSONObject().put("w", 0L).put("d", 0L).put("at", 0L)).put("x", mark)
+        }
         return when (parts[1]) {
             "vod", "ser" -> {
                 val (table, col) = if (parts[1] == "vod") "vod_streams" to "streamId" else "series" to "seriesId"
                 sql.query("SELECT watchedMs, durationMs, lastWatchedAt FROM $table WHERE $col = ?", arrayOf<Any>(parts[2].toInt())).use { c ->
-                    if (!c.moveToFirst() || c.getLong(0) <= 0) null else JSONObject().put("w", c.getLong(0)).put("d", c.getLong(1)).put("at", c.getLong(2))
+                    marked(if (!c.moveToFirst() || c.getLong(0) <= 0) null else JSONObject().put("w", c.getLong(0)).put("d", c.getLong(1)).put("at", c.getLong(2)))
                 }
             }
             "ep" -> sql.query(
                 "SELECT watchedMs, durationMs, watchedAt FROM episode_watched WHERE seriesId = ? AND season = ? AND episode = ?",
                 arrayOf<Any>(parts[2].toInt(), parts[3].toInt(), parts[4].toInt()),
-            ).use { c -> if (!c.moveToFirst()) null else JSONObject().put("w", c.getLong(0)).put("d", c.getLong(1)).put("at", c.getLong(2)) }
+            ).use { c -> marked(if (!c.moveToFirst()) null else JSONObject().put("w", c.getLong(0)).put("d", c.getLong(1)).put("at", c.getLong(2))) }
             else -> null
         }
     }
@@ -400,7 +425,9 @@ class SetupBridge @Inject constructor(
         val dbCells = values.filterKeys { it.startsWith("f:") || it.startsWith("d:") || it.startsWith("n:") || it.startsWith("g:") }
         if (dbCells.isNotEmpty()) {
             try {
-                repository.withPersonalDataExclusive { writeDb(dbCells, failed) }
+                repository.withPersonalDataExclusive {
+                    com.iptvapp.data.watch.WatchStore.lock.withLock { writeDb(dbCells, failed) }
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 failed += dbCells.keys
@@ -446,6 +473,8 @@ class SetupBridge @Inject constructor(
 
     private suspend fun writeDb(values: Map<String, Any?>, failed: MutableSet<String>) {
         val catChanges = HashMap<String, Boolean>()
+        val profile = repository.watch.owner.profileId()
+        val accounts = repository.watch.owner.accounts()
         db.withTransaction {
             val sql = db.openHelper.writableDatabase
             // Folders that are coming first (favorites name them), the ones going last.
@@ -482,6 +511,13 @@ class SetupBridge @Inject constructor(
                     }
                     "g" -> {
                         val o = v as? JSONObject
+                        // Its record goes with it (none for plain progress), so an undo is exact.
+                        targetOf(parts)?.let { t ->
+                            val k = com.iptvapp.data.watch.WatchStore.keyOf(t, accounts)
+                            val s = com.iptvapp.data.watch.WatchCodec.decode(o?.optString("x"))
+                            if (s != null) db.watchStateDao().upsert(com.iptvapp.data.watch.WatchStateEntity.of(profile, k, s))
+                            else db.watchStateDao().delete(profile, k.provider, k.kind.code, k.id, k.season, k.episode)
+                        }
                         when (parts[1]) {
                             "vod", "ser" -> {
                                 val (table, col) = if (parts[1] == "vod") "vod_streams" to "streamId" else "series" to "seriesId"
@@ -490,7 +526,7 @@ class SetupBridge @Inject constructor(
                                     arrayOf<Any>(o?.optLong("w") ?: 0L, o?.optLong("d") ?: 0L, o?.optLong("at") ?: 0L, parts[2].toInt()),
                                 )
                             }
-                            "ep" -> if (o == null) {
+                            "ep" -> if (o == null || o.optLong("w") == 0L && o.optLong("d") == 0L && o.optLong("at") == 0L && o.has("x")) {
                                 sql.execSQL("DELETE FROM episode_watched WHERE seriesId = ? AND season = ? AND episode = ?", arrayOf<Any>(parts[2].toInt(), parts[3].toInt(), parts[4].toInt()))
                             } else {
                                 sql.execSQL(

@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.onSubscription
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -364,6 +365,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     // True while the seek bar thumb is held, so the 1 s updater doesn't drag it back.
     private var seekBarDragging = false
     private var resumePositionMs: Long = 0L
+    /** What was really watched of this movie or episode, and what was known about it at the start. */
+    private var viewing = com.iptvapp.data.watch.ViewingSession()
+    private var viewingTarget: com.iptvapp.data.watch.WatchTarget? = null
+    private var viewingBase: kotlinx.coroutines.Deferred<com.iptvapp.data.watch.WatchBase?>? = null
     // Set only when playing a series episode (from series_id extra) — progress for episodes
     // saves into episode_watched (keyed by seriesId/season/episode), never vod_streams, since
     // streamId here is episode.id.hashCode(), not a real vod_streams row.
@@ -764,6 +769,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         if (castSessionCode.isNotEmpty()) attachCastSessionListener()
         partyLaunchCode = intent.getStringExtra("watch_party_code") ?: ""
         savedInstanceState?.let { state ->
+            // MKTV was closed in the background: carry on from where it was, not where it was opened.
+            if (state.containsKey("vod_place_ms")) resumePositionMs = state.getLong("vod_place_ms")
             if (state.containsKey("resume_position_ms")) {
                 resumePositionMs = state.getLong("resume_position_ms")
                 resumePausedAfterPicker = state.getBoolean("subtitle_picker_paused", false)
@@ -863,7 +870,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             val bedtime = intent.getLongExtra(com.iptvapp.data.moviechannels.MovieChannels.EXTRA_SLEEP_AT, 0L)
             if (bedtime > 0L && savedInstanceState == null) armSleepTimer((bedtime - System.currentTimeMillis()).coerceAtLeast(1_000L))
         }
-        else if (isVod && resumePositionMs > 0L && handoffTx == null) showResumeDialog()
+        // Only when it was just opened: coming back to it carries on without asking again.
+        else if (isVod && resumePositionMs > 0L && handoffTx == null && savedInstanceState == null) showResumeDialog()
     }
 
     /** The tune banner for a Movie Channel: its number and name, the title and how far in it is. */
@@ -1360,6 +1368,15 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             .setNegativeButton("Start Over") { _, _ ->
                 resumePositionMs = 0L
                 commercialReviewAt = -1L
+                viewing.startedOver()
+                // It is already playing from the old place behind this question. Reopened rather than
+                // seeked: some providers hang on a seek in a movie file (see onStart).
+                player?.let {
+                    val stayPaused = !it.playWhenReady
+                    it.setMediaItem(itemWithExternalSubtitle(streamUrl), 0L)
+                    it.prepare()
+                    it.playWhenReady = !stayPaused
+                }
             }
             .setCancelable(false)
             .show()
@@ -3993,6 +4010,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         }
                         val now = android.os.SystemClock.elapsedRealtime()
                         if (isPlaying) reportFeed(feedTracker.onReady(now)) else feedTracker.onNotPlaying(now)
+                        viewing.onPlaying(isPlaying, exoPlayer.currentPosition, now)
                     }
 
                     override fun onPositionDiscontinuity(
@@ -4002,6 +4020,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                     ) {
                         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                             lastSeekAtMs = android.os.SystemClock.elapsedRealtime()
+                            viewing.onSeek(oldPosition.positionMs, newPosition.positionMs, lastSeekAtMs)
                             com.iptvapp.perf.AdaptivePerformance.onSeek()
                         }
                     }
@@ -4128,6 +4147,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                             }
                             Player.STATE_ENDED -> {
                                 binding.progressBuffering.visibility = View.GONE
+                                // Where it really stopped: a stream cut short is not a finished movie.
+                                if (isVod) viewing.onEnded(exoPlayer.currentPosition, android.os.SystemClock.elapsedRealtime())
                                 // A Start Over replay ran out (the show ended or it caught up with now).
                                 if (startedOverFromLive) backToLive()
                                 else if (handleTimeshiftEnded()) Unit
@@ -5614,6 +5635,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             // Something the viewer picked: the last automatic switch no longer explains anything.
             if (!backupSwitchOpening) clearSwitchReason()
         }
+        // Another title inside this player (Watch Party, another provider's copy) is its own viewing.
+        if (currentWatchTarget() != viewingTarget) beginViewing(0L)
         refreshPictureFromGuide()
         com.iptvapp.remote.RemoteControlServer.nowPlaying = streamTitle
         openFeedTracking(automatic = backupSwitchOpening)
@@ -6873,40 +6896,63 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         seekHandler.removeCallbacks(timeshiftUiRunnable)
     }
 
-    private fun saveVodProgress() {
-        // A Movie Channel's title wasn't started by you: it stays out of your progress.
-        if (!isVod || isCatchup || movieChannelKey != null) return
-        val watched = player?.currentPosition ?: return
-        val duration = player?.duration ?: return
-        if (duration <= 0) return
+    /** A movie or episode someone chose to watch. A Movie Channel's title wasn't, so it stays out of your progress. */
+    private fun tracksViewing() = isVod && !isCatchup && movieChannelKey == null
+
+    /** What the progress of this belongs to, or null when it isn't kept. */
+    private fun currentWatchTarget(): com.iptvapp.data.watch.WatchTarget? {
+        // A recording's stream_id is its own number, which is also some movie's id.
+        if (!tracksViewing() || isRecordingPlayback) return null
         // Episodes use episode.id.hashCode() as streamId, which isn't a real vod_streams row —
-        // route episode progress into episode_watched instead, keyed by seriesId/season/episode.
-        val seriesId = episodeSeriesId
-        val season = traktSeason
-        val episode = traktEpisode
-        val server = serverIndex
-        val merged = mergedStreamId
-        val vodId = streamId
-        val save: suspend () -> Unit = if (seriesId != -1 && season >= 0 && episode >= 0) {
-            { repository.saveEpisodeProgress(seriesId, season, episode, watched, duration) }
-        } else if (server != -1 && merged != -1) {
-            // Merged-provider VOD plays with streamId = -1 (no primary vod_streams row) —
-            // resolve progress by (serverIndex, mergedStreamId) instead, same composite-key
-            // convention as every other merged-provider table.
-            { repository.saveMergedVodProgress(server, merged, watched, duration) }
-        } else {
-            if (vodId < 0) return
-            { repository.saveVodProgress(vodId, watched, duration) }
+        // episode progress is kept by series, season and episode instead.
+        if (episodeSeriesId != -1 && traktSeason >= 0 && traktEpisode >= 0) {
+            return com.iptvapp.data.watch.WatchTarget.Episode(episodeSeriesId, traktSeason, traktEpisode)
         }
-        val app = applicationContext
+        // Another provider's episode: it keeps no progress, and its made-up stream_id is no movie.
+        if (episodeSyncId != null) return null
+        // A movie from the Providers list plays with streamId = -1, the main provider's (slot -1) too.
+        if (mergedStreamId != -1 && (serverIndex != -1 || streamId < 0)) return com.iptvapp.data.watch.WatchTarget.Movie(serverIndex, mergedStreamId)
+        return if (streamId < 0) null else com.iptvapp.data.watch.WatchTarget.Movie(-1, streamId)
+    }
+
+    /**
+     * A viewing starts: what is known now, for the profile watching now, is what this viewing builds
+     * on. A profile switched or a choice made before it is saved can't be overwritten by it.
+     */
+    private fun beginViewing(startAtMs: Long) {
+        val target = currentWatchTarget()
+        viewing = com.iptvapp.data.watch.ViewingSession(startAtMs)
+        // Back from the background with the same title: still the same viewing.
+        if (target != null && target == viewingTarget && viewingBase != null) return
+        viewingTarget = target
+        viewingBase = target?.let { t ->
+            kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) {
+                try { repository.watch.begin(t) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            }
+        }
+    }
+
+    private fun saveVodProgress() {
+        val p = player ?: return
+        val duration = p.duration
+        if (duration <= 0 || currentWatchTarget() == null || currentWatchTarget() != viewingTarget) return
+        // Null: it never really played, or was only skipped through. The place saved before stays.
+        val place = viewing.placeToSave(p.currentPosition, android.os.SystemClock.elapsedRealtime()) ?: return
+        val base = viewingBase ?: return
+        // When it was watched, not when the save gets its turn.
+        val at = System.currentTimeMillis()
         // Called from onStop. GlobalScope so the save outlives a closing player, and the TV home
         // screen's Watch Next row follows it straight away: Home on the remote goes to the
         // launcher without MKTV's own home screen ever coming back to publish it.
-        kotlinx.coroutines.GlobalScope.launch {
+        viewingBase = kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) {
+            val from = base.await() ?: return@async null
+            if (!com.iptvapp.data.watch.WatchMerge.couldBe(from.state, duration)) return@async from
             try {
-                save()
-                com.iptvapp.tv.TvHomeIntegration.request()
+                repository.watch.saveViewing(from, place, duration, at).also { com.iptvapp.tv.TvHomeIntegration.request() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
+                from
             }
         }
     }
@@ -9115,6 +9161,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         outState.putInt("ext_sub_generation", subtitleGeneration)
         outState.putInt("ext_sub_pick_gen", subtitlePickGeneration)
         subtitlePickUrl?.let { outState.putString("ext_sub_pick_url", it) }
+        if (tracksViewing()) (player?.currentPosition ?: resumePositionMs).takeIf { it > 0L }?.let { outState.putLong("vod_place_ms", it) }
         if (subtitlePickerPending) {
             outState.putLong("resume_position_ms", resumePositionMs)
             outState.putBoolean("subtitle_picker_paused", resumePausedAfterPicker)
@@ -9160,6 +9207,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 "SESSION START: isVod=$isVod streamId=$streamId title=$streamTitle url=$streamUrl resumeMs=$resumePositionMs"
             )
             player = buildPlayer()
+            beginViewing(resumePositionMs)
             if (isCatchup && catchupResumeMs > 0L) {
                 // Back from the background: the old player was released in onStop, and the
                 // open URL only knows its own start, so reopen the programme where it was.
@@ -9248,6 +9296,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             catchupPendingTargetMs = -1L
         }
         saveVodProgress()
+        // Coming back carries on here. It used to open again from the beginning.
+        if (tracksViewing() && !isChangingConfigurations) player?.let {
+            if (it.playbackState != Player.STATE_ENDED && it.currentPosition > 0L) resumePositionMs = it.currentPosition
+        }
         sleepTimer?.cancel()
         sleepDeadlineMs = 0L
         retryJob?.cancel()

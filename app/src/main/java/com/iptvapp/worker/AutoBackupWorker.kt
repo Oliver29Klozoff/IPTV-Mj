@@ -196,23 +196,12 @@ class AutoBackupWorker @AssistedInject constructor(
                 // VOD/series watch progress and per-episode watched state — same fields
                 // buildBackupJson already includes; previously missing here entirely, so a
                 // weekly auto-backup restore would resume every movie/show from zero.
-                put("vodProgress", JSONObject(db.vodDao().getUserData()
-                    .filter { it.watchedMs > 0 }
-                    .associate { it.streamId.toString() to JSONObject().apply {
-                        put("watchedMs", it.watchedMs); put("durationMs", it.durationMs)
-                    } }))
+                com.iptvapp.data.watch.WatchWire(com.iptvapp.data.watch.WatchStore(db, prefs)).toBackup(this)
                 put("seriesProgress", JSONObject(db.seriesDao().getUserData()
                     .filter { it.watchedMs > 0 }
                     .associate { it.seriesId.toString() to JSONObject().apply {
                         put("watchedMs", it.watchedMs); put("durationMs", it.durationMs)
                     } }))
-                put("episodesWatched", JSONArray(db.episodeWatchedDao().getAll().map {
-                    JSONObject().apply {
-                        put("seriesId", it.seriesId); put("season", it.season); put("episode", it.episode)
-                        put("watchedAt", it.watchedAt); put("watchedMs", it.watchedMs); put("durationMs", it.durationMs)
-                    }
-                }))
-
                 val style = prefs.subtitleStyle.first()
                 put("subtitleStyle", JSONObject().apply {
                     put("sizeScale", style.sizeScale)
