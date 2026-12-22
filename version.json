@@ -1,7 +1,7 @@
 {
-  "versionCode": 695,
-  "versionName": "8.57",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.57/MKTV.apk",
-  "apkSha256": "c3e0c547b87e5a49200c87aa7c7db51ccfc483eeeb57bac9c7a7652b88ae74f2",
-  "changelog": "Stability fixes: previews no longer keep a hidden second stream, movies no longer restart after sleep, no false Live Channel Playing warning, and no crash loop when starting full screen."
+  "versionCode": 696,
+  "versionName": "8.58",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.58/MKTV.apk",
+  "apkSha256": "df2700101329b160c999cc0f5ad9db7027e93973ffbfa46856e6189f26bf0544",
+  "changelog": "Adaptive Performance: when a device is low on memory, hot or keeps rebuffering, MKTV pauses extras like previews and preloading and brings them back once it settles. Previews now respect your provider stream limit."
 }
