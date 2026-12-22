@@ -1,5 +1,14 @@
 # IPTV App - Changelog
 
+## v8.58
+
+Adaptive Performance: MKTV now eases off extras on its own when a device is struggling, and brings them back once it settles. Nothing to set up, and your settings are never changed.
+
+- **Smoother when a device is busy:** when the device is short of memory, running hot or the picture keeps rebuffering, MKTV pauses the extras: channel and movie previews, getting the next channel ready ahead, guide prefetch for the rows on screen, the moving screensaver background and automatic guide and new-episode checks. They come back one step at a time once things stay calm (a minute or more per step), never all at once.
+- **What you're watching is left alone:** the channel or movie playing, recordings, reminders and anything you press are never paused or restarted. Channel changes and seeking don't count as trouble.
+- **Previews respect your connection limit:** a preview now only starts when your provider account has a free stream after what this device is already using (the player, picture-in-picture, recordings). If the provider doesn't say how many streams you have, previews stay off so they can't knock off a channel you're watching.
+- **Background refreshes wait their turn:** an automatic guide refresh waits up to four minutes for a calmer moment, then runs anyway. A refresh you start runs at once.
+
 ## v8.57
 
 Stability & Reliability: fixes only, nothing new to learn.

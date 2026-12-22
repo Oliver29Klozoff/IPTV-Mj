@@ -60,6 +60,8 @@ class IptvApplication : Application(), Configuration.Provider {
         com.iptvapp.remote.CarBoxPairing.install(this)
         // Focus previews stop with the screen that showed them (no hidden second stream).
         com.iptvapp.ui.home.PreviewOwner.install(this)
+        // Smart Performance Engine: memory, thermal and stall signals turn optional work down.
+        com.iptvapp.perf.AdaptivePerformance.install(this)
         // Family Support trusted helpers: hears help requests while MKTV is open (helper's phone).
         com.iptvapp.support.TrustedHelpers.install(this)
         // Fix My MKTV's automatic repairs: only when the person turned them on (off by default).

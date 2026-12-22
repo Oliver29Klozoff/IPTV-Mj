@@ -3701,7 +3701,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 bufferProfile.minBufferMs,
                 bufferProfile.maxBufferMs,
                 TurboTune.startupBufferMs(prefs.turboTuneNow(), bufferProfile.bufferForPlaybackMs,
-                    isVod || !directLivePlayback() || shouldBufferTimeshift() || sportsBuffer || extraBufferingEnabled),
+                    isVod || !directLivePlayback() || shouldBufferTimeshift() || sportsBuffer || extraBufferingEnabled ||
+                    // A device that keeps rebuffering starts the next player with the profile's own
+                    // start buffer instead of the quick-start shortcut. Set only here, when a player is built.
+                    com.iptvapp.perf.AdaptivePerformance.level.value == com.iptvapp.perf.PerfLevel.CONSTRAINED),
                 bufferProfile.bufferForPlaybackAfterRebufferMs
             )
             .setPrioritizeTimeOverSizeThresholds(true)
@@ -3946,7 +3949,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         newPosition: Player.PositionInfo,
                         reason: Int,
                     ) {
-                        if (reason == Player.DISCONTINUITY_REASON_SEEK) lastSeekAtMs = android.os.SystemClock.elapsedRealtime()
+                        if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                            lastSeekAtMs = android.os.SystemClock.elapsedRealtime()
+                            com.iptvapp.perf.AdaptivePerformance.onSeek()
+                        }
                     }
 
                     // Refreshes the PiP window's aspect ratio once the real video dimensions
@@ -4020,7 +4026,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                             Player.STATE_BUFFERING -> {
                                 binding.progressBuffering.visibility = View.VISIBLE
                                 val stallAt = android.os.SystemClock.elapsedRealtime()
-                                if (!timeshiftSeeking && stallAt - lastSeekAtMs > 5_000L && feedTracker.onBuffering(stallAt)) {
+                                val genuineStall = !timeshiftSeeking && stallAt - lastSeekAtMs > 5_000L
+                                // Not a seek; the policy also ignores the buffering that follows a tune.
+                                if (genuineStall) com.iptvapp.perf.AdaptivePerformance.onStall()
+                                if (genuineStall && feedTracker.onBuffering(stallAt)) {
                                     maybeSwitchToBackupFeed()
                                 }
                                 // Neither onPlayerError nor STATE_ENDED necessarily fires if a
@@ -4073,6 +4082,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                     }
                     override fun onPlayerError(error: PlaybackException) {
                         oneStreamTrouble(stalled = false)
+                        // Whatever recovers from this (retry, format fallback, reconnect) rebuffers as part of
+                        // the recovery, not because the device is struggling.
+                        com.iptvapp.perf.AdaptivePerformance.onTune()
                         // Releasing this player for Listen can itself report an error (a release
                         // timeout on a slow device) — not the channel's fault, and nothing to retry.
                         if (audioOnly) return
@@ -5403,6 +5415,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             }
         }
         reportFeed(feedTracker.open(currentFeedKey(), android.os.SystemClock.elapsedRealtime(), automatic))
+        com.iptvapp.perf.AdaptivePerformance.onTune()
         feedFlushJob?.cancel()
         // Watching time is saved every few minutes, so a long evening is not lost to a crash.
         feedFlushJob = lifecycleScope.launch {
@@ -6024,6 +6037,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         if (timeshiftSession != null || timeshiftStarting) return false
         if (shouldBufferTimeshift()) return false
         if (zapMemoryPressure) return false
+        if (!com.iptvapp.perf.AdaptivePerformance.allowsPreload()) {
+            com.iptvapp.perf.AdaptivePerformance.Counters.preloadsSkipped.incrementAndGet()
+            return false
+        }
         val manager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
         if (manager.isLowRamDevice) return false
         val index = currentZapIndex()

@@ -736,6 +736,10 @@ interface RecordingDao {
     @Query("SELECT COUNT(*) FROM recordings WHERE status = 'RECORDING'")
     suspend fun countRecordingNow(): Int
 
+    /** Provider of each recording running now (one entry per recording), for connection accounting. */
+    @Query("SELECT serverIndex FROM recordings WHERE status = 'RECORDING'")
+    suspend fun recordingServerIndexesNow(): List<Int>
+
     @Query("SELECT * FROM recordings WHERE status = 'DONE' ORDER BY scheduledStartMs DESC LIMIT 20")
     suspend fun launcherRecordings(): List<RecordingEntity>
 
