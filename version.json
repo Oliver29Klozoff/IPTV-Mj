@@ -1,7 +1,7 @@
 {
-  "versionCode": 696,
-  "versionName": "8.58",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.58/MKTV.apk",
-  "apkSha256": "df2700101329b160c999cc0f5ad9db7027e93973ffbfa46856e6189f26bf0544",
-  "changelog": "Adaptive Performance: when a device is low on memory, hot or keeps rebuffering, MKTV pauses extras like previews and preloading and brings them back once it settles. Previews now respect your provider stream limit."
+  "versionCode": 697,
+  "versionName": "8.59",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.59/MKTV.apk",
+  "apkSha256": "b89d1c55594ebfcf198110505003135a733d529ea6c08007a5f916a6a0cc6daf",
+  "changelog": "Simpler Settings: eight clear sections, with rarely used options in Advanced. Extra buffering is now Auto, On or Off, and Off stays off even after stalls. Duplicate channels and device transfer options are explained in one place. Nothing to set up again."
 }
