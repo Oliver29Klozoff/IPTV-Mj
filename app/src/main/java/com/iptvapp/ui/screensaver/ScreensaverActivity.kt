@@ -102,7 +102,8 @@ class ScreensaverActivity : com.iptvapp.ui.MktvActivity(), ScreensaverGate.Never
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        lowMemory = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).let { it.isLowRamDevice || it.memoryClass < 160 }
+        lowMemory = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).let { it.isLowRamDevice || it.memoryClass < 160 } ||
+            !com.iptvapp.perf.AdaptivePerformance.allowsAnimation()
         car = ScreensaverGate.isCar(this)
         kit = SsKit(this, if (isTv) 1f else if (landscape) 0.72f else 0.8f)
         loader = ScreensaverLoader(this)

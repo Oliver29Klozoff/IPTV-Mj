@@ -86,7 +86,7 @@ class HomeViewModel @Inject constructor(
     suspend fun shouldAutoPreviewVod(serverIndex: Int): Boolean {
         if (!prefs.vodAutoPreviewEnabled.first()) return false
         if (bandwidthBudgetManager.isNearOrOverBudget(serverIndex)) return false
-        return true
+        return previewHasRoom(serverIndex)
     }
 
     /** Live-channel focus-preview gating — same shape as shouldAutoPreviewVod, opt-in setting
@@ -96,7 +96,26 @@ class HomeViewModel @Inject constructor(
     suspend fun shouldPreviewLiveChannel(serverIndex: Int): Boolean {
         if (!prefs.liveChannelPreviewEnabled.first()) return false
         if (bandwidthBudgetManager.isNearOrOverBudget(serverIndex)) return false
-        return true
+        return previewHasRoom(serverIndex)
+    }
+
+    /**
+     * An optional preview needs the normal performance level and a known spare connection on its
+     * account, after what this device already holds there (full player or PiP, recordings). The
+     * account check is the cached panel answer (a minute old at most), never a probe stream.
+     */
+    private suspend fun previewHasRoom(serverIndex: Int): Boolean {
+        val ok = com.iptvapp.perf.AdaptivePerformance.allowsPreviews() && run {
+            val limits = repository.accountLimits(serverIndex)
+            // The full player or PiP, live or a movie/episode, counts once.
+            val playerHere = prefs.livePlaybackActiveServerIndex.first() == serverIndex ||
+                com.iptvapp.perf.AdaptivePerformance.playerStreamServer() == serverIndex
+            val local = (if (playerHere) 1 else 0) +
+                db.recordingDao().recordingServerIndexesNow().count { it == serverIndex }
+            com.iptvapp.perf.PreviewCapacity.allows(limits?.maxConnections, limits?.activeConnections, limits?.isActive, local)
+        }
+        if (!ok) com.iptvapp.perf.AdaptivePerformance.Counters.previewsSkipped.incrementAndGet()
+        return ok
     }
 
     /** Real playable stream URL for a live channel's focus-preview, or null if preview should be
@@ -2136,6 +2155,11 @@ class HomeViewModel @Inject constructor(
             // periodic XMLTV refresh keeps the rest. The DISPLAYED text above still covers every
             // channel in the list from whatever's stored.
             val nowMs = System.currentTimeMillis()
+            // Under heavy pressure the stored guide is shown and the network prefetch waits for the next pass.
+            if (!com.iptvapp.perf.AdaptivePerformance.allowsPrefetch()) {
+                com.iptvapp.perf.AdaptivePerformance.Counters.prefetchesSkipped.incrementAndGet()
+                return@launch
+            }
             val window = ids.take(EPG_FETCH_WINDOW).distinct()
             val toFetch = window.filter { id ->
                 (coveredUntil[id] ?: 0L) < nowMs / 1000 + EPG_COVERAGE_AHEAD_SEC &&

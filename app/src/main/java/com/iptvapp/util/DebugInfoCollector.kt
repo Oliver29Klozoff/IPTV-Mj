@@ -85,6 +85,7 @@ object DebugInfoCollector {
             Last EPG Refresh: $lastRefresh
             Auto-refresh: $autoRefreshStr (missing guide only) | Manual: full
             EPG Worker: $epgWorkState
+            ${com.iptvapp.perf.AdaptivePerformance.summary()}
         """.trimIndent()
         return debugText + "\n\n=== CRASH LOG ===\n" + crashLog
     }

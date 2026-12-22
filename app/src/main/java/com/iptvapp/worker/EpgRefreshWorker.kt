@@ -49,6 +49,10 @@ class EpgRefreshWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         createNotificationChannel()
 
+        // Only the automatic refresh waits (bounded) while the device is under pressure. A refresh the
+        // person started runs at once. A duplicate automatic run while one waits is dropped.
+        if (inputData.getBoolean(KEY_USE_SAVED_SETTING, false) &&
+            !com.iptvapp.perf.WorkDeferral.shared.awaitCalm("epg_auto_refresh")) return Result.success()
         val missingOnly = resolveMissingOnly(inputData)
         // "Missing" for the automatic refresh: no guide that lasts until the next one is due.
         val coveredUntilMs = System.currentTimeMillis() +

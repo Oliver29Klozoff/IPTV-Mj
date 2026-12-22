@@ -41,6 +41,8 @@ class NewEpisodeCheckWorker @AssistedInject constructor(
         // Belt-and-suspenders — the toggle also gates scheduling/cancellation at the call site,
         // but a run already queued before the user just disabled it would otherwise still fire.
         if (!prefs.newEpisodeNotificationsEnabled.first()) return Result.success()
+        // Nonessential: waits (bounded) while the device is under pressure; a duplicate run is dropped.
+        if (!com.iptvapp.perf.WorkDeferral.shared.awaitCalm("new_episode_check")) return Result.success()
         return try {
             val favorites = db.seriesDao().getFavoriteSeries().first()
             if (favorites.isEmpty()) return Result.success()
