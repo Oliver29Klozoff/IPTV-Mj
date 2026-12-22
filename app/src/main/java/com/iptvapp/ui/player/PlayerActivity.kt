@@ -404,12 +404,20 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             resume = ::resumeAfterOffline,
         )
     }
-    private val connectionListener: (com.iptvapp.util.Connectivity) -> Unit = { c ->
-        // Judged again on the main thread: by then the connection may have dropped once more.
-        if (c != com.iptvapp.util.Connectivity.OFFLINE) runOnUiThread {
+    /** The device changed network while the picture was fine: reconnect once the new one has internet. */
+    private var reconnectWhenChecked = false
+    private val connectionListener: (com.iptvapp.util.Connectivity) -> Unit = {
+        runOnUiThread {
+            // Judged again on the main thread: by then the connection may have dropped once more.
             offlineWaiter.connectionChanged(com.iptvapp.util.ConnectionGate.current(this))
+            if (reconnectWhenChecked && !connectionDown()) reconnectAfterNetworkChange()
         }
     }
+
+    /** No internet to stream over. A recording played from this device doesn't need any. */
+    private fun connectionDown(): Boolean =
+        !isRecordingPlayback && !streamUrl.startsWith("file:") && !streamUrl.startsWith("content:") &&
+            com.iptvapp.util.ConnectionGate.isOffline(this)
     /** Why the last automatic switch happened: held until the new source plays, then shown in the
      * info bar until the viewer tunes elsewhere. */
     private var pendingSwitchReason: String? = null
@@ -2237,8 +2245,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun attemptVodFailover() {
         val failedUrl = streamUrl
         val from = serverIndex
-        // Another title opened, or the connection dropped, while this was looking.
-        fun moot() = streamUrl != failedUrl || com.iptvapp.util.ConnectionGate.isOffline(this)
+        // Another title opened, or the connection dropped (waited out like any other), while this was looking.
+        fun moot(): Boolean {
+            if (streamUrl != failedUrl) return true
+            if (!connectionDown()) return false
+            enterOfflineWait()
+            return true
+        }
         lifecycleScope.launch {
             val isEpisode = episodeSeriesId != -1 && traktSeason >= 0 && traktEpisode >= 0
             if (isEpisode) {
@@ -4068,7 +4081,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                                 val stallAt = android.os.SystemClock.elapsedRealtime()
                                 val genuineStall = !timeshiftSeeking && stallAt - lastSeekAtMs > 5_000L
                                 // Offline, a stall is the connection's, not the feed's or the device's.
-                                val countable = !com.iptvapp.util.ConnectionGate.isOffline(this@PlayerActivity)
+                                val countable = !connectionDown()
                                 // Not a seek; the policy also ignores the buffering that follows a tune.
                                 if (genuineStall && countable) com.iptvapp.perf.AdaptivePerformance.onStall()
                                 if (genuineStall && feedTracker.onBuffering(stallAt, countable)) {
@@ -4090,7 +4103,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                                             if (atEdge) returnToProviderLive(tellUser = true)
                                             return@Runnable
                                         }
-                                        if (com.iptvapp.util.ConnectionGate.isOffline(this@PlayerActivity)) {
+                                        if (connectionDown()) {
                                             enterOfflineWait()
                                             return@Runnable
                                         }
@@ -4142,7 +4155,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         com.iptvapp.util.ConnectionGate.suspect(this@PlayerActivity)
                         // A confirmed local outage is not the stream's fault: nothing is scored, no
                         // retry is spent and no provider changes. Wait for the connection instead.
-                        if (com.iptvapp.util.ConnectionGate.isOffline(this@PlayerActivity)) {
+                        if (connectionDown()) {
                             com.iptvapp.IptvApplication.logPlaybackEvent(
                                 applicationContext,
                                 "PLAYER ERROR WHILE OFFLINE: isVod=$isVod streamId=$streamId errorCode=${error.errorCodeName}"
@@ -4350,13 +4363,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                     // into that new player: a movie started over from the beginning.
                     if (!NetworkReconnect.shouldReconnect(previous, network, playerOpen = player != null,
                             inSight = lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))) return@runOnUiThread
-                    com.iptvapp.IptvApplication.logPlaybackEvent(
-                        applicationContext,
-                        "NETWORK CHANGED: streamId=$streamId reconnecting proactively"
-                    )
-                    retryJob?.cancel()
-                    retryCount = 0
-                    scheduleRetry()
+                    // The new network is still being checked. What is buffered plays on meanwhile;
+                    // connectionListener reconnects as soon as it has internet.
+                    if (connectionDown()) {
+                        reconnectWhenChecked = true
+                        return@runOnUiThread
+                    }
+                    reconnectAfterNetworkChange()
                 }
             }
         }
@@ -4366,6 +4379,18 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         } catch (_: Exception) {
             networkCallback = null
         }
+    }
+
+    private fun reconnectAfterNetworkChange() {
+        reconnectWhenChecked = false
+        if (player == null || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
+        com.iptvapp.IptvApplication.logPlaybackEvent(
+            applicationContext,
+            "NETWORK CHANGED: streamId=$streamId reconnecting proactively"
+        )
+        retryJob?.cancel()
+        retryCount = 0
+        scheduleRetry()
     }
 
     // Ghost Channel Radar / Provider Health Weather Map — single shared recording point for both
@@ -4507,7 +4532,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         }
         // No internet: retrying would only spend the budget and end in a provider switch, or in
         // dropping a rewind buffer that only needs its connection back.
-        if (com.iptvapp.util.ConnectionGate.isOffline(this)) {
+        if (connectionDown()) {
             enterOfflineWait()
             return
         }
@@ -4632,7 +4657,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                             null
                         } ?: return false
                         if (from != null && (currentFeedKey() != from || smartBackup.generation != generation)) return false
-                        if (com.iptvapp.util.ConnectionGate.isOffline(this@PlayerActivity)) {
+                        if (connectionDown()) {
                             enterOfflineWait()
                             return true
                         }
@@ -4776,7 +4801,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                     // Checked again just before switching: a recording may have started meanwhile.
                     val room = repository.backupTargetAllowed(found.first, leftServerIndex, fresh = true)
                     if (legacyStale()) return@launch
-                    if (com.iptvapp.util.ConnectionGate.isOffline(this@PlayerActivity)) {
+                    if (connectionDown()) {
                         enterOfflineWait()
                         return@launch
                     }
@@ -4899,6 +4924,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
      */
     private fun enterOfflineWait() {
         if (isFinishing || isDestroyed) return
+        // The wait reconnects now; a reconnect for the same outage must not follow it.
+        reconnectWhenChecked = false
         retryJob?.cancel()
         bufferWatchdog?.let { hideHandler.removeCallbacks(it) }
         if (offlineWaiter.enter()) com.iptvapp.IptvApplication.logPlaybackEvent(
@@ -4911,6 +4938,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun probeWhileOffline(manual: Boolean) {
         val p = player ?: return
         if (streamUrl.isBlank() || timeshiftStarting || timeshiftFrozen) return
+        // Playing again on its own, or paused by the viewer: nothing to try.
+        if (p.isPlaying) { offlineWaiter.end(); return }
+        if (!manual && !p.playWhenReady) return
         // A local rewind buffer owns the provider connection, and a replay has its own address:
         // both are left alone unless the viewer asks.
         if (timeshiftSession?.running == true) {
@@ -5628,6 +5658,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun openFeedTracking(automatic: Boolean) {
         // Any copy opening ends a wait: its own errors decide what happens next.
         offlineWaiter.end()
+        reconnectWhenChecked = false
         if (!automatic) {
             backupSwitchJob?.cancel()
             backupFeedsTried.clear()
@@ -5751,7 +5782,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             return
         }
         if (currentFeedKey() != from || !backupSwitchAllowed()) return
-        if (com.iptvapp.util.ConnectionGate.isOffline(this)) return
+        if (connectionDown()) return
         // Checked again just before switching: a recording may have started meanwhile. Staying
         // spends no switch attempt.
         if (!repository.backupTargetAllowed(choice.serverIndex, from.serverIndex, fresh = true)) return
@@ -5781,7 +5812,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     private fun maybeSwitchToBackupFeed() {
         if (channelSwitchJob?.isActive == true) return
-        if (com.iptvapp.util.ConnectionGate.isOffline(this)) return
+        if (connectionDown()) return
         if (smartTimeshiftBlocked()) {
             if (!smartTimeshiftTold) {
                 smartTimeshiftTold = true
@@ -5841,7 +5872,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 else repository.getMergedLiveStreamUrl(backup.serverIndex, backup.streamId)
             } catch (_: Exception) { return@launch }
             if (currentFeedKey() != from || !backupSwitchAllowed()) return@launch
-            if (com.iptvapp.util.ConnectionGate.isOffline(this@PlayerActivity)) return@launch
+            if (connectionDown()) return@launch
             // Checked again just before switching: a recording may have started meanwhile.
             if (!repository.backupTargetAllowed(backup.serverIndex, from.serverIndex, fresh = true)) return@launch
             if (currentFeedKey() != from || streamTitle != title || !backupSwitchAllowed()) return@launch
@@ -6611,7 +6642,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             p.playWhenReady = !stayPaused
             return true
         }
-        if (timeshiftSession?.running == true && com.iptvapp.util.ConnectionGate.isOffline(this)) {
+        if (timeshiftSession?.running == true && connectionDown()) {
             enterOfflineWait()
             return true
         }
@@ -9222,6 +9253,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         retryJob?.cancel()
         // Out of sight the player is released; onStart opens a fresh one, and its errors start a new wait.
         offlineWaiter.end()
+        reconnectWhenChecked = false
         seekRunnable?.let { seekHandler.removeCallbacks(it) }
         statsHandler.removeCallbacks(statsRunnable)
         skipNextHandler.removeCallbacks(skipNextRunnable)
