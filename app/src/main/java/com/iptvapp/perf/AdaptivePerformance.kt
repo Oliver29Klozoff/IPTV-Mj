@@ -52,14 +52,28 @@ object AdaptivePerformance {
 
     private var clock: () -> Long = SystemClock::elapsedRealtime
     private var policy = PerformancePolicy(clock)
-    private var handler: Handler? = null
-    private var app: Application? = null
-    private var memoryCallbacks: ComponentCallbacks2? = null
-    private var thermalListener: Any? = null
+    @Volatile private var handler: Handler? = null
+    @Volatile private var app: Application? = null
+    @Volatile private var memoryCallbacks: ComponentCallbacks2? = null
+    @Volatile private var thermalListener: Any? = null
     private var recheckPending = false
     private val recheck = Runnable { recheckPending = false; reevaluate() }
     /** Called on the main thread whenever the level changes (artwork cache, tests). */
-    private val listeners = mutableListOf<(PerfLevel) -> Unit>()
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(PerfLevel) -> Unit>()
+
+    // The full player's stream (live, movie or episode), by owner so a closing player
+    // cannot clear the one that replaced it.
+    @Volatile private var playerStream: Pair<Any, Int>? = null
+
+    /** The full player (or PiP) opened a stream on provider [serverIndex] (-1 primary). */
+    fun holdPlayerStream(owner: Any, serverIndex: Int) { playerStream = owner to serverIndex }
+
+    /** That player closed. Does nothing if a newer player holds the stream. */
+    @Synchronized
+    fun releasePlayerStream(owner: Any) { if (playerStream?.first === owner) playerStream = null }
+
+    /** Provider the full player is streaming from, or null. */
+    fun playerStreamServer(): Int? = playerStream?.second
 
     /** Optional stream previews (Home live and VOD tiles) run only at the normal level. */
     fun allowsPreviews(): Boolean = _level.value == PerfLevel.NORMAL
@@ -168,7 +182,7 @@ object AdaptivePerformance {
         Counters.transitions.incrementAndGet()
         _level.value = after
         Log.i(TAG, "level $before -> $after")
-        val notify = { listeners.toList().forEach { runCatching { it(after) } } }
+        val notify = { listeners.forEach { runCatching { it(after) } } }
         val h = handler
         if (h == null || Looper.myLooper() == Looper.getMainLooper()) notify() else h.post(notify)
     }

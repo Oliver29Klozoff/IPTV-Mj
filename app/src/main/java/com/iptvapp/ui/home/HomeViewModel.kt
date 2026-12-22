@@ -107,7 +107,10 @@ class HomeViewModel @Inject constructor(
     private suspend fun previewHasRoom(serverIndex: Int): Boolean {
         val ok = com.iptvapp.perf.AdaptivePerformance.allowsPreviews() && run {
             val limits = repository.accountLimits(serverIndex)
-            val local = (if (prefs.livePlaybackActiveServerIndex.first() == serverIndex) 1 else 0) +
+            // The full player or PiP, live or a movie/episode, counts once.
+            val playerHere = prefs.livePlaybackActiveServerIndex.first() == serverIndex ||
+                com.iptvapp.perf.AdaptivePerformance.playerStreamServer() == serverIndex
+            val local = (if (playerHere) 1 else 0) +
                 db.recordingDao().recordingServerIndexesNow().count { it == serverIndex }
             com.iptvapp.perf.PreviewCapacity.allows(limits?.maxConnections, limits?.activeConnections, limits?.isActive, local)
         }

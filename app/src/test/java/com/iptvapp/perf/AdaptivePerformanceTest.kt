@@ -82,6 +82,17 @@ class AdaptivePerformanceTest {
         assertFalse(summary.contains("http"))
     }
 
+    @Test fun aClosingPlayerCannotClearTheStreamOfThePlayerThatReplacedIt() {
+        val old = Any()
+        val new = Any()
+        AdaptivePerformance.holdPlayerStream(old, -1)
+        AdaptivePerformance.holdPlayerStream(new, 2) // a movie on another provider
+        AdaptivePerformance.releasePlayerStream(old)
+        assertEquals(2, AdaptivePerformance.playerStreamServer())
+        AdaptivePerformance.releasePlayerStream(new)
+        assertEquals(null, AdaptivePerformance.playerStreamServer())
+    }
+
     @Test fun recoveryRestoresOptionalWork() {
         AdaptivePerformance.onMemoryTrim(PerformancePolicy.TRIM_RUNNING_LOW)
         assertFalse(AdaptivePerformance.allowsPreviews())

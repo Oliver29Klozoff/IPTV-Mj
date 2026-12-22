@@ -5416,6 +5416,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         }
         reportFeed(feedTracker.open(currentFeedKey(), android.os.SystemClock.elapsedRealtime(), automatic))
         com.iptvapp.perf.AdaptivePerformance.onTune()
+        // Counted against this provider's connections until the player closes (previews check it).
+        com.iptvapp.perf.AdaptivePerformance.holdPlayerStream(this, serverIndex)
         feedFlushJob?.cancel()
         // Watching time is saved every few minutes, so a long evening is not lost to a crash.
         feedFlushJob = lifecycleScope.launch {
@@ -9020,6 +9022,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     }
 
     override fun onDestroy() {
+        com.iptvapp.perf.AdaptivePerformance.releasePlayerStream(this)
         hideCommercialUndo()
         CommercialEditor.clearPending()
         syncPanel?.dismiss()
