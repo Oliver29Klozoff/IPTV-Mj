@@ -197,6 +197,20 @@ class WatchMergeTest {
         assertEquals("a real rewind, watched", 2 * min + 15_000, v.placeToSave(2 * min + 15_000, 10 * min + 15_000))
     }
 
+    @Test fun goingOnFromTheCreditsMeansTheEpisodeWasWatched() {
+        val v = ViewingSession()
+        v.onPlaying(true, 0L, 0)
+        v.finishedAtCredits(40 * min, 37 * min, 37 * min)
+        assertEquals(40 * min, v.placeToSave(37 * min, 37 * min))
+        // Gone back after all: the place that is really watched counts again.
+        v.onSeek(37 * min, 10 * min, 38 * min)
+        assertEquals(11 * min, v.placeToSave(11 * min, 39 * min))
+        val peek = ViewingSession()
+        peek.onPlaying(true, 37 * min, 0)
+        peek.finishedAtCredits(40 * min, 37 * min, 3_000)
+        assertNull("three seconds of the credits is not watching it", peek.placeToSave(37 * min, 3_000))
+    }
+
     @Test fun aStreamThatStartsAtTheBeginningByItselfIsNotARestart() {
         // Asked for 90 minutes, and the provider served it from zero.
         val v = ViewingSession(90 * min)

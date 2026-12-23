@@ -35,6 +35,8 @@ class PictureProfiles {
         dolbyVisionBaseLayer: Boolean = false,
         audioDelay: ChannelAudioDelayState,
         subtitleDelay: SubtitleDelayState? = null,
+        /** Episodes only: lets the season's opening be recognized (EpisodeSkip). Null leaves the sound output as it is. */
+        soundTap: com.iptvapp.episode.SoundTap? = null,
     ): DefaultRenderersFactory {
         val holder = this
         val factory = object : DefaultRenderersFactory(context) {
@@ -97,6 +99,15 @@ class PictureProfiles {
             }
 
             override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): androidx.media3.exoplayer.audio.AudioSink {
+                val sink = plainAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+                return if (soundTap == null) sink else com.iptvapp.episode.SoundTapSink(sink, soundTap)
+            }
+
+            private fun plainAudioSink(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean

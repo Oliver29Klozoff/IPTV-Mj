@@ -18,6 +18,7 @@ class ViewingSession(
     private var needMs = SETTLE_MS
     private var settled: Long? = null
     private var watchedInAllMs = 0L
+    private var finishedAt: Long? = null
 
     /** The viewer asked to start over: the picture playing at all is enough. */
     fun startedOver() {
@@ -48,7 +49,16 @@ class ViewingSession(
         if (wasPlaying) { playing = true; sinceMs = nowMs }
     }
 
-    private fun moved(need: Long) { watchedHereMs = 0L; needMs = need }
+    /**
+     * The viewer went on to the next episode from the end credits of this one ([durationMs] long):
+     * it has been watched, though the credits hadn't run out. Not after a mere look at it.
+     */
+    fun finishedAtCredits(durationMs: Long, positionMs: Long, nowMs: Long) {
+        placeToSave(positionMs, nowMs)
+        if (watchedInAllMs >= SETTLE_MS) finishedAt = durationMs
+    }
+
+    private fun moved(need: Long) { watchedHereMs = 0L; needMs = need; finishedAt = null }
 
     private fun count(positionMs: Long, nowMs: Long) {
         if (playing) (nowMs - sinceMs).coerceAtLeast(0L).let { watchedHereMs += it; watchedInAllMs += it }
@@ -61,7 +71,7 @@ class ViewingSession(
         val wasPlaying = playing
         count(positionMs, nowMs)
         if (wasPlaying) { playing = true; sinceMs = nowMs }
-        return settled
+        return finishedAt ?: settled
     }
 
     /**

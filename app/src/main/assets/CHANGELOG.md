@@ -1,5 +1,17 @@
 # IPTV App - Changelog
 
+## v8.63
+
+Skip the intro, and go on when the credits start.
+
+- **Skip intro** on series episodes. One press jumps past the opening, and Undo takes you back to exactly where you were. On a remote, OK skips and Back hides the button. It never skips by itself.
+- **How it knows:** some video files say where their intro is. For the rest, MKTV learns a season's opening from the sound while you watch, so it usually starts working from the third episode. That stays on your device, and nothing extra is downloaded.
+- **Next episode when the credits begin,** with Keep watching beside it. It counts down only when the file itself shows that nothing comes after the credits and Autoplay Next Episode is on. Otherwise it still waits for the real end, so a scene after the credits isn't cut off. Keep watching stops it for that episode.
+- **Where it can't help:** sound sent straight to a receiver (Dolby or DTS), and openings that change length a lot or loop the same few bars. Those episodes play as before.
+- **Fixed:** the next episode of a series from an extra provider was opened from your main provider. The button also no longer shows when there is no next episode, and works again after you leave the app and come back.
+- **Fixed:** going on to an episode you had already finished starts it from the beginning.
+- **Fixed:** switching profiles in the middle of a sync could leave an old place in Continue Watching.
+
 ## v8.62
 
 A second look for MKTV: Cinematic. Classic stays exactly as it was, and stays the default.

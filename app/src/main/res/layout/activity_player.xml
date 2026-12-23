@@ -1348,7 +1348,12 @@
                 android:fontFamily="@font/barlow_condensed_bold"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:letterSpacing="0.1"
+                android:letterSpacing="0.04"
+                android:maxLines="1"
+                android:paddingHorizontal="4dp"
+                app:autoSizeMaxTextSize="13sp"
+                app:autoSizeMinTextSize="9sp"
+                app:autoSizeTextType="uniform"
                 android:text="Play now"
                 android:textColor="@color/rack_text"
                 android:textSize="13sp" />
@@ -1364,7 +1369,12 @@
                 android:fontFamily="@font/barlow_condensed_bold"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:letterSpacing="0.1"
+                android:letterSpacing="0.04"
+                android:maxLines="1"
+                android:paddingHorizontal="4dp"
+                app:autoSizeMaxTextSize="13sp"
+                app:autoSizeMinTextSize="9sp"
+                app:autoSizeTextType="uniform"
                 android:text="Cancel"
                 android:textColor="@color/rack_text_secondary"
                 android:textSize="13sp" />
@@ -1372,6 +1382,78 @@
         </LinearLayout>
 
     </LinearLayout>
+
+    <!-- During an episode's opening: skip it, or put the offer away (see EpisodeSkip). -->
+    <LinearLayout
+        android:id="@+id/skipIntroRow"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <Button
+            android:id="@+id/btnSkipIntro"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            app:backgroundTint="@null"
+            android:background="@drawable/player_chip_bg"
+            android:fontFamily="@font/barlow_condensed_bold"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:letterSpacing="0.04"
+            android:paddingHorizontal="20dp"
+            android:text="@string/episode_skip_intro"
+            android:textAllCaps="false"
+            android:textColor="@color/rack_text"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/btnSkipIntroHide"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            app:backgroundTint="@null"
+            android:background="@drawable/player_chip_bg"
+            android:fontFamily="@font/barlow_condensed_bold"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:letterSpacing="0.04"
+            android:minWidth="0dp"
+            android:padding="0dp"
+            android:contentDescription="@string/episode_skip_intro_hide"
+            android:text="✕"
+            android:textAllCaps="false"
+            android:textColor="@color/rack_text"
+            android:textSize="16sp" />
+
+    </LinearLayout>
+
+    <!-- For a few seconds after skipping: back to exactly where it was. -->
+    <Button
+        android:id="@+id/btnUndoIntro"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="48dp"
+        app:backgroundTint="@null"
+        android:background="@drawable/player_chip_bg"
+        android:fontFamily="@font/barlow_condensed_bold"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:letterSpacing="0.04"
+        android:paddingHorizontal="20dp"
+        android:text="@string/episode_undo_skip"
+        android:textAllCaps="false"
+        android:textColor="@color/rack_text"
+        android:textSize="16sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
     <!-- Shown during the last minute of a series episode (well before STATE_ENDED/credits),
          letting you skip straight to the next episode instead of waiting through the credits
