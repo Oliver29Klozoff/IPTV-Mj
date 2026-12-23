@@ -1,7 +1,7 @@
 {
-  "versionCode": 700,
-  "versionName": "8.62",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.62/MKTV.apk",
-  "apkSha256": "4f2a9b4445d9ab1d74b3dce09162e70a4090062450abae9a57302801b01a0283",
-  "changelog": "New: a second look for MKTV called Cinematic, with big artwork, Resume already selected on Home, and a guide that keeps your channel playing in the corner. Classic stays the default. Turn Cinematic on in Personalize MKTV > Look & Feel > Interface. Also fixed: the player could close as it opened on Android 11 and newer when a larger text size was on."
+  "versionCode": 701,
+  "versionName": "8.63",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.63/MKTV.apk",
+  "apkSha256": "7edeace62eb6764877aa69e0a4b4d7a4e6789364934e1d541d75c4d2359c2e45",
+  "changelog": "New: Skip intro on series episodes. One press jumps past the opening, and Undo takes you back. When a file doesn't say where its intro is, MKTV learns the opening from the sound, so it usually starts working from the third episode of a season. Next episode is offered when the credits begin, with Keep watching beside it. It can't learn from Dolby or DTS sound sent straight to a receiver. Also fixed: the next episode of a series from an extra provider opened from the wrong provider."
 }
