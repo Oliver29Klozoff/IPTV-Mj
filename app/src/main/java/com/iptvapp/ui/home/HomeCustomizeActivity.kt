@@ -223,7 +223,7 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
                 prefs.accessibility.collect { s ->
                     renderAccess(s)
                     com.iptvapp.util.AccessibilityEngine.refreshFocus(this@HomeCustomizeActivity, s.highContrastFocus)
-                    if (builtWith != null && s.screenSignature != builtWith) {
+                    if (builtWith != null && prefs.screenSignature(s) != builtWith) {
                         kotlinx.coroutines.withTimeoutOrNull(1_000) {
                             while (prefs.accessibilityNow() != s) kotlinx.coroutines.delay(16)
                         }
@@ -807,6 +807,11 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
             accentEnd = com.iptvapp.util.AccentColors.validOr(prefs.accentColorEnd.first(), "")
             renderLook(focus = null)
             paintTabs()
+            // Built again by the Interface choice: the remote is back on the card that did it.
+            if (intent.getBooleanExtra(EXTRA_FOCUS_INTERFACE, false)) {
+                intent.removeExtra(EXTRA_FOCUS_INTERFACE)
+                binding.studioInterface.getChildAt(interfaceMode.ordinal)?.requestFocus()
+            }
         }
         renderLook(focus = null)
     }
@@ -814,29 +819,29 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
     private var interfaceMode = com.iptvapp.data.theme.InterfaceMode.CLASSIC
 
     /** Interface: one card each for Classic and Cinematic, saved as it is pressed. Nothing else changes. */
-    private fun renderInterface(accent: com.iptvapp.util.RackAccent.Accent, focus: com.iptvapp.data.theme.InterfaceMode?) {
+    private fun renderInterface(accent: com.iptvapp.util.RackAccent.Accent) {
         com.iptvapp.ui.theme.ThemePicker.buildInterface(binding.studioInterface, interfaceMode, accent) { picked ->
             if (picked == interfaceMode) return@buildInterface
             interfaceMode = picked
             lifecycleScope.launch(NonCancellable) {
                 prefs.setInterfaceMode(picked)
-                // The theme and accent shown here can follow it, when neither was ever chosen.
-                theme = prefs.baseTheme.first()
-                accentStart = com.iptvapp.util.AccentColors.validOr(prefs.accentColor.first(), com.iptvapp.util.AccentColors.DEFAULT_HEX)
-                if (isDestroyed) return@launch
-                com.iptvapp.util.ThemeEngine.apply(this@HomeCustomizeActivity, binding.root, theme)
-                renderLook(focus = picked)
-                paintTabs()
-                refreshSummary()
+                kotlinx.coroutines.withTimeoutOrNull(1_000) {
+                    while (prefs.interfaceModeNow() != picked) kotlinx.coroutines.delay(16)
+                }
+                if (isDestroyed || isFinishing) return@launch
+                // Everything here looks different: this screen is built again, on the same tab and
+                // card. The others are when they next show.
+                intent.putExtra(EXTRA_INITIAL_TAB, tab.ordinal)
+                intent.putExtra(EXTRA_FOCUS_INTERFACE, true)
+                recreate()
             }
         }
-        focus?.let { binding.studioInterface.getChildAt(it.ordinal)?.requestFocus() }
     }
 
     /** Rebuilds the theme cards and accent chips (focus back on [focus]'s replacement) and the sample. */
     private fun renderLook(focus: Any?) {
         val accent = com.iptvapp.ui.theme.ThemePicker.accentOf(accentStart, accentEnd)
-        renderInterface(accent, focus as? com.iptvapp.data.theme.InterfaceMode)
+        renderInterface(accent)
         val themes = binding.studioThemes
         val offered = com.iptvapp.data.theme.AppBaseTheme.offered(interfaceMode)
         com.iptvapp.ui.theme.ThemePicker.buildBaseThemes(themes, theme, accent, offered) { picked ->
@@ -1187,6 +1192,7 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
         const val EXTRA_TV = "home_layout_tv"
         /** The tab to open on (PersonalizeStudio.Tab ordinal): 0 Layout, 1 Look & Feel, 2 Remote, 3 Accessibility & Profiles. */
         const val EXTRA_INITIAL_TAB = "extra_initial_tab"
+        private const val EXTRA_FOCUS_INTERFACE = "focus_interface"
         private const val STATE_TAB = "studio_tab"
         /** Channel order names, in HomeViewModel.ChannelSort order (the saved value is the index). */
         internal val SORT_TITLES = intArrayOf(

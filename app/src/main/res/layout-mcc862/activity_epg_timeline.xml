@@ -1,0 +1,443 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's guide: the same views as Classic's (layout/activity_epg_timeline), with the
+     program's details at the top, beside the channel still playing (cineGuidePreview, a space the
+     playing screen fills) or over artwork (CineGuide), and the grid see-through under them. -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:theme="@style/ThemeOverlay.HomeRack">
+
+    <com.iptvapp.ui.cinematic.CineCutoutView
+        android:id="@+id/cineGuideBack"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <ImageView
+        android:id="@+id/cineGuideArt"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cine_guide_art_height"
+        android:importantForAccessibility="no"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <View
+        android:id="@+id/cineGuideScrimSide"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cine_guide_art_height"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <View
+        android:id="@+id/cineGuideScrimBottom"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cine_guide_art_height"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Where the picture shows. OK on it isn't needed: Back goes to it too. -->
+    <FrameLayout
+        android:id="@+id/cineGuidePreview"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cine_guide_preview_height"
+        android:layout_marginTop="@dimen/cine_guide_preview_top"
+        android:layout_marginEnd="@dimen/cine_guide_side"
+        android:clickable="true"
+        android:contentDescription="@string/cine_back_to_channel"
+        android:focusable="false"
+        android:visibility="gone"
+        app:layout_constraintDimensionRatio="W,16:9"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Top bar -->
+    <LinearLayout
+        android:id="@+id/timelineTopBar"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cine_guide_bar_height"
+        android:layout_marginStart="@dimen/cine_guide_bar_side"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toStartOf="@id/cineGuidePreview"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <Button
+            android:id="@+id/btnTimelineBack"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            app:backgroundTint="@null"
+            android:background="@drawable/home_tab_bg"
+            android:minWidth="0dp"
+            android:paddingHorizontal="10dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:fontFamily="@font/barlow_condensed_bold"
+            app:fontFamily="@font/barlow_condensed_bold"
+            android:text="@string/cine_guide_back"
+            android:textAllCaps="false"
+            android:textColor="@color/rack_text"
+            android:textSize="19sp" />
+
+        <EditText
+            android:id="@+id/etTimelineSearch"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="10dp"
+            android:background="@drawable/home_search_bg"
+            android:hint="Search channels or shows"
+            android:inputType="text"
+            android:paddingHorizontal="10dp"
+            android:textColor="@color/rack_text"
+            android:textColorHint="@color/rack_text_muted"
+            android:textSize="14sp"
+            android:maxLines="1"
+            android:imeOptions="actionSearch" />
+
+        <!-- The Guide previously had no way to force a fresh EPG fetch at all — loadGuide()'s
+             own staleness check only looks at the newest cached stop-timestamp ACROSS EVERY
+             provider, so one provider's far-future cached data (even if wrong/mismatched) could
+             mask another provider's genuinely stale/incorrect rows indefinitely with no way to
+             force a redo short of reinstalling or clearing app data. -->
+        <ImageButton
+            android:id="@+id/btnTimelineRefresh"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/home_tab_bg"
+            android:src="@drawable/ic_settings_refresh"
+            app:tint="@color/rack_text_secondary"
+            android:contentDescription="Refresh guide" />
+
+    </LinearLayout>
+
+    <!-- Day chips (Yesterday · Today · Tomorrow · next days), built in code -->
+    <HorizontalScrollView
+        android:id="@+id/dayChipScroll"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/cine_guide_top"
+        android:scrollbars="none"
+        android:paddingTop="4dp"
+        android:paddingBottom="6dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:id="@+id/dayChipRow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/cine_guide_side"
+            android:paddingEnd="@dimen/cine_guide_side" />
+
+    </HorizontalScrollView>
+
+    <!-- Genre pills, built in code, with the guide's last refresh time at the end -->
+    <LinearLayout
+        android:id="@+id/genreBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/dayChipScroll">
+
+        <HorizontalScrollView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/genreChipRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp" />
+
+        </HorizontalScrollView>
+
+        <TextView
+            android:id="@+id/tvGuideUpdated"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:fontFamily="@font/barlow_condensed_semibold"
+            app:fontFamily="@font/barlow_condensed_semibold"
+            android:letterSpacing="0.14"
+            android:maxLines="1"
+            android:textAllCaps="true"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="11sp" />
+
+    </LinearLayout>
+
+    <!-- Time ruler: channel-column label + scrolling time labels, with the NOW pill over it -->
+    <FrameLayout
+        android:id="@+id/timelineHeader"
+        android:layout_width="0dp"
+        android:layout_height="26dp"
+        android:background="#0DFFFFFF"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/genreBar">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="@dimen/guide_channel_col"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:paddingStart="@dimen/cine_guide_side"
+                android:fontFamily="@font/barlow_medium"
+                app:fontFamily="@font/barlow_medium"
+                android:text="@string/cine_channels"
+                android:textColor="@color/rack_text_muted"
+                android:textSize="13sp" />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:background="@color/rack_border" />
+
+            <HorizontalScrollView
+                android:id="@+id/timeHeaderScroll"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/timeHeaderContent"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal" />
+
+            </HorizontalScrollView>
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvNowPill"
+            android:layout_width="wrap_content"
+            android:layout_height="20dp"
+            android:layout_gravity="center_vertical"
+            android:background="@drawable/guide_now_pill_bg"
+            android:fontFamily="@font/barlow_condensed_bold"
+            app:fontFamily="@font/barlow_condensed_bold"
+            android:gravity="center"
+            android:paddingHorizontal="7dp"
+            android:textColor="#FF000000"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <!-- Loading indicator — shown only until real fetch progress is known (see
+         timelineSyncProgressContainer below, which takes over once the network fetch actually
+         starts and can report "N/Total"). -->
+    <ProgressBar
+        android:id="@+id/timelineProgress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:indeterminateTint="@color/oled_cyan_primary"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/timelineHeader" />
+
+    <!-- Determinate guide-fetch progress — mirrors the home screen's syncProgressContainer
+         (same "Loading X… N/Total" + percent-bar pattern already used for merged channel/movie/
+         series refreshes), so loading the Guide isn't just a bare spinner with no sense of how
+         much is left. -->
+    <LinearLayout
+        android:id="@+id/timelineSyncProgressContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/timelineHeader">
+
+        <TextView
+            android:id="@+id/tvTimelineSyncStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="12sp" />
+
+        <ProgressBar
+            android:id="@+id/timelineSyncProgressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="4dp"
+            android:max="100"
+            android:progress="0"
+            android:progressTint="@color/oled_cyan_primary" />
+
+    </LinearLayout>
+
+    <!-- Shown only when there's truly no cached guide data at all AND the network fetch just
+         failed — normally cached-but-stale data is shown instead (see HomeViewModel.loadGuide
+         kdoc), so this is specifically the cold-start-with-no-connectivity-ever case. -->
+    <TextView
+        android:id="@+id/tvTimelineEmpty"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="24dp"
+        android:gravity="center"
+        android:text="No guide data available — check your connection and try refreshing."
+        android:textColor="@color/rack_text_muted"
+        android:textSize="14sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/timelineHeader" />
+
+    <!-- Channel rows, with the red now-line drawn over them -->
+    <FrameLayout
+        android:id="@+id/guideGridArea"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/timelineHeader">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvTimeline"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scrollbars="none" />
+
+        <View
+            android:id="@+id/viewNowNeedle"
+            android:layout_width="2dp"
+            android:layout_height="match_parent"
+            android:background="@color/rack_danger_text"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <!-- Selected program: what it is, and what you can do with it -->
+    <LinearLayout
+        android:id="@+id/guideDetailPanel"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:gravity="bottom"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/cine_guide_side"
+        android:paddingEnd="20dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/dayChipScroll"
+        app:layout_constraintEnd_toStartOf="@id/cineGuidePreview"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/timelineTopBar">
+
+        <!-- Stacked over the buttons normally; side by side with them on short screens
+             (EpgTimelineActivity.applyCompactLayout). -->
+        <LinearLayout
+            android:id="@+id/detailText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvDetailEyebrow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/oled_cyan_primary"
+            android:textSize="@dimen/cine_guide_small" />
+
+        <TextView
+            android:id="@+id/tvDetailTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="@color/rack_text"
+            android:textSize="@dimen/cine_guide_title" />
+
+        <TextView
+            android:id="@+id/tvDetailMeta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:maxLines="@integer/cine_guide_lines"
+            android:ellipsize="end"
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="@dimen/cine_guide_small" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/detailButtons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/cine_guide_buttons_gap"
+            android:layout_marginBottom="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnDetailPrimary"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/cine_guide_button"
+                android:maxLines="1"
+                android:minWidth="110dp"
+                android:paddingHorizontal="20dp"
+                android:textAllCaps="false"
+                android:layout_marginEnd="8dp"
+                app:backgroundTint="@null"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:textSize="15sp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp" />
+
+            <Button
+                android:id="@+id/btnDetailSecondary"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/cine_guide_button"
+                android:maxLines="1"
+                android:minWidth="110dp"
+                android:paddingHorizontal="20dp"
+                android:textAllCaps="false"
+                app:backgroundTint="@null"
+                android:background="@drawable/home_chip_bg"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:textColor="@color/rack_text"
+                android:textSize="15sp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

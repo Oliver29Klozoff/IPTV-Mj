@@ -28,6 +28,9 @@ object ThemeEngine {
      * (guide, detail pages, recordings, the player's panels) and a change in Settings shows on
      * return without a restart. Runs before the screen's first frame.
      */
+    /** A screen the one under it shows through: its window and root are never painted over. */
+    interface SeeThrough
+
     fun install(app: android.app.Application, prefs: com.iptvapp.data.local.PreferencesManager) {
         app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
@@ -45,6 +48,7 @@ object ThemeEngine {
 
     /** The window, status and navigation bars and everything under [root]. */
     fun apply(activity: Activity, root: View, theme: AppBaseTheme) {
+        if (activity is SeeThrough) return
         applyWindowTheme(activity, theme)
         applySurfaceTheme(root, theme)
     }

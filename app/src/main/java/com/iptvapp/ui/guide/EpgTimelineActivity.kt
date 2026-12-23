@@ -51,7 +51,15 @@ private fun programKey(row: GuideRow, program: EpgEntity) =
     "${row.serverIndex}:${row.streamId}:${program.startTimestamp}"
 
 @AndroidEntryPoint
-class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
+open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
+
+    /** Opened see-through over the channel that is playing (EpgTimelineOverActivity). */
+    protected open val overPlaying get() = false
+    // The Cinematic interface: the same guide, with the details at the top beside the picture or
+    // artwork (layout-mcc862/activity_epg_timeline).
+    private val cinematic by lazy { com.iptvapp.util.AccessibilityContextWrapper.isCinematic(this) }
+    private var cine: com.iptvapp.ui.cinematic.CineGuide? = null
+    @Inject lateinit var repository: com.iptvapp.data.repository.XtreamRepository
 
     private lateinit var binding: ActivityEpgTimelineBinding
     private val viewModel: HomeViewModel by viewModels()
@@ -104,7 +112,7 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         binding = ActivityEpgTimelineBinding.inflate(layoutInflater)
         setContentView(binding.root)
         hideSystemUi()
-        applyCompactLayout()
+        if (cinematic) setupCinematic() else applyCompactLayout()
 
         adapter = TimelineAdapter(
             dpPerMin = dpPerMin,
@@ -119,7 +127,7 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
                 if (!movingVertically) focusAnchorMs = GuideFocus.anchorAfterFocus(focusAnchorMs, shownFrom, shownTo, nowMs)
                 select(row, program)
             }
-        ).also { it.lcnMode = prefs.lcnModeNow() }
+        ).also { it.lcnMode = prefs.lcnModeNow(); it.cinematic = cinematic }
 
         // Opening the guide shouldn't pop the keyboard up: on a touch screen the search box was the
         // first thing able to take focus. The screen takes it instead (on a remote, focus still
@@ -202,6 +210,38 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
+    private fun setupCinematic() {
+        val style = com.iptvapp.ui.cinematic.CineStyle(this, prefs.baseThemeNow(), RackAccent.now(prefs))
+        accent = style.accent
+        cine = com.iptvapp.ui.cinematic.CineGuide(binding, style, overPlaying, lifecycleScope) { title ->
+            // Kids: only the channel's logo, never a picture found by name.
+            if (prefs.kidsSafeModeNow()) null
+            else try { com.iptvapp.ui.cinematic.CineArt.forProgram(repository, db, title) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
+            }
+        }
+        binding.cineGuidePreview?.setOnClickListener { finish() }
+        // Over a channel, the guide opens on that channel (it was the first one with something on).
+        if (overPlaying) {
+            openOn = GuidePreview.channel
+            GuidePreview.onStart = { cine?.place() }
+        }
+    }
+
+    override fun onDestroy() {
+        if (overPlaying && isFinishing) GuidePreview.onStart = null
+        super.onDestroy()
+    }
+
+    private var openOn: Pair<Int, Int>? = null
+
+    override fun finish() {
+        // Full screen again before this one goes, so nothing of the small picture is seen.
+        if (overPlaying) GuidePreview.place(null)
+        super.finish()
+    }
+
     // ── Day chips + genre pills (v6.91) ──
 
     private fun dp(v: Float) = dpToPx(v).toInt()
@@ -211,24 +251,28 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     private fun chip(label: String, filled: Boolean, outlined: Boolean, onClick: () -> Unit) =
         TextView(this).apply {
             text = label
-            textSize = if (filled) 14f else 13f
+            textSize = if (filled || cinematic) 14f else 13f
             typeface = ResourcesCompat.getFont(this@EpgTimelineActivity,
                 if (filled) R.font.barlow_condensed_bold else R.font.barlow_condensed_semibold)
-            letterSpacing = 0.08f
-            isAllCaps = true
+            if (cinematic) {
+                if (filled) setTag(R.id.cine_filled, true)
+            } else {
+                letterSpacing = 0.08f
+                isAllCaps = true
+            }
             gravity = android.view.Gravity.CENTER
             setPadding(dp(12f), 0, dp(12f), 0)
             isClickable = true
             isFocusable = true
             fun shape(fill: IntArray, stroke: Int?, strokeDp: Float) =
                 android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, fill).apply {
-                    cornerRadius = dpToPx(4f)
-                    if (stroke != null) setStroke(dp(strokeDp), stroke)
+                    cornerRadius = dpToPx(if (cinematic) 18f else 4f)
+                    if (stroke != null && !cinematic) setStroke(dp(strokeDp), stroke)
                 }
             val rest = when {
                 filled -> shape(accent.stops, null, 0f)
                 outlined -> shape(intArrayOf(getColor(R.color.rack_control_off), getColor(R.color.rack_control_off)), getColor(R.color.rack_text), 1f)
-                else -> shape(intArrayOf(0, 0), getColor(R.color.rack_control_edge), 1f)
+                else -> shape(if (cinematic) intArrayOf(0x14FFFFFF, 0x14FFFFFF) else intArrayOf(0, 0), getColor(R.color.rack_control_edge), 1f)
             }
             val focused = if (filled) shape(accent.stops, getColor(R.color.rack_focus_ring), 2f)
                 else shape(intArrayOf(getColor(R.color.rack_focus_fill), getColor(R.color.rack_focus_fill)), getColor(R.color.rack_focus_ring), 2f)
@@ -397,8 +441,9 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     private fun buildGenreChips() {
         val focused = focusedChipLabel()
         binding.genreChipRow.removeAllViews()
-        val row = if (compact) binding.dayChipRow else binding.genreChipRow
-        if (compact) {
+        val oneRow = compact || cinematic
+        val row = if (oneRow) binding.dayChipRow else binding.genreChipRow
+        if (oneRow) {
             for (i in row.childCount - 1 downTo 0) if (row.getChildAt(i).getTag(R.id.guide_genre_chip) == true) row.removeViewAt(i)
             row.addView(View(this).apply {
                 setTag(R.id.guide_genre_chip, true)
@@ -684,6 +729,11 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun selectFirstLive(rows: List<GuideRow>) {
         val now = nowMs
+        openOn?.let { (server, id) ->
+            val row = rows.firstOrNull { it.serverIndex == server && it.streamId == id }
+            val live = row?.programs?.firstOrNull { epgMs(it.startTimestamp) <= now && now < epgMs(it.stopTimestamp) }
+            if (row != null && live != null) { select(row, live); return }
+        }
         for (row in rows) {
             val live = row.programs.firstOrNull { epgMs(it.startTimestamp) <= now && now < epgMs(it.stopTimestamp) }
             if (live != null) { select(row, live); return }
@@ -693,6 +743,7 @@ class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     private fun renderDetail() {
         val (row, p) = selected ?: run { binding.guideDetailPanel.visibility = View.GONE; return }
         binding.guideDetailPanel.visibility = View.VISIBLE
+        cine?.show(if (p.isNoListing) row.name else p.title, row.streamIcon)
         val now = nowMs
         val s = epgMs(p.startTimestamp)
         val e = epgMs(p.stopTimestamp)
@@ -952,6 +1003,9 @@ class TimelineAdapter(
         notifyDataSetChanged()
     }
 
+    /** Cinematic's blocks: see-through, rounded, and no outlines (the remote's ring is drawn in the accent). */
+    var cinematic = false
+
     /** Settings → Channel Numbers, read when the guide opens. */
     var lcnMode: com.iptvapp.data.channel.LcnMode = com.iptvapp.data.channel.LcnMode.CUSTOM_FIRST
 
@@ -1071,8 +1125,8 @@ class TimelineAdapter(
             if (!row.streamIcon.isNullOrBlank()) {
                 ivLogo.visibility = View.VISIBLE
                 Glide.with(itemView.context).load(row.streamIcon)
-                    .placeholder(android.R.drawable.ic_media_play)
-                    .error(android.R.drawable.ic_media_play)
+                    .placeholder(com.iptvapp.R.drawable.ph_channel)
+                    .error(com.iptvapp.R.drawable.ph_channel)
                     .into(ivLogo)
                 ivLogo.setOnClickListener { onChannelClick(row) }
             } else {
@@ -1187,9 +1241,9 @@ class TimelineAdapter(
                     gravity = android.view.Gravity.CENTER_VERTICAL
                 }
                 val label = TextView(ctx).apply {
-                    textSize = 11f
+                    textSize = if (cinematic) 12f else 11f
                     typeface = condensed
-                    letterSpacing = 0.08f
+                    letterSpacing = if (cinematic) 0f else 0.08f
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -1197,19 +1251,19 @@ class TimelineAdapter(
                 labelRow.addView(label)
                 when {
                     isNow -> {
-                        label.text = "● LIVE NOW"
+                        label.text = if (cinematic) "● On now" else "● LIVE NOW"
                         com.iptvapp.util.AccentText.apply(label, a.start, a.end)
                         if (widthPx >= dpToPx(150f, ctx)) labelRow.addView(TextView(ctx).apply {
-                            text = "${((pStopMs - nowMs + 59_999) / 60_000)} MIN LEFT"
-                            textSize = 11f
+                            text = "${((pStopMs - nowMs + 59_999) / 60_000)} ${if (cinematic) "min left" else "MIN LEFT"}"
+                            textSize = if (cinematic) 12f else 11f
                             typeface = condensed
-                            letterSpacing = 0.06f
+                            letterSpacing = if (cinematic) 0f else 0.06f
                             maxLines = 1
                             setTextColor(ctx.getColor(R.color.rack_text_secondary))
                         })
                     }
                     isReplay -> {
-                        label.text = "REPLAY"
+                        label.text = if (cinematic) "Replay" else "REPLAY"
                         label.setTextColor(0xFF6FCF97.toInt())
                         labelRow.addView(icon(ctx, R.drawable.ic_guide_replay))
                     }
@@ -1224,7 +1278,7 @@ class TimelineAdapter(
 
             block.addView(TextView(ctx).apply {
                 text = program.title
-                textSize = 13f
+                textSize = if (cinematic) 15f else 13f
                 typeface = ResourcesCompat.getFont(ctx, R.font.barlow_semibold)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -1272,6 +1326,22 @@ class TimelineAdapter(
                 setStroke((1 * density + 0.5f).toInt(), edge)
             }
             fun wash(c: Int, alpha: Int) = android.graphics.Color.argb(alpha, android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
+            if (cinematic) {
+                val a = accent ?: com.iptvapp.util.RackAccent.Accent(ctx.getColor(R.color.oled_cyan_primary), null)
+                fun soft(vararg fill: Int) = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, if (fill.size > 1) fill else intArrayOf(fill[0], fill[0])
+                ).apply { cornerRadius = 8 * density }
+                return android.graphics.drawable.StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_focused), soft(0x47FFFFFF))
+                    addState(intArrayOf(android.R.attr.state_selected), soft(0x33FFFFFF))
+                    addState(intArrayOf(android.R.attr.state_pressed), soft(ctx.getColor(R.color.rack_pressed)))
+                    addState(intArrayOf(), when {
+                        isNow -> soft(*a.stops.map { wash(it, 46) }.toIntArray())
+                        isReplay -> soft(0x1F6FCF97)
+                        else -> soft(0x12FFFFFF)
+                    })
+                }
+            }
             val surface = ctx.getColor(R.color.rack_surface)
             val rest = when {
                 isNow -> {

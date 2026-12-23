@@ -835,6 +835,9 @@ class PreferencesManager @Inject constructor(
         .map { readInterfaceMode(it) }
         .distinctUntilChanged()
     fun interfaceModeNow(): com.iptvapp.data.theme.InterfaceMode = PrefsSnapshot.read(context) { readInterfaceMode(it) }
+    /** How screens are built with [settings] now: open ones built differently rebuild when they come back. */
+    fun screenSignature(settings: com.iptvapp.data.accessibility.AccessibilitySettings): String =
+        settings.screenSignature + ":" + interfaceModeNow().id
     suspend fun setInterfaceMode(mode: com.iptvapp.data.theme.InterfaceMode) = context.dataStore.edit { it[Keys.INTERFACE_MODE] = mode.id }
 
     /**

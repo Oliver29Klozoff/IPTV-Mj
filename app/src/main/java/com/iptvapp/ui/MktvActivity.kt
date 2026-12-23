@@ -18,19 +18,30 @@ abstract class MktvActivity : AppCompatActivity() {
      */
     open val rebuildsForTextSize: Boolean get() = true
 
-    /** AccessibilitySettings.screenSignature this screen was built with. */
+    /** PreferencesManager.screenSignature this screen was built with. */
     var builtWith: String? = null
         private set
 
     override fun attachBaseContext(newBase: Context) {
+        val prefs = PreferencesManager(newBase.applicationContext ?: newBase)
         val settings = try {
-            PreferencesManager(newBase.applicationContext ?: newBase).accessibilityNow()
+            prefs.accessibilityNow()
         } catch (_: Exception) {
             null
         }
-        builtWith = settings?.screenSignature
-        super.attachBaseContext(AccessibilityContextWrapper.wrap(newBase, settings?.textSize?.scale ?: 1.0f))
+        builtWith = settings?.let { prefs.screenSignature(it) }
+        val cinematic = settings != null && prefs.interfaceModeNow() == com.iptvapp.data.theme.InterfaceMode.CINEMATIC
+        super.attachBaseContext(AccessibilityContextWrapper.wrap(newBase, settings?.textSize?.scale ?: 1.0f, cinematic))
     }
+
+    /**
+     * The screen this is on. A context made for another text size or interface (attachBaseContext)
+     * isn't tied to one, and Android 11 and later throw when it is asked: the window's own is it.
+     */
+    @android.annotation.TargetApi(android.os.Build.VERSION_CODES.R)
+    @Suppress("DEPRECATION")
+    override fun getDisplay(): android.view.Display? =
+        try { super.getDisplay() } catch (_: UnsupportedOperationException) { windowManager.defaultDisplay }
 
     /**
      * Holding BACK ends Family Support at once. It's checked in the window's own key callback,

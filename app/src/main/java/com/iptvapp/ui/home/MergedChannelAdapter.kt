@@ -136,8 +136,8 @@ class MergedChannelAdapter(
             binding.tvEpgNow.text = epg ?: ""
             Glide.with(binding.ivChannelLogo)
                 .load(item.streamIcon)
-                .placeholder(android.R.drawable.ic_media_play)
-                .error(android.R.drawable.ic_media_play)
+                .placeholder(com.iptvapp.R.drawable.ph_channel)
+                .error(com.iptvapp.R.drawable.ph_channel)
                 .into(binding.ivChannelLogo)
             binding.ivFavorite.setImageResource(
                 if (item.isFavorite) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off

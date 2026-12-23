@@ -58,8 +58,8 @@ class MergedVodDetailActivity : com.iptvapp.ui.MktvActivity() {
         binding.tvVodRating.text = if (!rating.isNullOrBlank()) "★ $rating" else ""
         binding.tvServerNickname.text = serverNickname
         Glide.with(binding.ivVodCover).load(cover)
-            .placeholder(android.R.drawable.ic_menu_gallery)
-            .error(android.R.drawable.ic_menu_gallery)
+            .placeholder(com.iptvapp.R.drawable.ph_poster)
+            .error(com.iptvapp.R.drawable.ph_poster)
             .into(binding.ivVodCover)
 
         updateFavoriteButton()
@@ -72,6 +72,8 @@ class MergedVodDetailActivity : com.iptvapp.ui.MktvActivity() {
             }
         }
 
+        // This provider sends no wide picture: the poster fills in, dimmed.
+        com.iptvapp.ui.cinematic.CineDetail.of(binding.cineDetailBackdrop, binding.cineDetailScrim, prefs, cover, first = binding.btnPlay)
         binding.btnBack.setOnClickListener { finish() }
         binding.btnPlay.setOnClickListener { launchPlayer() }
 

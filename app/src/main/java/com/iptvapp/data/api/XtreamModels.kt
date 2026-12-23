@@ -162,8 +162,12 @@ data class EpisodeInfo(
     @SerializedName("plot") val plot: String?,
     // The episode's running time, for Movie Channels' series marathons: seconds, or "00:45:00".
     @SerializedName("duration_secs") val durationSecs: String? = null,
-    @SerializedName("duration") val duration: String? = null
-)
+    @SerializedName("duration") val duration: String? = null,
+    // The episode's own picture; Cinematic's episode list shows it.
+    @SerializedName("movie_image") val image: com.google.gson.JsonElement? = null
+) {
+    val picture: String? get() = image?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.startsWith("http") }
+}
 
 data class EpgResponse(
     @SerializedName("epg_listings") val epgListings: List<EpgEntry>

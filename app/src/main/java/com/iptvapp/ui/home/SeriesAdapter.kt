@@ -87,8 +87,8 @@ class SeriesAdapter(
             binding.tvSeriesGenre.text = item.genre ?: ""
             Glide.with(binding.ivSeriesCover)
                 .load(item.cover)
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(binding.ivSeriesCover)
             binding.ivSeriesFavorite.setImageResource(
                 if (item.isFavorite) android.R.drawable.btn_star_big_on
@@ -168,8 +168,8 @@ class TvSeriesPosterAdapter(
             binding.tvSeriesRating.text = if (!item.rating.isNullOrBlank()) "★ ${item.rating}" else ""
             Glide.with(binding.ivSeriesPoster)
                 .load(item.cover)
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(binding.ivSeriesPoster)
             binding.ivSeriesFavorite.visibility = if (item.isFavorite) android.view.View.VISIBLE else android.view.View.GONE
             if (item.watchedMs > 0 && item.durationMs > 0) {

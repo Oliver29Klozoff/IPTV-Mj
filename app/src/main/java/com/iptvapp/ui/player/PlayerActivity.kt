@@ -104,7 +104,7 @@ const val EXTRA_RESUME_CHOSEN = "resume_chosen"
 @AndroidEntryPoint
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.ScreensaverGate.Never, com.iptvapp.remote.RemoteControlHooks.Tuner,
-    com.iptvapp.support.SupportPlayer.Control {
+    com.iptvapp.support.SupportPlayer.Control, com.iptvapp.ui.guide.GuidePreview.Host {
     // Playing: a new text size waits for the next time this screen opens (MktvActivity).
     override val rebuildsForTextSize: Boolean get() = false
 
@@ -671,6 +671,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         // Easy Mode: the advanced buttons stay out of the way (they're all back in Full MKTV).
         if (com.iptvapp.data.easy.EasyMode.isOn(this)) com.iptvapp.ui.easy.EasyPlayerControls.apply(binding.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Made again under a guide that is still open over it: still its picture.
+        if (savedInstanceState?.getBoolean("guide_over") == true) {
+            guideOver = true
+            fullGuidePending = true
+            com.iptvapp.ui.guide.GuidePreview.start(this)
+        }
         hideSystemBars()
         watchForFrozenPicture()
         scoreBug =ScoreBug(this, binding.root, db, prefs).also { bug ->
@@ -9068,6 +9074,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     private val fullGuideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         fullGuidePending = false
+        val wasOver = guideOver
+        endGuideOver()
         // Taken now, not after the lookups below, so onStart's fallback cannot also start the old channel.
         val held = heldStartForGuide
         heldStartForGuide = false
@@ -9077,6 +9085,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         val pickId = if (pickServer == -1) data.getIntExtra("stream_id", -1) else data.getIntExtra("merged_stream_id", -1)
         val replayUrl = data.getStringExtra("timeshift_url")
         if (pickId == -1) { carryOn(held); return@registerForActivityResult }
+        // The channel that never stopped playing: it is only full screen again, not tuned again.
+        if (wasOver && replayUrl == null && !held && !isCatchup && pickServer == serverIndex && pickId == liveCopyId()) return@registerForActivityResult
         lifecycleScope.launch {
             if (replayUrl == null && pickServer == serverIndex && !isVod) {
                 // The same provider: an ordinary channel change, in place.
@@ -9130,18 +9140,86 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         }
     }
 
-    /** Quick Peek's GUIDE: the full grid. The picture stops while it is open, as for any screen on top. */
+    // ── Cinematic: the guide opens over this screen, which keeps playing in a corner of it (GuidePreview) ──
+
+    private var guideOver = false
+
+    override val previewChannel: Pair<Int, Int> get() = serverIndex to liveCopyId()
+
+    /** The picture alone in the guide's corner, everything over it unseen; null: as it was. */
+    override fun placePreview(bounds: android.graphics.Rect?) {
+        val root = binding.root
+        if (bounds != null && root.width == 0) {
+            // Made again under a guide that is still open: placed once it has a size.
+            root.post { com.iptvapp.ui.guide.GuidePreview.reapply(this) }
+            return
+        }
+        val at = IntArray(2)
+        root.getLocationOnScreen(at)
+        val picture = setOf<View>(binding.playerView, binding.progressBuffering, binding.tvRetryStatus)
+        for (i in 0 until root.childCount) root.getChildAt(i).let { v ->
+            if (v in picture) return@let
+            if (bounds != null) {
+                if (v.getTag(R.id.cine_preview_alpha) == null) v.setTag(R.id.cine_preview_alpha, v.alpha)
+                v.alpha = 0f
+            } else (v.getTag(R.id.cine_preview_alpha) as? Float)?.let {
+                v.alpha = it
+                v.setTag(R.id.cine_preview_alpha, null)
+            }
+        }
+        for (v in picture) (v.layoutParams as android.view.ViewGroup.MarginLayoutParams).let { lp ->
+            val retry = v === binding.tvRetryStatus
+            if (bounds != null) {
+                lp.leftMargin = bounds.left - at[0]
+                lp.rightMargin = at[0] + root.width - bounds.right
+                if (!retry) { lp.topMargin = bounds.top - at[1]; lp.bottomMargin = at[1] + root.height - bounds.bottom }
+            } else {
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+                if (!retry) { lp.topMargin = 0; lp.bottomMargin = 0 }
+            }
+            v.layoutParams = lp
+        }
+        if (bounds != null) {
+            binding.playerView.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+            binding.playerView.scaleX = 1f
+            binding.playerView.scaleY = 1f
+        } else applyResizeStep()
+    }
+
+    /** Playing live on this screen, in the Cinematic interface: the guide can go over it. */
+    private fun guideCanGoOver() = com.iptvapp.util.AccessibilityContextWrapper.isCinematic(this) &&
+        player != null && !isVod && !audioOnly && castSession == null
+
+    /** Quick Peek's GUIDE: the full grid. The picture stops while it is open, as for any screen on top (but see [guideCanGoOver]). */
     private fun openFullGuideFromPlayer() {
         fullGuidePending = true
+        guideOver = guideCanGoOver()
+        if (guideOver) {
+            // As onStop does for a screen on top; this one isn't stopped.
+            cancelDigitTune()
+            if (::quickPeek.isInitialized) quickPeek.stop()
+            moviePeek?.stop()
+            if (::recents.isInitialized) recents.stop()
+            com.iptvapp.ui.guide.GuidePreview.start(this)
+        }
+        val guide = if (guideOver) com.iptvapp.ui.guide.EpgTimelineOverActivity::class.java else com.iptvapp.ui.guide.EpgTimelineActivity::class.java
         try {
             fullGuideLauncher.launch(
                 // Our own screen on top, not the user leaving: no automatic picture-in-picture.
-                Intent(this, com.iptvapp.ui.guide.EpgTimelineActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+                Intent(this, guide).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
             )
         } catch (e: Exception) {
+            endGuideOver()
             fullGuidePending = false
             Toast.makeText(this, "Couldn't open the guide", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun endGuideOver() {
+        if (!guideOver) return
+        guideOver = false
+        com.iptvapp.ui.guide.GuidePreview.end(this)
     }
 
     /** Back from the full guide with nothing picked (or nothing playable): the channel carries on. */
@@ -9163,6 +9241,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("paused_by_handoff", pausedByHandoff)
+        outState.putBoolean("guide_over", guideOver)
         outState.putInt("ext_sub_generation", subtitleGeneration)
         outState.putInt("ext_sub_pick_gen", subtitlePickGeneration)
         subtitlePickUrl?.let { outState.putString("ext_sub_pick_url", it) }
@@ -9237,7 +9316,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 player?.setMediaItem(itemWithExternalSubtitle(streamUrl), startPos)
                 player?.prepare()
                 player?.playWhenReady = !stayPaused
-            } else if (fullGuidePending && !isVod) {
+            } else if (fullGuidePending && !guideOver && !isVod) {
                 // Back from Quick Peek's full guide: its answer is delivered next. A pick plays that
                 // channel; no answer, or one that can't play, carries on with this (resumeHeldStart).
                 heldStartForGuide = true

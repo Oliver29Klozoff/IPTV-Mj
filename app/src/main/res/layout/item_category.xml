@@ -42,6 +42,6 @@
         android:layout_height="18dp"
         android:layout_marginStart="6dp"
         android:src="@android:drawable/btn_star_big_on"
-        app:tint="#008CFF"
+        app:tint="@color/brand_blue"
         android:visibility="gone" />
 </LinearLayout>

@@ -24,7 +24,7 @@
             android:layout_width="3dp"
             android:layout_height="14dp"
             android:layout_marginEnd="8dp"
-            android:background="#008CFF" />
+            android:background="@color/brand_blue" />
 
         <TextView
             android:layout_width="wrap_content"

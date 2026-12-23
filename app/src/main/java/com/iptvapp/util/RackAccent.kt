@@ -53,6 +53,8 @@ object RackAccent {
     /** A solid accent button (Play): accent or gradient fill, light outline under D-pad focus,
      * grey while disabled, and a ripple. Replaces the button's own one-color background. */
     fun paintFillButton(button: TextView, accent: Accent) {
+        // Cinematic's ring is the accent: on a button already that colour it goes white.
+        button.setTag(R.id.cine_filled, true)
         val res = button.resources
         val density = res.displayMetrics.density
         val radius = 4 * density

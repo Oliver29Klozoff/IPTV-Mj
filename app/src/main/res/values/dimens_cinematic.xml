@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's guide (layout-mcc862/activity_epg_timeline). Only values-mcc862 folders are used; these are the fallbacks Android asks for. -->
+<resources>
+    <dimen name="cine_guide_top">150dp</dimen>
+    <dimen name="cine_guide_art_height">200dp</dimen>
+    <dimen name="cine_guide_preview_height">132dp</dimen>
+    <dimen name="cine_guide_preview_top">10dp</dimen>
+    <dimen name="cine_guide_side">16dp</dimen>
+    <dimen name="cine_guide_bar_side">6dp</dimen>
+    <dimen name="cine_guide_bar_height">40dp</dimen>
+    <dimen name="cine_guide_title">19sp</dimen>
+    <dimen name="cine_guide_small">13sp</dimen>
+    <dimen name="cine_guide_buttons_gap">6dp</dimen>
+    <dimen name="cine_guide_row_start">8dp</dimen>
+    <dimen name="cine_guide_button">40dp</dimen>
+    <integer name="cine_guide_lines">1</integer>
+    <dimen name="cine_bar_height">60dp</dimen>
+</resources>

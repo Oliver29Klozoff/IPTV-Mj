@@ -1535,4 +1535,9 @@
 
     </LinearLayout>
 
+    <!-- Cinematic's bar, over Home and every section (gone in Classic). -->
+    <include
+        android:id="@+id/cineBar"
+        layout="@layout/view_cine_bar" />
+
 </FrameLayout>

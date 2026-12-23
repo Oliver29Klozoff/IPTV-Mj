@@ -949,6 +949,15 @@ class TvRecordingActivity : com.iptvapp.ui.MktvActivity() {
                 }
                 b.tvRecStatus.setBackgroundColor(bg)
                 b.tvRecStatus.setTextColor(fg)
+                if (com.iptvapp.util.AccessibilityContextWrapper.isCinematic(b.root.context)) {
+                    // Waiting ones in the interface's colour, and each as a pill.
+                    val own = if (fg == 0xFF008CFF.toInt()) b.root.context.getColor(com.iptvapp.R.color.brand_blue) else fg
+                    b.tvRecStatus.setTextColor(own)
+                    b.tvRecStatus.background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 14 * b.root.resources.displayMetrics.density
+                        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(own, 0x33))
+                    }
+                }
 
                 b.btnTvRecShare.visibility = if (isDone) View.VISIBLE else View.GONE
                 b.btnTvRecCommercials.visibility = if (isDone) View.VISIBLE else View.GONE

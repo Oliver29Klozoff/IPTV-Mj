@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's colours, used only by screens built as Cinematic (AccessibilityContextWrapper). The
+     panel colours (rack_bg …) are left out on purpose: ThemeEngine turns those into
+     the chosen theme's, here as in Classic. The rest is see-through white, so it sits right on any
+     theme and over pictures. Focus has no outline here: the remote's ring is drawn in the profile's
+     accent by AccessibilityEngine. -->
+<resources>
+    <color name="oled_cyan_primary">#7CF0C6</color>
+    <color name="oled_cyan_glow">#A6F6DA</color>
+    <color name="oled_cyan_wash">#1A7CF0C6</color>
+    <color name="brand_blue">#7CF0C6</color>
+    <!-- Still "a panel" to ThemeEngine; this shade is for the few drawn in code. -->
+    <color name="rack_surface">#101415</color>
+    <color name="rack_border">#17FFFFFF</color>
+    <color name="rack_divider">#0FFFFFFF</color>
+    <color name="rack_text">#F3F6F7</color>
+    <color name="rack_text_secondary">#B6C0C6</color>
+    <color name="rack_text_muted">#939EA5</color>
+    <color name="rack_chevron">#6E7980</color>
+    <color name="rack_disabled_text">#667078</color>
+    <color name="rack_control_off">#21FFFFFF</color>
+    <color name="rack_control_edge">#24FFFFFF</color>
+    <color name="rack_focus_fill">#29FFFFFF</color>
+    <color name="rack_focus_ring">#00FFFFFF</color>
+    <color name="rack_pressed">#38FFFFFF</color>
+</resources>

@@ -256,8 +256,8 @@ class ChannelAdapter(
 
             Glide.with(binding.ivChannelLogo)
                 .load(item.streamIcon)
-                .placeholder(android.R.drawable.ic_media_play)
-                .error(android.R.drawable.ic_media_play)
+                .placeholder(com.iptvapp.R.drawable.ph_channel)
+                .error(com.iptvapp.R.drawable.ph_channel)
                 .into(binding.ivChannelLogo)
 
             binding.ivFavorite.setImageResource(
@@ -265,7 +265,7 @@ class ChannelAdapter(
                 else android.R.drawable.btn_star_big_off
             )
             binding.ivFavorite.setColorFilter(
-                if (item.isFavorite) android.graphics.Color.parseColor("#008CFF")
+                if (item.isFavorite) binding.root.context.getColor(com.iptvapp.R.color.brand_blue)
                 else android.graphics.Color.parseColor("#444444")
             )
 

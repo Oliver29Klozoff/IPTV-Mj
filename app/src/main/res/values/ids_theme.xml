@@ -4,5 +4,11 @@
          and the theme a RecyclerView paints new rows in. -->
     <item name="theme_engine_original" type="id" />
     <item name="theme_engine_skip" type="id" />
+    <item name="cine_own_focus" type="id" />
+    <item name="cine_filled" type="id" />
+    <item name="cine_picture_of" type="id" />
+    <item name="cine_skinned" type="id" />
+    <item name="cine_skin_watch" type="id" />
+    <item name="cine_preview_alpha" type="id" />
     <item name="theme_engine_theme" type="id" />
 </resources>

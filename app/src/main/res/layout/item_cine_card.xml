@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_marginEnd="14dp"
@@ -20,6 +21,7 @@
             android:layout_height="match_parent"
             android:ellipsize="end"
             android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
             android:gravity="center"
             android:importantForAccessibility="no"
             android:maxLines="3"
@@ -39,6 +41,7 @@
             android:layout_margin="8dp"
             android:background="@drawable/cine_badge"
             android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
             android:importantForAccessibility="no"
             android:paddingHorizontal="7dp"
             android:paddingVertical="1dp"
@@ -66,6 +69,7 @@
         android:layout_marginTop="7dp"
         android:ellipsize="end"
         android:fontFamily="@font/barlow_medium"
+        app:fontFamily="@font/barlow_medium"
         android:importantForAccessibility="no"
         android:maxLines="1"
         android:textSize="16sp" />
@@ -76,6 +80,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:fontFamily="@font/barlow_regular"
+        app:fontFamily="@font/barlow_regular"
         android:importantForAccessibility="no"
         android:maxLines="1"
         android:textSize="14sp" />

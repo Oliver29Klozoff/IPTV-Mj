@@ -22,6 +22,10 @@ object FavoriteStarColors {
 
     fun forServerIndex(serverIndex: Int): String =
         if (serverIndex == -1) PRIMARY else OTHER_PROVIDERS[serverIndex.mod(OTHER_PROVIDERS.size)]
+
+    /** As drawn on [context]'s screen: the main provider's is the interface's own (Cinematic's is mint). */
+    fun colorFor(context: android.content.Context, serverIndex: Int): Int =
+        if (serverIndex == -1) context.getColor(com.iptvapp.R.color.brand_blue) else android.graphics.Color.parseColor(forServerIndex(serverIndex))
 }
 
 // Shared "PROVIDER · CATEGORY" tag builder for tvServerNickname across LiveChannelAdapter,
@@ -268,8 +272,8 @@ class CombinedFavoriteAdapter(
 
             Glide.with(binding.ivChannelLogo)
                 .load(item.streamIcon)
-                .placeholder(android.R.drawable.ic_media_play)
-                .error(android.R.drawable.ic_media_play)
+                .placeholder(com.iptvapp.R.drawable.ph_channel)
+                .error(com.iptvapp.R.drawable.ph_channel)
                 .into(binding.ivChannelLogo)
 
             val isFavorite = when (item) {
@@ -285,7 +289,7 @@ class CombinedFavoriteAdapter(
                 else android.R.drawable.btn_star_big_off
             )
             binding.ivFavorite.setColorFilter(
-                if (isFavorite) android.graphics.Color.parseColor(FavoriteStarColors.forServerIndex(serverIndex))
+                if (isFavorite) FavoriteStarColors.colorFor(binding.root.context, serverIndex)
                 else android.graphics.Color.parseColor("#444444")
             )
 

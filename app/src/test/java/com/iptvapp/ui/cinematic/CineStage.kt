@@ -17,6 +17,8 @@ import org.robolectric.shadows.ShadowLooper
 class CineStage(screens: ScreenRule, private val backdropFor: (HomeCard) -> String? = { null }) {
     val asked = ArrayList<String>()
     val home: CineHome
+    val bar: CineBar
+    val root: android.view.ViewGroup
     init {
         // A remote, not a finger: the views here only take the focus that way.
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
@@ -33,20 +35,24 @@ class CineStage(screens: ScreenRule, private val backdropFor: (HomeCard) -> Stri
 
     init {
         val b = ViewCineHomeBinding.inflate(activity.layoutInflater)
-        activity.setContentView(b.root)
-        home = CineHome(b, object : CineHome.Host {
+        val barViews = com.iptvapp.databinding.ViewCineBarBinding.inflate(activity.layoutInflater)
+        root = android.widget.FrameLayout(activity).apply { addView(b.root); addView(barViews.root) }
+        activity.setContentView(root)
+        bar = CineBar(barViews, { asked += "nav $it" }, { items -> asked += "more ${items.joinToString(",") { it.id }}" })
+        bar.visible = true
+        home = CineHome(b, bar, object : CineRows.Host {
             override fun resume(card: HomeCard) { asked += "resume ${CineHomeModel.titleOf(card)}" }
             override fun open(card: HomeCard) { asked += "open ${CineHomeModel.titleOf(card)}" }
             override fun cardMenu(row: HomeRow, card: HomeCard) { asked += "menu ${CineHomeModel.titleOf(card)}" }
             override fun guide() { asked += "guide" }
             override fun customize() { asked += "customize" }
-            override fun nav(id: String) { asked += "nav $id" }
-            override fun more(items: List<CineHomeModel.NavItem>) { asked += "more ${items.joinToString(",") { it.id }}" }
             override fun backdrop(card: HomeCard, ready: (String) -> Unit) { asked += "backdrop"; backdropFor(card)?.let(ready) }
         })
-        home.style(CineStyle(activity, AppBaseTheme.GRAPHITE, RackAccent.Accent(0xFF7CF0C6.toInt(), null)), CardDensity.STANDARD)
-        home.nav(com.iptvapp.data.home.TvSidebar.Entry.entries.map { it.id }, listOf(CineHomeModel.NavItem("settings", "Settings")))
-        home.clock("8:42 PM")
+        val style = CineStyle(activity, AppBaseTheme.GRAPHITE, RackAccent.Accent(0xFF7CF0C6.toInt(), null))
+        bar.style(style)
+        home.style(style, CardDensity.STANDARD)
+        bar.places(com.iptvapp.data.home.TvSidebar.Entry.entries.map { it.id }, listOf(CineHomeModel.NavItem("settings", "Settings")))
+        bar.clock("8:42 PM")
     }
 
     fun show(rows: List<HomeRow>) {
@@ -80,7 +86,7 @@ class CineStage(screens: ScreenRule, private val backdropFor: (HomeCard) -> Stri
         focused?.focusSearch(direction)?.requestFocus(direction)
     }
 
-    val focused get() = home.b.root.findFocus()
+    val focused get() = root.findFocus()
     /** The focused thing, in the words on it (or its description). */
     val focusedWords get() = focused?.let { (it.contentDescription ?: (it as? android.widget.TextView)?.text)?.toString() }
 }

@@ -19,6 +19,12 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+    <!-- Cinematic's guide over a playing channel: the picture under it shows through. -->
+    <style name="Theme.IptvApp.GuideOver" parent="Theme.IptvApp.Fullscreen">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
     <!-- Screens that are only a dialog over whatever was showing (the handoff prompt). -->
     <style name="Theme.IptvApp.Overlay" parent="Theme.IptvApp">
         <item name="android:windowIsTranslucent">true</item>

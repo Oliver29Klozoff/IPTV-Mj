@@ -22,4 +22,12 @@
     <string name="cine_no_info">No program information</string>
     <string name="cine_profiles">Profiles</string>
     <string name="cine_settings">Settings</string>
+    <string name="cine_guide_back">←  Guide</string>
+    <string name="cine_channels">Channels</string>
+    <string name="cine_back_to_channel">Back to the channel</string>
+    <string name="cine_place_open">%1$s, open</string>
+    <string name="cine_watch_full">Watch live</string>
+    <string name="cine_close">Close</string>
+    <string name="cine_resume_episode">▶  Resume S%1$d E%2$d</string>
+    <string name="cine_play_episode">▶  Play S%1$d E%2$d</string>
 </resources>

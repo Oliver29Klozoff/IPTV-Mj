@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic: the same controls as layout/activity_series_detail. The series over its own picture,
+     then its seasons and episodes. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rack_bg"
+    android:theme="@style/ThemeOverlay.HomeRack">
+
+    <!-- The title's own wide picture, dark where the words are (CineDetail). -->
+    <ImageView
+        android:id="@+id/cineDetailBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <View
+        android:id="@+id/cineDetailScrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingTop="@dimen/cine_detail_top">
+
+        <LinearLayout
+            android:id="@+id/seriesInfoPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/cine_detail_side"
+            android:paddingEnd="@dimen/cine_detail_side">
+
+            <Button
+                android:id="@+id/btnBack"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:background="@drawable/home_tab_bg"
+                android:focusable="true"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="←  Back"
+                android:textAllCaps="false"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="16sp"
+                app:backgroundTint="@null" />
+
+            <!-- The poster only stands in for a missing picture behind it. -->
+            <ImageView
+                android:id="@+id/ivSeriesCover"
+                android:layout_width="1dp"
+                android:layout_height="1dp"
+                android:importantForAccessibility="no"
+                android:visibility="invisible" />
+
+            <TextView
+                android:id="@+id/tvSeriesTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:maxLines="2"
+                android:textColor="@color/rack_text"
+                android:textSize="@dimen/cine_detail_title" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvSeriesRating"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
+                    android:fontFamily="@font/barlow_medium"
+                    app:fontFamily="@font/barlow_medium"
+                    android:maxLines="1"
+                    android:textColor="@color/oled_favorite_gold"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/tvSeriesGenre"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
+                    android:fontFamily="@font/barlow_medium"
+                    app:fontFamily="@font/barlow_medium"
+                    android:maxLines="1"
+                    android:textColor="@color/rack_text_secondary"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvSeriesPlot"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:maxWidth="640dp"
+                android:maxLines="@integer/cine_detail_plot_lines"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="16sp" />
+
+            <HorizontalScrollView
+                android:focusable="false"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:clipChildren="false"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnSeriesResume"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:focusable="true"
+                    android:fontFamily="@font/barlow_semibold"
+                    app:fontFamily="@font/barlow_semibold"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="26dp"
+                    android:text="▶  Play"
+                    android:textAllCaps="false"
+                    android:textColor="@color/rack_text"
+                    android:textSize="15sp"
+                    android:visibility="gone"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnFavorite"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:focusable="true"
+                    android:fontFamily="@font/barlow_semibold"
+                    app:fontFamily="@font/barlow_semibold"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="18dp"
+                    android:text="☆  Add to Favorites"
+                    android:textAllCaps="false"
+                    android:textColor="@color/rack_text"
+                    android:textSize="15sp"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnWatchTrailer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:focusable="true"
+                    android:fontFamily="@font/barlow_semibold"
+                    app:fontFamily="@font/barlow_semibold"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="18dp"
+                    android:text="▶  Watch Trailer"
+                    android:textAllCaps="false"
+                    android:textColor="@color/rack_text"
+                    android:textSize="15sp"
+                    android:visibility="gone"
+                    app:backgroundTint="@null" />
+
+                <Button
+                    android:id="@+id/btnPlayOnTv"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:focusable="true"
+                    android:fontFamily="@font/barlow_semibold"
+                    app:fontFamily="@font/barlow_semibold"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="18dp"
+                    android:text="Play on TV"
+                    android:textAllCaps="false"
+                    android:textColor="@color/rack_text"
+                    android:textSize="15sp"
+                    app:backgroundTint="@null" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </LinearLayout>
+
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabSeasons"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@android:color/transparent"
+            android:clipToPadding="false"
+            android:paddingStart="@dimen/cine_detail_tabs"
+            app:tabGravity="start"
+            app:tabIndicatorColor="@color/oled_cyan_primary"
+            app:tabIndicatorHeight="3dp"
+            app:tabMode="scrollable"
+            app:tabSelectedTextColor="#FFFFFF"
+            app:tabTextAppearance="@style/HomeRack.TabText"
+            app:tabTextColor="@color/rack_text_muted" />
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/oled_cyan_primary"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/cardRecap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/cine_detail_side"
+            android:layout_marginVertical="8dp"
+            android:background="@drawable/rack_group_bg"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvRecapTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/barlow_semibold"
+                    app:fontFamily="@font/barlow_semibold"
+                    android:textColor="@color/rack_text"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/btnRecapDismiss"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/home_tab_bg"
+                    android:contentDescription="@string/cine_close"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="✕"
+                    android:textColor="@color/rack_text_muted"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvRecapBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:maxLines="6"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:gravity="center"
+            android:text="No episodes available"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvEpisodes"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingHorizontal="@dimen/cine_detail_tabs"
+            android:paddingTop="4dp"
+            android:paddingBottom="20dp"
+            android:scrollbars="none" />
+    </LinearLayout>
+</FrameLayout>

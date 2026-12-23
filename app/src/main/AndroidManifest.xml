@@ -311,6 +311,13 @@
             android:screenOrientation="unspecified"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Cinematic's guide over the channel that is playing (GuidePreview). -->
+        <activity
+            android:name=".ui.guide.EpgTimelineOverActivity"
+            android:exported="false"
+            android:theme="@style/Theme.IptvApp.GuideOver"
+            android:windowSoftInputMode="adjustPan" />
+
         <activity
             android:name=".ui.search.SearchActivity"
             android:exported="false"

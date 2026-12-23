@@ -58,6 +58,7 @@ class CineStyle(val context: Context, val theme: AppBaseTheme, val accent: RackA
 
     /** A place in the top bar: accent text and underline for where you are, a filled pill under the remote. */
     fun nav(item: TextView, current: Boolean) {
+        item.setTag(com.iptvapp.R.id.cine_own_focus, true)
         val r = dp(18).toFloat()
         item.background = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, accent.stops).apply { cornerRadius = r })
@@ -65,6 +66,21 @@ class CineStyle(val context: Context, val theme: AppBaseTheme, val accent: RackA
         }
         item.setTextColor(ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
             intArrayOf(accent.onAccent, if (current) accent.start else textSoft)))
+    }
+
+    /** A choice in a row of choices (genres, days): a pill, filled while chosen. */
+    fun chip(item: TextView, chosen: Boolean) {
+        val r = dp(18).toFloat()
+        fun plain(color: Int) = GradientDrawable().apply { cornerRadius = r; setColor(color) }
+        item.setTag(com.iptvapp.R.id.cine_filled, if (chosen) true else null)
+        item.background = StateListDrawable().apply {
+            if (chosen) addState(intArrayOf(), GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, accent.stops).apply { cornerRadius = r })
+            else {
+                addState(intArrayOf(android.R.attr.state_focused), plain(0x33FFFFFF))
+                addState(intArrayOf(), plain(0x14FFFFFF))
+            }
+        }
+        item.setTextColor(if (chosen) accent.onAccent else textSoft)
     }
 
     /** A picture's frame: rounded, with the accent around it while focused. Goes on the picture, not the text under it. */
@@ -83,6 +99,7 @@ class CineStyle(val context: Context, val theme: AppBaseTheme, val accent: RackA
 
     /** A little bigger under the remote. */
     fun lift(v: View) {
+        v.setTag(com.iptvapp.R.id.cine_own_focus, true)
         v.setOnFocusChangeListener { view, focused ->
             val s = if (focused) 1.05f else 1f
             view.animate().scaleX(s).scaleY(s).setDuration(130).start()

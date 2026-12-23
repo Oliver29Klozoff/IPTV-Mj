@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -52,7 +53,7 @@ import java.util.Locale
 
 @AndroidEntryPoint
 class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner,
-    com.iptvapp.screensaver.ScreensaverGate.Guard {
+    com.iptvapp.screensaver.ScreensaverGate.Guard, com.iptvapp.ui.guide.GuidePreview.Host {
 
     /** Interactive Screensaver: never over a mini player that's playing, sound or not. */
     override fun allowsScreensaver(): Boolean = miniPlayer?.isPlaying != true
@@ -301,11 +302,16 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     }
 
     private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val wasOver = guideOver
+        endGuideOver()
         if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
         val data = result.data ?: return@registerForActivityResult
         val streamId = data.getIntExtra("stream_id", -1)
         val serverIndex = data.getIntExtra("server_index", -1)
         val mergedStreamId = data.getIntExtra("merged_stream_id", -1)
+        // The channel that never stopped playing: it is only bigger again, not tuned again.
+        if (wasOver && !data.hasExtra("timeshift_url") && miniPlayer?.playbackState != Player.STATE_IDLE &&
+            previewChannel == (serverIndex to if (serverIndex == -1) streamId else mergedStreamId)) return@registerForActivityResult
         if (streamId == -1 && (serverIndex == -1 || mergedStreamId == -1)) return@registerForActivityResult
         lifecycleScope.launch {
             if (streamId == -1) {
@@ -1121,7 +1127,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             while (true) {
                 val now = Date()
                 binding.tvClock.text = clockFmt.format(now)
-                cineHome?.clock(binding.tvClock.text)
+                cineBar?.clock(binding.tvClock.text)
                 // Redraws times and progress from the stored guide; the provider is asked only for
                 // channels whose guide has run out (see HomeViewModel.startEpgLoad).
                 if (navState == NavState.CHANNELS) viewModel.refreshEpgDisplay()
@@ -1472,7 +1478,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             // Opt-in only (default off) — see PreferencesManager.liveChannelPreviewEnabled's
             // kdoc. Independent of preWarmChannel below (a HEAD-only DNS/TCP warm, no video) —
             // this actually decodes and shows a muted preview once focus settles.
-            livePreviewUrlProvider = { channel -> viewModel.getLiveChannelPreviewUrl(channel) }
+            // Never in Cinematic: going through channels there opens no stream of its own.
+            livePreviewUrlProvider = { channel -> if (cinematic) null else viewModel.getLiveChannelPreviewUrl(channel) }
         )
         // "+N" only for the exact category list it was counted for (Combine duplicate channels).
         channelAdapter.duplicateCountsFor = viewModel::duplicateCountsFor
@@ -1742,7 +1749,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             onFavoriteClick = ::onCombinedFavoriteStarClick,
             onChannelLongClick = ::onCombinedFavoriteLongClick,
             livePreviewUrlProvider = { item ->
-                when (item) {
+                if (cinematic) null else when (item) {
                     is CombinedFavorite.Primary -> viewModel.getLiveChannelPreviewUrl(item.channel)
                     is CombinedFavorite.Merged -> viewModel.getMergedLiveChannelPreviewUrl(item.channel)
                 }
@@ -1787,6 +1794,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // without opening/playing anything.
         tvVodPosterAdapter = TvVodPosterAdapter(
             onVodClick = onVodClick@{ vod ->
+                // Cinematic: OK opens the movie's page (Play or Resume, trailer, favorites).
+                if (cinematic) { openMovieTile(vod); return@onVodClick }
                 moviesFsOtherProviders[vod.streamId]?.let { playMergedVod(it); return@onVodClick }
                 lifecycleScope.launch {
                     try {
@@ -1803,16 +1812,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     }
                 }
             },
-            onVodLongClick = onVodLongClick@{ vod ->
-                moviesFsOtherProviders[vod.streamId]?.let { openMergedVodDetail(it); return@onVodLongClick }
-                startActivity(Intent(this, com.iptvapp.ui.vod.VodDetailActivity::class.java).apply {
-                    putExtra("vod_stream_id", vod.streamId)
-                    putExtra("vod_name", vod.name)
-                    putExtra("vod_container_extension", vod.containerExtension)
-                    putExtra("vod_cover", vod.streamIcon)
-                    putExtra("vod_rating", vod.rating)
-                })
-            },
+            onVodLongClick = ::openMovieTile,
             providerLabel = { vod -> moviesFsOtherProviders[vod.streamId]?.serverNickname },
             // Feature A: Auto-Generated VOD Trailers — focus-preview wiring. Reuses the SAME
             // stream-URL builder onVodClick above uses (HomeViewModel.getVodStreamUrl ->
@@ -1823,7 +1823,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             vodPreviewUrlProvider = { vod ->
                 val other = moviesFsOtherProviders[vod.streamId]
                 try {
-                    if (other != null) viewModel.getMergedVodPreviewUrl(other) else viewModel.getVodPreviewUrl(vod)
+                    // Cinematic shows the title's picture above the posters instead; trailers are on its page.
+                    if (cinematic) null
+                    else if (other != null) viewModel.getMergedVodPreviewUrl(other) else viewModel.getVodPreviewUrl(vod)
                 } catch (_: Exception) { null }
             }
         )
@@ -1897,10 +1899,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         binding.tvRvEpgGuide.adapter = epgGuideAdapter
 
         // Five columns at Standard; Customize Home's Card Density & Size changes them (applyCardDensity).
-        binding.tvRvMoviesFsGrid.layoutManager = GridLayoutManager(this, cardDensity.gridSpan())
+        binding.tvRvMoviesFsGrid.layoutManager = GridLayoutManager(this, gridSpanNow())
         binding.tvRvMoviesFsGrid.adapter = tvVodPosterAdapter
 
-        binding.tvRvSeriesFsGrid.layoutManager = GridLayoutManager(this, cardDensity.gridSpan())
+        binding.tvRvSeriesFsGrid.layoutManager = GridLayoutManager(this, gridSpanNow())
         applyGridPosterHeight()
         binding.tvRvSeriesFsGrid.adapter = tvSeriesPosterAdapter
 
@@ -1947,8 +1949,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     // pinned to the sidebar's own narrow width.
     private fun resizeLeftPanel(expanded: Boolean) {
         val params = binding.tvLeftPanel.layoutParams
-        params.width = if (expanded) (420 * resources.displayMetrics.density).toInt() else computeSidebarContentWidth()
+        params.width = if (expanded) ((if (cinematic) CINE_LIST_DP else 420) * resources.displayMetrics.density).toInt() else computeSidebarContentWidth()
         binding.tvLeftPanel.layoutParams = params
+        // Cinematic has the bar instead of the sidebar: this side only shows with a list in it.
+        if (cinematic) binding.tvLeftPanel.visibility = if (expanded) View.VISIBLE else View.GONE
     }
 
     private val tvAutoCollapseHandler = Handler(Looper.getMainLooper())
@@ -2000,6 +2004,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // — needs its own explicit hide/restore here, same as the other chrome on this screen.
         binding.tvWhatsOnNowContainer.visibility = View.GONE
         binding.tvRvHome.visibility = View.GONE
+        cineBar?.visible = false
+        cineSections?.expand(true)
         // tvMiniPlayerContainer's tv_mini_player_focus drawable only ever draws while it's the
         // D-pad-focused view — normally correct (it's the same accent-color ring every other
         // focusable element on this screen uses), but with the sidebar/footer gone there's
@@ -2016,12 +2022,14 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     private fun collapseMiniPlayerFromFullScreen() {
         miniPlayerExpanded = false
-        binding.tvLeftPanel.visibility = View.VISIBLE
+        cineBar?.visible = true
+        cineSections?.expand(false)
+        if (!cinematic) binding.tvLeftPanel.visibility = View.VISIBLE
         binding.tvMiniPlayerFooter.visibility = View.VISIBLE
         // Mirrors the same has-entries gate viewModel.whatsOnNow's own collector applies (no
         // longer Favorites-only — the strip now shows on every section whenever the sidebar is
         // showing, per updated request).
-        if (tvWhatsOnNowAdapter.itemCount > 0 && !homeShowing) {
+        if (tvWhatsOnNowAdapter.itemCount > 0 && !homeShowing && !cinematic) {
             binding.tvWhatsOnNowContainer.visibility = View.VISIBLE
         }
         if (homeShowing && !cinematic) binding.tvRvHome.visibility = View.VISIBLE
@@ -2043,6 +2051,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         /** More's own entries on Cinematic's bar; the rest are sidebar entries (TvSidebar). */
         private const val CINE_PROFILE = "profile"
         private const val CINE_SETTINGS = "settings"
+        /** The list beside the picture in Cinematic, its side margin included. */
+        private const val CINE_LIST_DP = 440
     }
 
     /** The phone remote's Guide (and the TV remote's): the guide grid, as the sidebar's Guide opens it. */
@@ -2085,54 +2095,202 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     // ── Cinematic ───────────────────────────────────────────────────────────
     // Personalize MKTV → Interface. Cinematic puts its own Home (CineHome) over this screen and
     // fills it from the same rows; Classic never makes one, and works as it always did.
-    private var cinematic = false
+    // As this screen was built: a switch rebuilds it when it comes back (AccessibilityEngine).
+    private val cinematic by lazy { com.iptvapp.util.AccessibilityContextWrapper.isCinematic(this) }
     private var cineHome: com.iptvapp.ui.cinematic.CineHome? = null
+    private var cineBar: com.iptvapp.ui.cinematic.CineBar? = null
+    private var cineSections: com.iptvapp.ui.cinematic.CineSections? = null
+    private var cineMovies: com.iptvapp.ui.cinematic.CineBrowse? = null
+    private var cineSeries: com.iptvapp.ui.cinematic.CineBrowse? = null
+
+    private fun cineMovieAt(position: Int): com.iptvapp.ui.cinematic.CineBrowse.Title? =
+        tvVodPosterAdapter.currentList.getOrNull(position)?.let { v ->
+            // Another provider's tile has an id of its own (negative): only its name is known here.
+            val rating = v.rating?.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" }.orEmpty()
+            com.iptvapp.ui.cinematic.CineBrowse.Title("m${v.streamId}", v.name, rating, null,
+                com.iptvapp.data.search.SearchHit.Movie(v.takeIf { it.streamId >= 0 }, null, null))
+        }
+
+    private fun cineSeriesAt(position: Int): com.iptvapp.ui.cinematic.CineBrowse.Title? =
+        tvSeriesPosterAdapter.currentList.getOrNull(position)?.let { s ->
+            val rating = s.rating?.takeIf { it.isNotBlank() && it != "0" }?.let { "★ $it" }.orEmpty()
+            com.iptvapp.ui.cinematic.CineBrowse.Title("s${s.seriesId}", s.name, rating, s.plot,
+                com.iptvapp.data.search.SearchHit.Series(s, null, null))
+        }
 
     /** Leaving a section lands on Cinematic's Home (there is no sidebar to land on), unless Home's tab is hidden. */
     private fun cineLands() = cinematic && homeTabShown
 
     private fun setupCinematic() {
-        cinematic = prefs.interfaceModeNow() == com.iptvapp.data.theme.InterfaceMode.CINEMATIC
-        if (cinematic) ensureCineHome()
-        lifecycleScope.launch {
-            prefs.interfaceMode.collect { mode ->
-                val now = mode == com.iptvapp.data.theme.InterfaceMode.CINEMATIC
-                if (now == cinematic) return@collect
-                cinematic = now
-                if (now) ensureCineHome()
-                // What plays and which section is open stay; only a showing Home changes places.
-                if (homeShowing) showHome() else applyHomeMiniMode()
-                applyAccent(com.iptvapp.util.RackAccent.load(prefs))
+        if (!cinematic) return
+        cineBar = com.iptvapp.ui.cinematic.CineBar(binding.cineBar, ::openCinePlace, ::showCineMore).also { it.clock(binding.tvClock.text); it.visible = true }
+        cineSections = com.iptvapp.ui.cinematic.CineSections(binding)
+        val asked: suspend (com.iptvapp.ui.cinematic.CineBrowse.Title) -> com.iptvapp.ui.cinematic.CineArt.Details? = { title ->
+            try { com.iptvapp.ui.cinematic.CineArt.details(homeRepository, title.hit) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
             }
         }
+        cineMovies = com.iptvapp.ui.cinematic.CineBrowse(binding.tvMoviesFullScreen, binding.tvEtMoviesFsSearch.parent as View, binding.tvGenreChipScrollFs,
+            binding.tvRvMoviesFsGrid, lifecycleScope, ::cineMovieAt, asked)
+        cineSeries = com.iptvapp.ui.cinematic.CineBrowse(binding.tvSeriesFullScreen, binding.tvEtSeriesFsSearch.parent as View, binding.tvGenreChipScrollFsSeries,
+            binding.tvRvSeriesFsGrid, lifecycleScope, ::cineSeriesAt, asked)
+        // Asked for by name, a button in a hidden sidebar would still take the remote.
+        binding.tvSidebar.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        (binding.tvGlobalSyncProgressContainer.layoutParams as FrameLayout.LayoutParams).topMargin = resources.getDimensionPixelSize(com.iptvapp.R.dimen.cine_bar_height)
+        // Typed channel numbers show on Home too, where the picture they were on isn't.
+        binding.tvChannelNumberEntry.let { number ->
+            (number.parent as android.view.ViewGroup).removeView(number)
+            binding.root.addView(number, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP or android.view.Gravity.END).apply { setMargins(0, (76 * resources.displayMetrics.density).toInt(), (48 * resources.displayMetrics.density).toInt(), 0) })
+        }
+        cineHome = com.iptvapp.ui.cinematic.CineHome(binding.cineHome, cineBar!!, cineHost)
+        styleCinematic(com.iptvapp.util.RackAccent.now(prefs))
+        applyCineNav()
         // Profile avatar and Settings (hidden for Kids) are at the end of the bar's More.
         lifecycleScope.launch { prefs.kidsSafeMode.collect { applyCineNav() } }
         lifecycleScope.launch { com.iptvapp.data.profile.ProfileStore.profiles(prefs).collect { applyCineNav() } }
     }
 
-    private fun ensureCineHome(): com.iptvapp.ui.cinematic.CineHome = cineHome ?: com.iptvapp.ui.cinematic.CineHome(binding.cineHome, cineHost).also {
-        cineHome = it
-        it.clock(binding.tvClock.text)
-        styleCinematic(com.iptvapp.util.RackAccent.now(prefs))
-        applyCineNav()
+    private fun styleCinematic(rack: com.iptvapp.util.RackAccent.Accent) {
+        if (!cinematic) return
+        val style = com.iptvapp.ui.cinematic.CineStyle(this, prefs.baseThemeNow(), rack)
+        cineBar?.style(style)
+        cineSections?.style(style)
+        cineMovies?.style(style)
+        cineSeries?.style(style)
+        cineHome?.style(style, cardDensity)
     }
 
-    private fun styleCinematic(rack: com.iptvapp.util.RackAccent.Accent) {
-        cineHome?.style(com.iptvapp.ui.cinematic.CineStyle(this, prefs.baseThemeNow(), rack), cardDensity)
+    private fun openCinePlace(id: String) {
+        when (id) {
+            CINE_PROFILE -> binding.btnTvProfile.performClick()
+            CINE_SETTINGS -> binding.btnTvSettings.performClick()
+            else -> {
+                // Another section from Movies or Series, which lie over the rest.
+                binding.tvMoviesFullScreen.visibility = View.GONE
+                binding.tvSeriesFullScreen.visibility = View.GONE
+                binding.tvMainContent.visibility = View.VISIBLE
+                sidebarButtonsById[id]?.performClick()
+            }
+        }
+    }
+
+    private var sectionFocusJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * The remote goes into a section picked on the bar as soon as its list has something in it.
+     * Classic's own focusing starts from its sidebar; here that isn't on screen. Any key stops the wait.
+     */
+    private fun focusSectionSoon() {
+        sectionFocusJob?.cancel()
+        sectionFocusJob = lifecycleScope.launch {
+            repeat(40) {
+                delay(100)
+                if (homeShowing) return@launch
+                // Already in there (Classic's own focusing got to it first).
+                val now = currentFocus
+                if (now != null && cineBar?.hasFocus == false && now !== binding.tvMiniPlayerContainer) return@launch
+                val list = openSectionList() ?: return@launch
+                if (list.childCount > 0) { focusOpenSection(); return@launch }
+            }
+        }
+    }
+
+    private fun showCineMore(items: List<com.iptvapp.ui.cinematic.CineHomeModel.NavItem>) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setItems(items.map { it.label }.toTypedArray()) { _, i -> openCinePlace(items[i].id) }
+            .show()
+    }
+
+    /** The bar while a section is open: Down goes into it, Back to Home (or out of MKTV, with Home hidden). */
+    private fun handleCineBarKey(event: KeyEvent): Boolean? {
+        val bar = cineBar ?: return null
+        if (homeShowing || !bar.hasFocus) return null
+        val down = event.action == KeyEvent.ACTION_DOWN
+        if (down) sectionFocusJob?.cancel()
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> return true
+            KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) focusOpenSection(); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT -> return if (bar.atEnd(right = false)) true else super.dispatchKeyEvent(event)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> return if (bar.atEnd(right = true)) true else super.dispatchKeyEvent(event)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> return super.dispatchKeyEvent(event)
+            KeyEvent.KEYCODE_BACK -> {
+                if (down) when {
+                    com.iptvapp.data.easy.EasyMode.isOn(this) -> finish()
+                    binding.tvMoviesFullScreen.visibility == View.VISIBLE -> hideMoviesFullScreen()
+                    binding.tvSeriesFullScreen.visibility == View.VISIBLE -> hideSeriesFullScreen()
+                    cineLands() -> showHome()
+                    else -> backOutOfApp()
+                }
+                return true
+            }
+        }
+        return null
+    }
+
+    private fun openSectionList(): androidx.recyclerview.widget.RecyclerView? = when {
+        binding.tvMoviesFullScreen.visibility == View.VISIBLE -> binding.tvRvMoviesFsGrid
+        binding.tvSeriesFullScreen.visibility == View.VISIBLE -> binding.tvRvSeriesFsGrid
+        binding.tvChanPanel.visibility == View.VISIBLE -> binding.tvRvContent
+        binding.tvCatPanel.visibility == View.VISIBLE -> binding.tvRvCategories
+        binding.tvGuidePanel.visibility == View.VISIBLE -> binding.tvRvEpgGuide
+        else -> null
+    }
+
+    private fun focusOpenSection() {
+        // Home hidden and nothing open: the section that was.
+        val list = openSectionList() ?: run { activeSidebarButton().performClick(); return }
+        // The row that was left, else the first one showing, else what is above the list.
+        if (list.childCount == 0 || list.getChildAt(0)?.requestFocus() != true) {
+            currentFocus?.focusSearch(View.FOCUS_DOWN)?.requestFocus(View.FOCUS_DOWN)
+        }
+    }
+
+    // ── The guide over a section: the channel keeps playing in a corner of it (GuidePreview) ──
+
+    private var guideOver = false
+
+    override val previewChannel: Pair<Int, Int>
+        get() = currentMiniServerIndex to if (currentMiniServerIndex == -1) currentMiniStreamId else currentMiniMergedStreamId
+
+    override fun placePreview(bounds: android.graphics.Rect?) {
+        if (bounds != null && binding.root.width == 0) {
+            binding.root.post { com.iptvapp.ui.guide.GuidePreview.reapply(this) }
+            return
+        }
+        val at = IntArray(2)
+        binding.root.getLocationOnScreen(at)
+        cineBar?.visible = bounds == null
+        binding.tvLeftPanel.visibility = if (bounds != null || navState == NavState.SIDEBAR) View.GONE else View.VISIBLE
+        cineSections?.preview(bounds?.let { android.graphics.Rect(it).apply { offset(-at[0], -at[1]) } })
+    }
+
+    private fun openGuide() {
+        guideOver = cinematic && !homeShowing && currentMiniUrl.isNotEmpty() && !currentMiniIsVod && miniPlayer?.playbackState.let { it != null && it != Player.STATE_IDLE } &&
+            binding.tvMoviesFullScreen.visibility != View.VISIBLE && binding.tvSeriesFullScreen.visibility != View.VISIBLE
+        if (guideOver) com.iptvapp.ui.guide.GuidePreview.start(this)
+        guideLauncher.launch(Intent(this, if (guideOver) com.iptvapp.ui.guide.EpgTimelineOverActivity::class.java else com.iptvapp.ui.guide.EpgTimelineActivity::class.java))
+    }
+
+    private fun endGuideOver() {
+        if (!guideOver) return
+        guideOver = false
+        com.iptvapp.ui.guide.GuidePreview.end(this)
     }
 
     /** The bar across the top: what the sidebar shows, in Cinematic's order, with the rest under More. */
     private fun applyCineNav() {
-        val cine = cineHome ?: return
+        val bar = cineBar ?: return
         val shown = TvSidebarLayout.shown(binding.tvSidebarButtons)
         val ids = sidebarButtonsById.entries.filter { it.value in shown }.sortedBy { shown.indexOf(it.value) }.map { it.key }
         val extra = ArrayList<com.iptvapp.ui.cinematic.CineHomeModel.NavItem>()
         if (binding.btnTvProfile.visibility == View.VISIBLE) extra += com.iptvapp.ui.cinematic.CineHomeModel.NavItem(CINE_PROFILE, getString(com.iptvapp.R.string.cine_profiles))
         if (binding.btnTvSettings.visibility == View.VISIBLE) extra += com.iptvapp.ui.cinematic.CineHomeModel.NavItem(CINE_SETTINGS, getString(com.iptvapp.R.string.cine_settings))
-        cine.nav(ids, extra)
+        bar.places(ids, extra)
     }
 
-    private val cineHost = object : com.iptvapp.ui.cinematic.CineHome.Host {
+    private val cineHost = object : com.iptvapp.ui.cinematic.CineRows.Host {
         private var resumeJob: kotlinx.coroutines.Job? = null
 
         override fun resume(card: com.iptvapp.data.home.HomeCard) {
@@ -2161,20 +2319,6 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         override fun guide() { binding.btnTvGuide.performClick() }
 
         override fun customize() { HomeCustomizeActivity.open(this@TvHomeActivity, tv = true) }
-
-        override fun nav(id: String) {
-            when (id) {
-                CINE_PROFILE -> binding.btnTvProfile.performClick()
-                CINE_SETTINGS -> binding.btnTvSettings.performClick()
-                else -> sidebarButtonsById[id]?.performClick()
-            }
-        }
-
-        override fun more(items: List<com.iptvapp.ui.cinematic.CineHomeModel.NavItem>) {
-            androidx.appcompat.app.AlertDialog.Builder(this@TvHomeActivity)
-                .setItems(items.map { it.label }.toTypedArray()) { _, i -> nav(items[i].id) }
-                .show()
-        }
 
         override fun backdrop(card: com.iptvapp.data.home.HomeCard, ready: (String) -> Unit) {
             lifecycleScope.launch {
@@ -2268,7 +2412,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     /** Applies [cardDensity]: Home's cards, the Hero row slot under the player, and the full-screen grids. */
     private fun applyCardDensity() {
         if (::homeAdapter.isInitialized) homeAdapter.density = cardDensity
-        val span = cardDensity.gridSpan()
+        val span = gridSpanNow()
         (binding.tvRvMoviesFsGrid.layoutManager as? GridLayoutManager)?.let { if (it.spanCount != span) it.spanCount = span }
         (binding.tvRvSeriesFsGrid.layoutManager as? GridLayoutManager)?.let { if (it.spanCount != span) it.spanCount = span }
         applyGridPosterHeight()
@@ -2276,8 +2420,20 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (cineHome != null) styleCinematic(com.iptvapp.util.RackAccent.now(prefs))
     }
 
+    /** Cinematic's posters are smaller: the title they belong to is shown large above them. */
+    private fun gridSpanNow() = cardDensity.gridSpan() + if (cinematic) 2 else 0
+
     /** Grid posters keep their shape: as the columns narrow or widen, their height follows. */
     private fun applyGridPosterHeight() {
+        if (cinematic) {
+            val d = resources.displayMetrics
+            // The grid's side padding, then each tile's own margin and padding (item_tv_*_poster).
+            val cell = (d.widthPixels - 80 * d.density) / gridSpanNow() - 20 * d.density
+            val tall = (cell * 1.5f).toInt()
+            if (::tvVodPosterAdapter.isInitialized) tvVodPosterAdapter.posterHeightPx = tall
+            if (::tvSeriesPosterAdapter.isInitialized) tvSeriesPosterAdapter.posterHeightPx = tall
+            return
+        }
         val px = (GRID_POSTER_HEIGHT_DP * cardDensity.scaleMultiplier * resources.displayMetrics.density).toInt()
         if (::tvVodPosterAdapter.isInitialized) tvVodPosterAdapter.posterHeightPx = px
         if (::tvSeriesPosterAdapter.isInitialized) tvSeriesPosterAdapter.posterHeightPx = px
@@ -2563,6 +2719,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     /** Focuses [button], or the nearest shown sidebar entry when Customize Sidebar hid it. */
     private fun focusSidebarButton(button: View) {
+        if (cinematic) { cineBar?.focus(); return }
         val target = TvSidebarLayout.nearestShown(binding.tvSidebarButtons, button) ?: binding.btnTvSettings
         target.requestFocus()
     }
@@ -2645,7 +2802,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             binding.tvWhatsOnNowContainer.visibility = View.GONE
             binding.tvMainContent.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
             binding.tvMainContent.visibility = View.INVISIBLE
-            ensureCineHome().show()
+            cineBar?.current(com.iptvapp.ui.cinematic.CineBar.HOME)
+            cineHome?.show()
             refreshHome()
             return
         }
@@ -2668,7 +2826,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // The section opened in Home's place has the player back (and plays it again).
         applyHomeMiniMode()
         syncMiniPlayback()
-        if (tvWhatsOnNowAdapter.itemCount > 0 && !miniPlayerExpanded) binding.tvWhatsOnNowContainer.visibility = View.VISIBLE
+        if (tvWhatsOnNowAdapter.itemCount > 0 && !miniPlayerExpanded && !cinematic) binding.tvWhatsOnNowContainer.visibility = View.VISIBLE
         paintSectionLabel(binding.btnTvHome, false)
         binding.btnTvHome.isSelected = false
     }
@@ -2677,6 +2835,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private fun closeCineHome() {
         val cine = cineHome?.takeIf { it.showing } ?: return
         cine.hide()
+        cineBar?.solid(0f)
         binding.tvMainContent.descendantFocusability = android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS
         binding.tvMainContent.visibility = View.VISIBLE
     }
@@ -3024,6 +3183,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     }
 
     private fun moveSidebarFocus(up: Boolean) {
+        if (cinematic) { cineBar?.focus(); return }
         // The sidebar's shown entries as they are laid out now (Customize Sidebar's order), then
         // Settings, pinned under them. Up from the top and Down from Settings stay put.
         // The profile avatar sits above them all (Up from the first entry reaches it).
@@ -3065,7 +3225,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // v6.92: opens the guide grid (EpgTimelineActivity) on top without changing the home section, so
         // the panel, search target and observers are exactly as they were when you come back.
         binding.btnTvGuide.setOnClickListener {
-            guideLauncher.launch(Intent(this, com.iptvapp.ui.guide.EpgTimelineActivity::class.java))
+            openGuide()
         }
         // Sports Now hands back the same result as the guide grid, so guideLauncher tunes the pick.
         binding.btnTvSports.setOnClickListener {
@@ -3205,6 +3365,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private fun selectSection(section: Section) {
         hideHome()
         currentSection = section
+        cineBar?.current(sidebarButtonsById.entries.firstOrNull { it.value === activeSidebarButton() }?.key.orEmpty())
+        cineSections?.playing(currentMiniUrl.isNotEmpty())
+        if (cinematic) focusSectionSoon()
         sectionButtons.forEach { paintSectionLabel(it, false); it.isSelected = false }
         paintSectionLabel(activeSidebarButton(), true)
         activeSidebarButton().isSelected = true
@@ -3649,6 +3812,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             return true
         }
         handleHomeKey(event)?.let { return it }
+        handleCineBarKey(event)?.let { return it }
         // Movies full-screen browse (tvMoviesFullScreen) is a separate, simpler screen that
         // doesn't participate in navState/tvLeftPanel/tvChanPanel at all — it's just a search
         // bar, a chip row, and a grid, all of which default Android focus search already handles
@@ -3890,13 +4054,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                                 finish()
                                 return true
                             }
-                            val now = System.currentTimeMillis()
-                            if (now - lastBackPressTime < 2000L) {
-                                finishAffinity()
-                            } else {
-                                lastBackPressTime = now
-                                Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show()
-                            }
+                            backOutOfApp()
                             return true
                         }
                     }
@@ -3915,6 +4073,17 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Leaves MKTV on the second Back within two seconds. */
+    private fun backOutOfApp() {
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressTime < 2000L) {
+            finishAffinity()
+        } else {
+            lastBackPressTime = now
+            Toast.makeText(this, "Press back again to exit", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun showLive() {
@@ -4007,6 +4176,18 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private val moviesFsOtherProviders = java.util.concurrent.ConcurrentHashMap<Int, com.iptvapp.data.local.entities.MergedVodEntity>()
     private val moviesFsOtherIds = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Int>()
     private val moviesFsNextOtherId = java.util.concurrent.atomic.AtomicInteger(-1)
+
+    /** The page of a movie in the grid, whichever provider it is from. */
+    private fun openMovieTile(vod: com.iptvapp.data.local.entities.VodEntity) {
+        moviesFsOtherProviders[vod.streamId]?.let { openMergedVodDetail(it); return }
+        startActivity(Intent(this, com.iptvapp.ui.vod.VodDetailActivity::class.java).apply {
+            putExtra("vod_stream_id", vod.streamId)
+            putExtra("vod_name", vod.name)
+            putExtra("vod_container_extension", vod.containerExtension)
+            putExtra("vod_cover", vod.streamIcon)
+            putExtra("vod_rating", vod.rating)
+        })
+    }
 
     /** [vod]'s stand-in id in the Movies grid; its entry is refreshed so a tile opens it as it is now. */
     private fun moviesFsOtherId(vod: com.iptvapp.data.local.entities.MergedVodEntity): Int {
@@ -4158,8 +4339,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // already populated (first page is a subset, diffs to the same visible top rows).
         val initial = viewModel.vod.value.ifEmpty { viewModel.vodFirstPage.value }
         updateMoviesFsGenreChips(initial)
+        // Cinematic opens on the posters, with the first one's title above them.
+        if (cinematic) { focusFirstPoster = true; cineBar?.focus() }
         submitFilteredMoviesFs(initial)
-        binding.tvEtMoviesFsSearch.requestFocus()
+        if (!cinematic) binding.tvEtMoviesFsSearch.requestFocus()
     }
 
     private fun hideMoviesFullScreen() {
@@ -4455,8 +4638,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         miniPlayer?.pause()
         val initial = viewModel.series.value
         updateSeriesFsGenreChips(initial)
+        if (cinematic) { focusFirstPoster = true; cineBar?.focus() }
         submitFilteredSeriesFs(initial)
-        binding.tvEtSeriesFsSearch.requestFocus()
+        if (!cinematic) binding.tvEtSeriesFsSearch.requestFocus()
     }
 
     private fun hideSeriesFullScreen() {
@@ -4658,6 +4842,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             isSelected = selected
             paintSectionLabel(this, selected)
             background = com.iptvapp.util.TvAccentHelper.buildFocusDrawable(this@TvHomeActivity, currentAccent, currentAccentEnd)
+            if (cinematic) {
+                textSize = 14f
+                com.iptvapp.ui.cinematic.CineStyle(this@TvHomeActivity, prefs.baseThemeNow(), com.iptvapp.util.RackAccent.Accent(currentAccent, currentAccentEnd)).chip(this, selected)
+            }
             setPadding(28, 0, 28, 0)
             layoutParams = android.view.ViewGroup.MarginLayoutParams(
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -4733,8 +4921,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 // states (SIDEBAR just means "at rest on the bare nav list", not hidden), so
                 // navState itself was the wrong signal for this and got fixed in v6.28 for the
                 // narrower Favorites-only behavior that request predates.
-                // Home shows On Now as a row instead.
-                if (miniPlayerExpanded || homeShowing) {
+                // Home shows On Now as a row instead. Cinematic gives the room to the picture; the
+                // list is still behind a long press on Guide.
+                if (miniPlayerExpanded || homeShowing || cinematic) {
                     binding.tvWhatsOnNowContainer.visibility = View.GONE
                     return@collect
                 }
@@ -5451,7 +5640,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 pb.visibility = if (progress > 0) View.VISIBLE else View.INVISIBLE
                 com.bumptech.glide.Glide.with(v)
                     .load(ch.streamIcon)
-                    .placeholder(android.R.drawable.ic_media_play)
+                    .placeholder(com.iptvapp.R.drawable.ph_channel)
                     .into(v.findViewById(com.iptvapp.R.id.ivWonLogo))
                 v.setOnClickListener {
                     dialog.dismiss()
@@ -5510,7 +5699,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     v.findViewById<android.widget.ProgressBar>(com.iptvapp.R.id.pbWonProgress).visibility = View.INVISIBLE
                     com.bumptech.glide.Glide.with(v)
                         .load(entry.channel.streamIcon)
-                        .placeholder(android.R.drawable.ic_media_play)
+                        .placeholder(com.iptvapp.R.drawable.ph_channel)
                         .into(v.findViewById(com.iptvapp.R.id.ivWonLogo))
                     v.setOnClickListener {
                         dialog.dismiss()
@@ -5562,7 +5751,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     v.findViewById<android.widget.ProgressBar>(com.iptvapp.R.id.pbWonProgress).visibility = View.INVISIBLE
                     com.bumptech.glide.Glide.with(v)
                         .load(entry.series.cover)
-                        .placeholder(android.R.drawable.ic_media_play)
+                        .placeholder(com.iptvapp.R.drawable.ph_channel)
                         .into(v.findViewById(com.iptvapp.R.id.ivWonLogo))
                     v.setOnClickListener {
                         dialog.dismiss()

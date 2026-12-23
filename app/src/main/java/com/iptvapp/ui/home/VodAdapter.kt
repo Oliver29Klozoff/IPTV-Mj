@@ -85,8 +85,8 @@ class VodAdapter(
             binding.tvVodRating.text = if (!item.rating.isNullOrBlank()) "★ ${item.rating}" else ""
             Glide.with(binding.ivVodPoster)
                 .load(item.streamIcon)
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(binding.ivVodPoster)
             binding.ivVodFavorite.setImageResource(
                 if (item.isFavorite) android.R.drawable.btn_star_big_on
@@ -203,8 +203,8 @@ class TvVodPosterAdapter(
             binding.tvVodRating.text = if (source == null) rating else listOf(rating, source).filter { it.isNotEmpty() }.joinToString(" · ")
             Glide.with(binding.ivVodPoster)
                 .load(item.streamIcon)
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(binding.ivVodPoster)
             // Non-interactive badge now — favoriting lives on VodDetailActivity's "Add to
             // Favorites" button (long-press a poster to get there), see item_tv_vod_poster.xml.

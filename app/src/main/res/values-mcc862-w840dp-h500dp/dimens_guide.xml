@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's guide (layout-mcc862/activity_epg_timeline): TVs and the car box. -->
+<resources>
+    <dimen name="cine_guide_top">216dp</dimen>
+    <dimen name="cine_guide_art_height">290dp</dimen>
+    <dimen name="cine_guide_preview_height">188dp</dimen>
+    <dimen name="cine_guide_preview_top">20dp</dimen>
+    <dimen name="cine_guide_side">40dp</dimen>
+    <dimen name="cine_guide_bar_side">30dp</dimen>
+    <dimen name="cine_guide_bar_height">40dp</dimen>
+    <dimen name="cine_guide_title">26sp</dimen>
+    <dimen name="cine_guide_small">15sp</dimen>
+    <dimen name="cine_guide_buttons_gap">10dp</dimen>
+    <dimen name="cine_guide_row_start">34dp</dimen>
+    <dimen name="guide_channel_col">220dp</dimen>
+    <dimen name="guide_row_height">62dp</dimen>
+    <dimen name="cine_guide_button">40dp</dimen>
+    <integer name="cine_guide_lines">2</integer>
+</resources>

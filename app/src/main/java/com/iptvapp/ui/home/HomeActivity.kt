@@ -2177,7 +2177,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         // Channel menus label Add/Remove Top Favorites from this copy of the list.
         lifecycleScope.launch { runCatching { com.iptvapp.data.home.TopFavoritesStore.load(prefs) } }
         // Back from Customize Home: Card Density & Size may have changed (the adapter rebuilds its cards only then).
-        lifecycleScope.launch { homeAdapter.density = prefs.cardDensity.first() }
+        lifecycleScope.launch { homeAdapter.density = prefs.cardDensity.first(); if (cinematic) styleCineRows(cineRows) }
         // Here rather than onNewIntent: a phone Guide press that had to recreate this screen
         // arrives through onCreate instead.
         if (intent.getBooleanExtra(TvHomeActivity.EXTRA_REMOTE_GUIDE, false)) {
@@ -2197,7 +2197,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             lifecycleScope.launch { remoteTune(name, exact) }
         }
         // Back from watching something: Continue Watching and Recently Watched have moved on.
-        if (binding.tabLayout.selectedTabPosition == TAB_HOME && binding.rvChannels.adapter === homeAdapter) refreshHome()
+        if (binding.tabLayout.selectedTabPosition == TAB_HOME && binding.rvChannels.adapter === homeListAdapter) refreshHome()
         lifecycleScope.launch {
             val endHex = prefs.accentColorEnd.first()
             applyAccent(
@@ -2627,8 +2627,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 binding.ivHeroChannelLogo?.visibility = View.VISIBLE
                 com.bumptech.glide.Glide.with(this@HomeActivity)
                     .load(channel.streamIcon)
-                    .placeholder(android.R.drawable.ic_media_play)
-                    .error(android.R.drawable.ic_media_play)
+                    .placeholder(com.iptvapp.R.drawable.ph_channel)
+                    .error(com.iptvapp.R.drawable.ph_channel)
                     .into(binding.ivHeroChannelLogo!!)
             } else {
                 binding.ivHeroChannelLogo?.visibility = View.GONE
@@ -4944,8 +4944,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     binding.ivHeroChannelLogo?.visibility = View.VISIBLE
                     com.bumptech.glide.Glide.with(this@HomeActivity)
                         .load(channel.streamIcon)
-                        .placeholder(android.R.drawable.ic_media_play)
-                        .error(android.R.drawable.ic_media_play)
+                        .placeholder(com.iptvapp.R.drawable.ph_channel)
+                        .error(com.iptvapp.R.drawable.ph_channel)
                         .into(binding.ivHeroChannelLogo!!)
                 } else {
                     binding.ivHeroChannelLogo?.visibility = View.GONE
@@ -5306,11 +5306,60 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             })
     }
 
+    // The Cinematic interface: the same rows, with the title to carry on with on top (CineRows).
+    private val cinematic by lazy { com.iptvapp.util.AccessibilityContextWrapper.isCinematic(this) }
+    private val cineRows: com.iptvapp.ui.cinematic.CineRows by lazy {
+        com.iptvapp.ui.cinematic.CineRows(this, cineHost, ownPicture = true) { binding.rvChannels.width }.also { styleCineRows(it) }
+    }
+    private val homeListAdapter: androidx.recyclerview.widget.RecyclerView.Adapter<*> get() = if (cinematic) cineRows else homeAdapter
+
+    private fun styleCineRows(rows: com.iptvapp.ui.cinematic.CineRows) =
+        rows.style(com.iptvapp.ui.cinematic.CineStyle(this, prefs.baseThemeNow(), com.iptvapp.util.RackAccent.now(prefs)), prefs.cardDensityNow())
+
+    private fun submitHomeRows(rows: List<com.iptvapp.data.home.HomeRow>) {
+        if (cinematic) cineRows.submit(com.iptvapp.ui.cinematic.CineHomeModel.build(rows)) else homeAdapter.submitList(rows)
+    }
+
+    private val cineHost: com.iptvapp.ui.cinematic.CineRows.Host = object : com.iptvapp.ui.cinematic.CineRows.Host {
+        private var resumeJob: kotlinx.coroutines.Job? = null
+
+        override fun resume(card: com.iptvapp.data.home.HomeCard) {
+            if (resumeJob?.isActive == true) return
+            resumeJob = lifecycleScope.launch {
+                val intent = try {
+                    kotlinx.coroutines.withTimeoutOrNull(15_000L) { com.iptvapp.ui.cinematic.ResumeLaunch.intent(this@HomeActivity, repository, card) }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    null
+                }
+                cineRows.resumeReady()
+                // Another tab or app while the provider was answering: nothing opens over it.
+                if (binding.tabLayout.selectedTabPosition != TAB_HOME || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+                if (intent != null) startActivity(intent) else homeHitUi.open(card.hit)
+            }
+        }
+        override fun open(card: com.iptvapp.data.home.HomeCard) { homeHitUi.open(card.hit) }
+        override fun cardMenu(row: com.iptvapp.data.home.HomeRow, card: com.iptvapp.data.home.HomeCard) {
+            TopFavoritesMenu.showForCard(this@HomeActivity, prefs, tv = false, row, card) { refreshHome() }
+        }
+        override fun guide() { timelineLauncher.launch(Intent(this@HomeActivity, com.iptvapp.ui.guide.EpgTimelineActivity::class.java)) }
+        override fun customize() { HomeCustomizeActivity.open(this@HomeActivity, tv = false) }
+        override fun backdrop(card: com.iptvapp.data.home.HomeCard, ready: (String) -> Unit) {
+            lifecycleScope.launch {
+                try {
+                    com.iptvapp.ui.cinematic.CineArt.backdrop(repository, card.hit)?.let(ready)
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                }
+            }
+        }
+    }
+
     private fun showHome() {
         landscapeShowChannelsMode()
         setGenreFilterVisible(false)
         binding.rvCategories.visibility = View.GONE
-        binding.rvChannels.adapter = homeAdapter
+        binding.rvChannels.adapter = homeListAdapter
         refreshHome()
     }
 
@@ -5337,14 +5386,14 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     emptyList()
                 }
                 if (binding.tabLayout.selectedTabPosition != TAB_HOME) break
-                homeAdapter.submitList(rows)
+                submitHomeRows(rows)
                 // New Episodes asks providers: it joins the rows when it has an answer.
                 val fresh = try { smartHome.newEpisodes(layout = layout) } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     null
                 }
                 if (binding.tabLayout.selectedTabPosition != TAB_HOME) break
-                if (fresh != null) homeAdapter.submitList(smartHome.withRow(rows, fresh))
+                if (fresh != null) submitHomeRows(smartHome.withRow(rows, fresh))
                 kotlinx.coroutines.delay(60_000L)
             }
         }
@@ -6494,7 +6543,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 pb.visibility = if (progress > 0) android.view.View.VISIBLE else android.view.View.INVISIBLE
                 com.bumptech.glide.Glide.with(v)
                     .load(ch.streamIcon)
-                    .placeholder(android.R.drawable.ic_media_play)
+                    .placeholder(com.iptvapp.R.drawable.ph_channel)
                     .into(v.findViewById(com.iptvapp.R.id.ivWonLogo))
                 v.setOnClickListener {
                     dialog.dismiss()
@@ -6569,7 +6618,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     v.findViewById<android.widget.ProgressBar>(com.iptvapp.R.id.pbWonProgress).visibility = View.INVISIBLE
                     com.bumptech.glide.Glide.with(v)
                         .load(entry.channel.streamIcon)
-                        .placeholder(android.R.drawable.ic_media_play)
+                        .placeholder(com.iptvapp.R.drawable.ph_channel)
                         .into(v.findViewById(com.iptvapp.R.id.ivWonLogo))
                     v.setOnClickListener {
                         dialog.dismiss()
@@ -6626,7 +6675,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     v.findViewById<android.widget.ProgressBar>(com.iptvapp.R.id.pbWonProgress).visibility = View.INVISIBLE
                     com.bumptech.glide.Glide.with(v)
                         .load(entry.series.cover)
-                        .placeholder(android.R.drawable.ic_media_play)
+                        .placeholder(com.iptvapp.R.drawable.ph_channel)
                         .into(v.findViewById(com.iptvapp.R.id.ivWonLogo))
                     v.setOnClickListener {
                         dialog.dismiss()

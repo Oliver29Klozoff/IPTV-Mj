@@ -1280,7 +1280,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 kotlinx.coroutines.flow.combine(prefs.accessibility, restoringBackup) { s, restoring -> s to restoring }.collect { (settings, restoring) ->
                     renderAccessibility(settings)
                     com.iptvapp.util.AccessibilityEngine.refreshFocus(this@SettingsActivity, settings.highContrastFocus)
-                    if (!restoring && builtWith != null && settings.screenSignature != builtWith) {
+                    if (!restoring && builtWith != null && prefs.screenSignature(settings) != builtWith) {
                         // Screens are built from the in-memory copy of the settings: let it catch up first.
                         kotlinx.coroutines.withTimeoutOrNull(1_000) {
                             while (prefs.accessibilityNow() != settings) kotlinx.coroutines.delay(16)
