@@ -14,6 +14,11 @@ import java.util.concurrent.ConcurrentHashMap
 class SampleProvider {
     private val pictures = ConcurrentHashMap<String, ByteArray>()
     val asked: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
+    /** Streams it says it has (nothing in them). */
+    @Volatile var plays: Regex? = null
+    /** Its whole guide (xmltv.php), if it has one, and how often that was downloaded. */
+    @Volatile var guide: String? = null
+    val guides = java.util.concurrent.atomic.AtomicInteger()
     private val server = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
     val address: String
 
@@ -24,6 +29,13 @@ class SampleProvider {
         while (!reader.readLine().isNullOrEmpty()) Unit
         val (type, body) = when {
             path.startsWith("/art/") -> "image/png" to pictures[path.removePrefix("/art/")]
+            plays?.matches(path) == true -> "video/mp2t" to ByteArray(1)
+            path.startsWith("/xmltv.php") && guide != null -> {
+                guides.incrementAndGet()
+                // Long enough for another refresh to start meanwhile.
+                Thread.sleep(400)
+                "application/xml" to guide!!.toByteArray()
+            }
             path.startsWith("/player_api.php") -> {
                 val action = Regex("action=(\\w+)").find(path)?.groupValues?.get(1).orEmpty()
                 asked += action

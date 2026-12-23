@@ -699,7 +699,7 @@ class RecordingSchedulerActivity : com.iptvapp.ui.MktvActivity() {
         val durationMs = requestedDurationMs + PRE_ROLL_MS + POST_ROLL_MS
         lifecycleScope.launch {
             if (!confirmNoLiveConflict(-1)) return@launch
-            val overlapping = try { repository.getOverlappingRecordings(startMs, durationMs) } catch (_: Exception) { emptyList() }
+            val overlapping = try { repository.getOverlappingRecordings(startMs, durationMs) } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
             if (overlapping.isNotEmpty()) {
                 // Most Xtream plans allow only one simultaneous stream, so two recordings
                 // scheduled at overlapping times will very likely just fail each other
@@ -721,41 +721,45 @@ class RecordingSchedulerActivity : com.iptvapp.ui.MktvActivity() {
                 }
                 if (!proceed) return@launch
             }
-            try {
-                val streamUrl = repository.getLiveStreamUrlForRecording(channel.streamId)
-                val outputTarget = createOutputTarget(channel, startMs)
-                // Best-effort program title at the actual requested time (not the pre-roll-shifted
-                // startMs) — this is the only identity a recording gets beyond its channel name,
-                // used later to scrobble the right title to Trakt on playback.
-                val programTitle = try {
-                    database.epgDao().getNowPlaying(channel.streamId)?.title
-                } catch (_: Exception) { null }
+            // Asked for and agreed to: saved with its alarm even if this screen is closed meanwhile.
+            // Cut off between the two, it stayed in the list as scheduled and never started.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                try {
+                    val streamUrl = repository.getLiveStreamUrlForRecording(channel.streamId)
+                    val outputTarget = createOutputTarget(channel, startMs)
+                    // Best-effort program title at the actual requested time (not the pre-roll-shifted
+                    // startMs) — this is the only identity a recording gets beyond its channel name,
+                    // used later to scrobble the right title to Trakt on playback.
+                    val programTitle = try {
+                        database.epgDao().getNowPlaying(channel.streamId)?.title
+                    } catch (_: Exception) { null }
 
-                val recording = RecordingEntity(
-                    streamId = channel.streamId,
-                    channelName = channel.name,
-                    scheduledStartMs = startMs,
-                    durationMs = durationMs,
-                    outputPath = outputTarget,
-                    programTitle = programTitle
-                )
+                    val recording = RecordingEntity(
+                        streamId = channel.streamId,
+                        channelName = channel.name,
+                        scheduledStartMs = startMs,
+                        durationMs = durationMs,
+                        outputPath = outputTarget,
+                        programTitle = programTitle
+                    )
 
-                val id = database.recordingDao().insert(recording).toInt()
-                com.iptvapp.service.RecordingUrls.put(applicationContext, id, streamUrl)
+                    val id = database.recordingDao().insert(recording).toInt()
+                    com.iptvapp.service.RecordingUrls.put(applicationContext, id, streamUrl)
 
-                scheduleRecordingAlarm(recordingId = id, startMs = startMs)
+                    scheduleRecordingAlarm(recordingId = id, startMs = startMs)
 
-                Toast.makeText(
-                    this@RecordingSchedulerActivity,
-                    "Scheduled: ${channel.name} at ${dateFmt.format(Date(startMs))}",
-                    Toast.LENGTH_LONG
-                ).show()
-            } catch (e: Exception) {
-                Toast.makeText(
-                    this@RecordingSchedulerActivity,
-                    "Could not schedule recording: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
+                    Toast.makeText(
+                        this@RecordingSchedulerActivity,
+                        "Scheduled: ${channel.name} at ${dateFmt.format(Date(startMs))}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@RecordingSchedulerActivity,
+                        "Could not schedule recording: ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }
@@ -769,7 +773,7 @@ class RecordingSchedulerActivity : com.iptvapp.ui.MktvActivity() {
         val durationMs = requestedDurationMs + PRE_ROLL_MS + POST_ROLL_MS
         lifecycleScope.launch {
             if (!confirmNoLiveConflict(channel.serverIndex)) return@launch
-            val overlapping = try { repository.getOverlappingRecordings(startMs, durationMs) } catch (_: Exception) { emptyList() }
+            val overlapping = try { repository.getOverlappingRecordings(startMs, durationMs) } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
             if (overlapping.isNotEmpty()) {
                 val names = overlapping.joinToString(", ") { it.channelName }
                 val proceed = kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
@@ -787,39 +791,43 @@ class RecordingSchedulerActivity : com.iptvapp.ui.MktvActivity() {
                 }
                 if (!proceed) return@launch
             }
-            try {
-                val streamUrl = repository.getMergedLiveStreamUrlForRecording(channel.serverIndex, channel.streamId)
-                val outputTarget = createOutputTarget(channel.name, startMs)
-                val programTitle = try {
-                    database.epgDao().getNowPlaying(channel.streamId, channel.serverIndex)?.title
-                } catch (_: Exception) { null }
+            // Asked for and agreed to: saved with its alarm even if this screen is closed meanwhile.
+            // Cut off between the two, it stayed in the list as scheduled and never started.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                try {
+                    val streamUrl = repository.getMergedLiveStreamUrlForRecording(channel.serverIndex, channel.streamId)
+                    val outputTarget = createOutputTarget(channel.name, startMs)
+                    val programTitle = try {
+                        database.epgDao().getNowPlaying(channel.streamId, channel.serverIndex)?.title
+                    } catch (_: Exception) { null }
 
-                val recording = RecordingEntity(
-                    streamId = channel.streamId,
-                    serverIndex = channel.serverIndex,
-                    channelName = channel.name,
-                    scheduledStartMs = startMs,
-                    durationMs = durationMs,
-                    outputPath = outputTarget,
-                    programTitle = programTitle
-                )
+                    val recording = RecordingEntity(
+                        streamId = channel.streamId,
+                        serverIndex = channel.serverIndex,
+                        channelName = channel.name,
+                        scheduledStartMs = startMs,
+                        durationMs = durationMs,
+                        outputPath = outputTarget,
+                        programTitle = programTitle
+                    )
 
-                val id = database.recordingDao().insert(recording).toInt()
-                com.iptvapp.service.RecordingUrls.put(applicationContext, id, streamUrl)
+                    val id = database.recordingDao().insert(recording).toInt()
+                    com.iptvapp.service.RecordingUrls.put(applicationContext, id, streamUrl)
 
-                scheduleRecordingAlarm(recordingId = id, startMs = startMs)
+                    scheduleRecordingAlarm(recordingId = id, startMs = startMs)
 
-                Toast.makeText(
-                    this@RecordingSchedulerActivity,
-                    "Scheduled: ${channel.name} at ${dateFmt.format(Date(startMs))}",
-                    Toast.LENGTH_LONG
-                ).show()
-            } catch (e: Exception) {
-                Toast.makeText(
-                    this@RecordingSchedulerActivity,
-                    "Could not schedule recording: ${e.message}",
-                    Toast.LENGTH_LONG
-                ).show()
+                    Toast.makeText(
+                        this@RecordingSchedulerActivity,
+                        "Scheduled: ${channel.name} at ${dateFmt.format(Date(startMs))}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this@RecordingSchedulerActivity,
+                        "Could not schedule recording: ${e.message}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }
@@ -856,7 +864,7 @@ class RecordingSchedulerActivity : com.iptvapp.ui.MktvActivity() {
 
         // Without exact alarms (Android 12+) the recording may start late, and Android may not let
         // it start in the background at all — then a notification asks for a tap.
-        if (!RecordingAlarms.canScheduleExact(this)) {
+        if (!RecordingAlarms.canScheduleExact(this) && !isDestroyed) {
             AlertDialog.Builder(this)
                 .setTitle("Allow Alarms & Reminders")
                 .setMessage(

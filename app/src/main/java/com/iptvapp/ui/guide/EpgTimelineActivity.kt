@@ -187,7 +187,7 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
      * alert is marked so it never surfaces again. */
     private fun showEpgDiffAlerts() {
         lifecycleScope.launch {
-            val pending = try { db.epgDiffAlertDao().getUnshown() } catch (_: Exception) { emptyList() }
+            val pending = try { db.epgDiffAlertDao().getUnshown() } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
             if (pending.isEmpty()) return@launch
             // A pile this big is the bogus backlog from before v7.16 (every past show counted as
             // "pulled"), not real schedule changes — clear it without showing it.
@@ -211,6 +211,8 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
+    private val previewChanged: () -> Unit = { if (!isFinishing) cine?.place() }
+
     private fun setupCinematic() {
         val style = com.iptvapp.ui.cinematic.CineStyle(this, prefs.baseThemeNow(), RackAccent.now(prefs))
         accent = style.accent
@@ -227,7 +229,7 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         // Over a channel, the guide opens on that channel (it was the first one with something on).
         if (overPlaying) {
             openOn = GuidePreview.channel
-            GuidePreview.onChange = { if (!isFinishing) cine?.place() }
+            GuidePreview.onChange = previewChanged
         }
     }
 
@@ -269,7 +271,7 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     override fun onDestroy() {
-        if (overPlaying && isFinishing) GuidePreview.onChange = null
+        if (GuidePreview.onChange === previewChanged) GuidePreview.onChange = null
         super.onDestroy()
     }
 

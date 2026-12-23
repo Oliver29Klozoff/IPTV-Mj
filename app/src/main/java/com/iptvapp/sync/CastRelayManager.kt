@@ -226,9 +226,17 @@ class CastRelayManager @Inject constructor() {
         val target = CastBox.parseScanned(scanned)
         val key = target.key ?: return@withContext CastSendResult.ReceiverTooOld
 
-        signInIfNeeded()
-        val doc = sessions.document(target.code).get().await()
-        if (!doc.exists()) return@withContext CastSendResult.InvalidCode
+        // Not a code: nothing scanned, or a "/" in it, which would even throw.
+        if (target.code.isEmpty() || '/' in target.code) return@withContext CastSendResult.InvalidCode
+        val waiting = try {
+            signInIfNeeded()
+            sessions.document(target.code).get().await().exists()
+        } catch (e: Exception) {
+            // No internet, or the service didn't answer. This used to reach the caller and close MKTV.
+            com.iptvapp.util.rethrowIfCancelled(e)
+            return@withContext CastSendResult.SendFailed
+        }
+        if (!waiting) return@withContext CastSendResult.InvalidCode
 
         // The title rides inside the box too — on its own it would leak what is being watched to
         // anyone who could read the session document.

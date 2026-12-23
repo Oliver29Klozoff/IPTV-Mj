@@ -195,7 +195,7 @@ class CineNavigationTest {
         fun label() = (0 until box.childCount).map { box.getChildAt(it) }.first { (it as? android.widget.TextView)?.text == a.getString(R.string.cine_watch_full) }
         (TvHomeActivity::class.java.getDeclaredField("cineSections").apply { isAccessible = true }.get(a) as CineSections).playing(false)
         assertEquals(View.GONE, label().visibility)
-        TvHomeActivity::class.java.getDeclaredMethod("startMini", String::class.java).apply { isAccessible = true }.invoke(a, provider.address + "/live/none")
+        TvHomeActivity::class.java.getDeclaredMethod("startMini", String::class.java, Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(a, provider.address + "/live/none", 0L, true)
         assertEquals(View.VISIBLE, label().visibility)
     }
 

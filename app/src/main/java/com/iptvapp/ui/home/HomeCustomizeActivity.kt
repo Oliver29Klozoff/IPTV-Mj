@@ -635,7 +635,7 @@ class HomeCustomizeActivity : com.iptvapp.ui.MktvActivity() {
                     server == -1 -> repository.getLiveCategories().first().map { it.categoryId to it.categoryName }
                     else -> repository.getMergedCategorySummaries(server).first().map { it.categoryId to (it.categoryName ?: "Other") }
                 }
-            } catch (_: Exception) { emptyList() }
+            } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
             if (categories.isEmpty()) {
                 Toast.makeText(this@HomeCustomizeActivity, "No categories yet. Refresh the provider's lists, then try again.", Toast.LENGTH_LONG).show()
                 return@launch

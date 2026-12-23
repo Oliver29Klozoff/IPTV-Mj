@@ -84,6 +84,22 @@ class CinePhoneTest {
         try { assertFalse("said to be a car box", CinePhone.isPhone(app)) } finally { CarBoxPairing.setEnabled(app, false) }
     }
 
+    /**
+     * v8.64 crashed as it opened on real phones: a screen asks this before it has a context of its
+     * own (attachBaseContext), and a system service made then asks the screen, which has nothing to
+     * answer with. Robolectric attaches screens differently, so it is set up here as Android does it.
+     */
+    @Test fun `Asked by a screen that is only just being made`() {
+        val app = phone().app
+        val base = app.createConfigurationContext(android.content.res.Configuration())
+        val screen = android.app.Activity()
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(base, "setOuterContext", org.robolectric.util.ReflectionHelpers.ClassParameter.from(android.content.Context::class.java, screen))
+        assertTrue(CinePhone.isPhone(base))
+        org.robolectric.RuntimeEnvironment.setQualifiers("w853dp-h480dp-land-hdpi")
+        PhoneTour.turn(android.view.Surface.ROTATION_0)
+        assertFalse(CinePhone.isPhone(base))
+    }
+
     @Test fun `Classic keeps its own home, and a switch back brings all of it`() {
         val r = phone(mode = InterfaceMode.CLASSIC)
         val a = r.home()

@@ -163,7 +163,8 @@ interface ChannelDao {
     @Query("SELECT * FROM channels WHERE categoryId = :categoryId AND streamId != :excludeStreamId AND isHidden = 0 ORDER BY viewCount DESC, name ASC LIMIT 20")
     fun getSimilarChannels(categoryId: String, excludeStreamId: Int): Flow<List<ChannelEntity>>
     @Query("SELECT streamId, isFavorite, lastWatched, viewCount, favOrder, isHidden, favoriteFolderId, manualGenre, customNum FROM channels")
-    suspend fun getUserData(): List<ChannelUserData>
+    suspend fun getUserDataRaw(): List<ChannelUserData>
+    suspend fun getUserData(): List<ChannelUserData> = rereadIfTorn { getUserDataRaw() }
     @Query("SELECT streamId, lastWatched, viewCount FROM channels WHERE lastWatched IS NOT NULL")
     suspend fun getWatchHistoryForBackup(): List<WatchHistoryEntry>
     @Query("UPDATE channels SET lastWatched = :lastWatched, viewCount = :viewCount WHERE streamId = :streamId")
@@ -406,7 +407,8 @@ interface VodDao {
     // Backs fetchVodStreams' preserve-across-refresh merge — same pattern
     // ChannelDao.getUserData() already uses for live channels.
     @Query("SELECT streamId, isFavorite, watchedMs, durationMs, dismissedFromContinueWatching, lastWatchedAt FROM vod_streams")
-    suspend fun getUserData(): List<VodUserData>
+    suspend fun getUserDataRaw(): List<VodUserData>
+    suspend fun getUserData(): List<VodUserData> = rereadIfTorn { getUserDataRaw() }
     // Rows the provider no longer returns. Chunked by the caller: SQLite bounds ~999 variables.
     // Only rows with nothing of the user's on them, checked here at delete time: a title favorited,
     // started or watched since the candidates were read keeps its row.
@@ -497,7 +499,8 @@ interface SeriesDao {
     // Backs fetchSeries' preserve-across-refresh merge — same pattern
     // ChannelDao.getUserData() already uses for live channels.
     @Query("SELECT seriesId, isFavorite, watchedMs, durationMs, isHidden, dismissedFromContinueWatching, lastWatchedAt FROM series")
-    suspend fun getUserData(): List<SeriesUserData>
+    suspend fun getUserDataRaw(): List<SeriesUserData>
+    suspend fun getUserData(): List<SeriesUserData> = rereadIfTorn { getUserDataRaw() }
     // Same rule as VodDao.deleteStaleByIds. Episode progress lives in episode_watched, not on the
     // series row, so a show with any watched or started episode keeps its row too.
     @Query("""
@@ -632,7 +635,8 @@ interface EpgDao {
     // caller sorts out the units. Title matching happens in Kotlin, not SQL — SQLite's lower()
     // only folds ASCII, so "Fútbol" would never match "FÚTBOL".
     @Query("SELECT serverIndex, streamId, title, startTimestamp, stopTimestamp FROM epg_entries WHERE stopTimestamp > :nowSec")
-    suspend fun getUpcomingTitles(nowSec: Long): List<com.iptvapp.data.local.entities.EpgTitleRow>
+    suspend fun getUpcomingTitlesRaw(nowSec: Long): List<com.iptvapp.data.local.entities.EpgTitleRow>
+    suspend fun getUpcomingTitles(nowSec: Long): List<com.iptvapp.data.local.entities.EpgTitleRow> = rereadIfTorn { getUpcomingTitlesRaw(nowSec) }
     // serverIndex defaults to -1 (primary provider) so every existing call site keeps
     // compiling/behaving unchanged — only new merged-provider code passes it explicitly.
     @Query("SELECT * FROM epg_entries WHERE serverIndex = :serverIndex AND streamId = :streamId ORDER BY startTimestamp ASC")
@@ -651,7 +655,8 @@ interface EpgDao {
         AND (CASE WHEN startTimestamp < 100000000000 THEN startTimestamp * 1000 ELSE startTimestamp END) <= :toMs
         ORDER BY startTimestamp ASC
     """)
-    suspend fun getProgramsBetween(streamIds: List<Int>, serverIndex: Int, nowMs: Long, toMs: Long): List<EpgEntity>
+    suspend fun getProgramsBetweenRaw(streamIds: List<Int>, serverIndex: Int, nowMs: Long, toMs: Long): List<EpgEntity>
+    suspend fun getProgramsBetween(streamIds: List<Int>, serverIndex: Int, nowMs: Long, toMs: Long): List<EpgEntity> = rereadIfTorn { getProgramsBetweenRaw(streamIds, serverIndex, nowMs, toMs) }
     @Query("SELECT DISTINCT streamId FROM epg_entries WHERE serverIndex = :serverIndex")
     suspend fun getStreamIdsWithEpg(serverIndex: Int = -1): List<Int>
     // Channels whose guide still runs at [untilMs] (stop times are stored in seconds or ms).
@@ -661,7 +666,8 @@ interface EpgDao {
     """)
     suspend fun getStreamIdsWithEpgUntil(untilMs: Long, serverIndex: Int = -1): List<Int>
     @Query("SELECT * FROM epg_entries WHERE serverIndex = :serverIndex AND startTimestamp <= :nowMs AND stopTimestamp >= :nowMs")
-    suspend fun getCurrentlyAiring(nowMs: Long, serverIndex: Int = -1): List<EpgEntity>
+    suspend fun getCurrentlyAiringRaw(nowMs: Long, serverIndex: Int): List<EpgEntity>
+    suspend fun getCurrentlyAiring(nowMs: Long, serverIndex: Int = -1): List<EpgEntity> = rereadIfTorn { getCurrentlyAiringRaw(nowMs, serverIndex) }
     @Query("SELECT MIN(startTimestamp) FROM epg_entries WHERE serverIndex = :serverIndex")
     suspend fun getOldestEpgStartTimestamp(serverIndex: Int = -1): Long?
     @Query("SELECT MAX(stopTimestamp) FROM epg_entries WHERE serverIndex = :serverIndex")
@@ -1042,7 +1048,8 @@ interface MergedChannelDao {
     // provider's full channel list (getByServerAndCategory requires a specific/null category,
     // not "any category").
     @Query("SELECT * FROM merged_channels WHERE serverIndex = :serverIndex")
-    suspend fun getAllForServer(serverIndex: Int): List<MergedChannelEntity>
+    suspend fun getAllForServerRaw(serverIndex: Int): List<MergedChannelEntity>
+    suspend fun getAllForServer(serverIndex: Int): List<MergedChannelEntity> = rereadIfTorn { getAllForServerRaw(serverIndex) }
 
     @Query("SELECT categoryId, categoryName, COUNT(*) as channelCount FROM merged_channels WHERE serverIndex = :serverIndex AND isHidden = 0 GROUP BY categoryId, categoryName ORDER BY categoryName")
     fun getCategorySummaries(serverIndex: Int): Flow<List<MergedCategorySummary>>
@@ -1095,7 +1102,8 @@ interface MergedChannelDao {
     // FavoriteFolderEntity rows (shared folder names) so "the way favorites work for the
     // primary provider" applies here too, just scoped to this table.
     @Query("SELECT serverIndex, streamId, isFavorite, favoriteFolderId, manualGenre FROM merged_channels")
-    suspend fun getUserData(): List<MergedChannelUserData>
+    suspend fun getUserDataRaw(): List<MergedChannelUserData>
+    suspend fun getUserData(): List<MergedChannelUserData> = rereadIfTorn { getUserDataRaw() }
     @Query("SELECT * FROM merged_channels WHERE isFavorite = 1 AND isHidden = 0 ORDER BY favOrder ASC, name ASC")
     fun getAllFavorites(): Flow<List<MergedChannelEntity>>
     @Query("SELECT * FROM merged_channels WHERE isFavorite = 1 AND favoriteFolderId = :folderId AND isHidden = 0 ORDER BY favOrder ASC, name ASC")
@@ -1152,7 +1160,8 @@ interface MergedVodDao {
     fun getServerSummaries(): Flow<List<MergedVodServerSummary>>
 
     @Query("SELECT * FROM merged_vod WHERE serverIndex = :serverIndex")
-    suspend fun getAllForServer(serverIndex: Int): List<MergedVodEntity>
+    suspend fun getAllForServerRaw(serverIndex: Int): List<MergedVodEntity>
+    suspend fun getAllForServer(serverIndex: Int): List<MergedVodEntity> = rereadIfTorn { getAllForServerRaw(serverIndex) }
 
     @Query("SELECT categoryId, categoryName, COUNT(*) as vodCount FROM merged_vod WHERE serverIndex = :serverIndex GROUP BY categoryId, categoryName ORDER BY categoryName")
     fun getCategorySummaries(serverIndex: Int): Flow<List<MergedVodCategorySummary>>
@@ -1205,7 +1214,8 @@ interface MergedVodDao {
     suspend fun getCategoryNames(): List<String?>
 
     @Query("SELECT serverIndex, streamId, isFavorite, favoriteFolderId, watchedMs, durationMs, isHidden FROM merged_vod")
-    suspend fun getUserData(): List<MergedVodUserData>
+    suspend fun getUserDataRaw(): List<MergedVodUserData>
+    suspend fun getUserData(): List<MergedVodUserData> = rereadIfTorn { getUserDataRaw() }
     @Query("SELECT * FROM merged_vod WHERE isFavorite = 1 AND isHidden = 0 ORDER BY name ASC")
     fun getAllFavorites(): Flow<List<MergedVodEntity>>
     // Concierge: other providers' movies started or watched, and their favorites.
@@ -1264,7 +1274,8 @@ interface MergedSeriesDao {
     fun getServerSummaries(): Flow<List<MergedSeriesServerSummary>>
 
     @Query("SELECT * FROM merged_series WHERE serverIndex = :serverIndex")
-    suspend fun getAllForServer(serverIndex: Int): List<MergedSeriesEntity>
+    suspend fun getAllForServerRaw(serverIndex: Int): List<MergedSeriesEntity>
+    suspend fun getAllForServer(serverIndex: Int): List<MergedSeriesEntity> = rereadIfTorn { getAllForServerRaw(serverIndex) }
 
     @Query("SELECT categoryId, categoryName, COUNT(*) as seriesCount FROM merged_series WHERE serverIndex = :serverIndex GROUP BY categoryId, categoryName ORDER BY categoryName")
     fun getCategorySummaries(serverIndex: Int): Flow<List<MergedSeriesCategorySummary>>
@@ -1297,7 +1308,8 @@ interface MergedSeriesDao {
     fun search(query: String): Flow<List<MergedSeriesEntity>>
 
     @Query("SELECT serverIndex, seriesId, isFavorite, favoriteFolderId, isHidden FROM merged_series")
-    suspend fun getUserData(): List<MergedSeriesUserData>
+    suspend fun getUserDataRaw(): List<MergedSeriesUserData>
+    suspend fun getUserData(): List<MergedSeriesUserData> = rereadIfTorn { getUserDataRaw() }
     @Query("SELECT * FROM merged_series WHERE isFavorite = 1 AND isHidden = 0 ORDER BY name ASC")
     fun getAllFavorites(): Flow<List<MergedSeriesEntity>>
     // Concierge: shown series a page at a time.

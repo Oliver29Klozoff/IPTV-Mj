@@ -26,11 +26,25 @@ object CinePhone {
         // Not the car ui mode: a phone is in it too while it navigates.
         val television = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
         if (television || context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) return false
-        val display = (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY) ?: return false
-        val size = Point()
-        @Suppress("DEPRECATION") display.getRealSize(size)
-        val turned = display.rotation == Surface.ROTATION_90 || display.rotation == Surface.ROTATION_270
-        return if (turned) size.x >= size.y else size.y >= size.x
+        return tallByNature(context) ?: (context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE)
+    }
+
+    /**
+     * Null: the device won't say. The app's own context is asked, never the screen's: this runs in
+     * attachBaseContext, where a service made for the screen asks it back before it can answer
+     * (v8.64 crashed there each time MKTV opened).
+     */
+    private fun tallByNature(context: Context): Boolean? = try {
+        (context.applicationContext?.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)?.let { display ->
+            val size = Point()
+            @Suppress("DEPRECATION") display.getRealSize(size)
+            val turned = display.rotation == Surface.ROTATION_90 || display.rotation == Surface.ROTATION_270
+            if (size.x == 0 || size.y == 0) null else if (turned) size.x >= size.y else size.y >= size.x
+        }
+    } catch (e: Exception) {
+        // A look is never worth not opening for.
+        android.util.Log.w("CinePhone", "Screen shape unknown", e)
+        null
     }
 
     /** [context]'s screen was built for a phone in Cinematic. */
@@ -43,14 +57,15 @@ object CinePhone {
         insets
     }
 
-    private var made: Pair<java.lang.ref.WeakReference<Context>, CineStyle>? = null
+    // Held loosely: a style knows its screen, and kept here it kept the last screen closed in memory.
+    private var made = java.lang.ref.WeakReference<CineStyle>(null)
 
     /** The profile's colours for [context]'s screen; the same one again until they change (rows ask often). */
     fun style(context: Context): CineStyle {
         val prefs = com.iptvapp.data.local.PreferencesManager(context.applicationContext ?: context)
         val theme = prefs.baseThemeNow()
         val accent = com.iptvapp.util.RackAccent.now(prefs)
-        made?.let { (of, s) -> if (of.get() === context && s.theme == theme && s.accent == accent) return s }
-        return CineStyle(context, theme, accent).also { made = java.lang.ref.WeakReference(context) to it }
+        made.get()?.let { s -> if (s.context === context && s.theme == theme && s.accent == accent) return s }
+        return CineStyle(context, theme, accent).also { made = java.lang.ref.WeakReference(it) }
     }
 }

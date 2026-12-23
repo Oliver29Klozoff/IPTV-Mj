@@ -43,6 +43,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -126,6 +128,14 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     // fixed on phone in HomeActivity).
     private var currentMiniIsVod: Boolean = false
     private var miniRetryCount: Int = 0
+    /** Tells new trouble from the same trouble going on, so its five attempts do run out, and only then. */
+    private val miniSteady = com.iptvapp.ui.player.SteadyPlay()
+
+    /** Something else is opened, or the person asked again: all its attempts again. */
+    private fun freshMini() {
+        miniRetryCount = 0
+        miniSteady.reset()
+    }
     /** The same outage wait as the full player: nothing scored, resumed once (see OfflineWaiter). */
     private val miniWaiter by lazy {
         com.iptvapp.ui.player.OfflineWaiter(
@@ -139,7 +149,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             },
             hide = { miniWaitTold = false },
             probe = { replayMiniAfterOutage() },
-            resume = { miniRetryCount = 0; replayMiniAfterOutage() },
+            resume = { freshMini(); replayMiniAfterOutage() },
         )
     }
     private var miniWaitTold = false
@@ -172,7 +182,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (currentMiniUrl.isEmpty() || miniHiddenOnHome()) return@restart false
             miniPlayJob?.cancel()
             miniWaiter.end()
-            miniRetryCount = 0
+            freshMini()
             // A finished video stays finished: nothing to restart, so say the player couldn't.
             if (currentMiniIsVod && p.playbackState == Player.STATE_ENDED) return@restart false
             if (currentMiniIsVod && p.mediaItemCount > 0) {
@@ -360,6 +370,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
     }
 
+    /** The movie in the small player was paused when this screen was left, or came back so from full screen: it stays so. */
+    private var miniMoviePaused = false
+
     private val playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val sid = result.data?.getIntExtra("stream_id", -1) ?: -1
@@ -370,12 +383,23 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 currentMiniServerIndex = -1
                 currentMiniUrl = url
                 currentMiniTitle = title
-                currentMiniIsVod = false
+                val movie = result.data?.getBooleanExtra("is_vod", false) == true
+                currentMiniIsVod = movie
+                freshMini()
                 binding.tvTvChannelName.text = title
                 com.iptvapp.remote.RemoteControlServer.nowPlaying = title
-                startMini(url)
-                lifecycleScope.launch { refreshMiniEpg(sid) }
-                startEpgRefreshLoop(sid)
+                if (movie) {
+                    // On where it was left, and still paused if it was. It has no guide.
+                    epgRefreshJob?.cancel()
+                    binding.tvTvEpg.text = ""
+                    binding.tvEpgProgress.visibility = View.GONE
+                    miniMoviePaused = result.data?.getBooleanExtra("paused", false) == true
+                    startMini(url, result.data?.getLongExtra("position_ms", 0L) ?: 0L, play = !miniMoviePaused)
+                } else {
+                    startMini(url)
+                    lifecycleScope.launch { refreshMiniEpg(sid) }
+                    startEpgRefreshLoop(sid)
+                }
             }
         }
     }
@@ -1123,11 +1147,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             miniPlayer?.prepare()
             miniPlayer?.playWhenReady = true
         } else if (miniPlayer?.isPlaying == false) {
-            if (miniPlayer?.playbackState == Player.STATE_IDLE) {
-                miniPlayer?.setMediaItem(MediaItem.fromUri(currentMiniUrl))
-                miniPlayer?.prepare()
-            }
-            miniPlayer?.play()
+            // A movie, where it was (it used to start over after every other screen).
+            if (!miniMoviePaused) resumeMini()
         }
         miniKeptPlaying = false
         val clockFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
@@ -1162,6 +1183,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (!isChangingConfigurations) {
             // Same as the phone home screen: a live channel is stopped (decoder and provider
             // connection released; onResume re-prepares it at the live edge), VOD pauses in place.
+            miniMoviePaused = currentMiniIsVod && miniPlayer?.playWhenReady == false
             if (currentMiniIsVod) {
                 miniPlayer?.pause()
             } else {
@@ -1197,7 +1219,11 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                 override fun onPlaybackStateChanged(state: Int) {
                     binding.tvMiniPlayerProgress.visibility =
                         if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
-                    if (state == Player.STATE_READY) { miniRetryCount = 0; miniWaiter.end(); miniAccountInUseNoticeUrl = "" }
+                    val clock = android.os.SystemClock.elapsedRealtime()
+                    if (state == Player.STATE_READY) { miniSteady.onReady(clock); miniWaiter.end(); miniAccountInUseNoticeUrl = "" }
+                    else miniSteady.onNotReady(clock)
+                    // The provider closed a live stream without an error: the picture just stood still.
+                    if (state == Player.STATE_ENDED && !currentMiniIsVod) retryMini()
                 }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                     com.iptvapp.IptvApplication.logPlaybackEvent(
@@ -1220,12 +1246,18 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                         miniWaiter.enter()
                         return
                     }
-                    if (miniRetryCount >= 5 || currentMiniUrl.isEmpty()) return
+                    retryMini()
+                }
+
+                private fun retryMini() {
+                    if (currentMiniUrl.isEmpty()) return
+                    if (miniSteady.onTrouble(android.os.SystemClock.elapsedRealtime())) miniRetryCount = 0
+                    if (miniRetryCount >= 5) return
                     miniRetryCount++
                     miniPlayJob?.cancel()
                     miniPlayJob = lifecycleScope.launch {
                         delay(3000L)
-                        startMini(currentMiniUrl)
+                        reopenMini()
                     }
                 }
             })
@@ -1272,6 +1304,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private fun playInMiniPlayer(channel: ChannelEntity) {
         miniPlayJob?.cancel()
         miniWaiter.end()
+        freshMini()
         miniPlayJob = lifecycleScope.launch {
             // Substituted inside this job, so whoever awaits miniPlayJob (reminder tunes) waits for
             // the channel that actually plays.
@@ -1383,13 +1416,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                             if (viewModel.selectedMergedServerIndex == null) {
                                 viewModel.selectMergedServer(cat.categoryId.toInt())
                                 categoryAdapter.submitList(emptyList())
-                                lifecycleScope.launch {
-                                    viewModel.mergedCategories.collect { cats ->
-                                        if (viewModel.selectedMergedServerIndex != null) {
-                                            categoryAdapter.submitList(mergedCategoriesToSynthetic(cats))
-                                        }
-                                    }
-                                }
+                                followFolders(viewModel.mergedCategories, ProvidersMode.CHANNELS, { viewModel.selectedMergedServerIndex != null }, ::mergedCategoriesToSynthetic)
                                 showCategoryPanel("PROVIDERS")
                                 showChannels = false
                             } else {
@@ -1402,13 +1429,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                             if (viewModel.selectedMergedVodServerIndex == null) {
                                 viewModel.selectMergedVodServer(cat.categoryId.toInt())
                                 categoryAdapter.submitList(emptyList())
-                                lifecycleScope.launch {
-                                    viewModel.mergedVodCategories.collect { cats ->
-                                        if (viewModel.selectedMergedVodServerIndex != null) {
-                                            categoryAdapter.submitList(mergedVodCategoriesToSynthetic(cats))
-                                        }
-                                    }
-                                }
+                                followFolders(viewModel.mergedVodCategories, ProvidersMode.MOVIES, { viewModel.selectedMergedVodServerIndex != null }, ::mergedVodCategoriesToSynthetic)
                                 showCategoryPanel("MOVIES")
                                 showChannels = false
                             } else {
@@ -1421,13 +1442,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                             if (viewModel.selectedMergedSeriesServerIndex == null) {
                                 viewModel.selectMergedSeriesServer(cat.categoryId.toInt())
                                 categoryAdapter.submitList(emptyList())
-                                lifecycleScope.launch {
-                                    viewModel.mergedSeriesCategories.collect { cats ->
-                                        if (viewModel.selectedMergedSeriesServerIndex != null) {
-                                            categoryAdapter.submitList(mergedSeriesCategoriesToSynthetic(cats))
-                                        }
-                                    }
-                                }
+                                followFolders(viewModel.mergedSeriesCategories, ProvidersMode.SERIES, { viewModel.selectedMergedSeriesServerIndex != null }, ::mergedSeriesCategoriesToSynthetic)
                                 showCategoryPanel("SERIES")
                                 showChannels = false
                             } else {
@@ -1776,6 +1791,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     currentMiniStreamId = vod.streamId
                     currentMiniServerIndex = -1
                     currentMiniIsVod = true
+                    miniPlayJob?.cancel()
+                    freshMini()
                     binding.tvTvChannelName.text = vod.name
                     startMini(url)
                 }
@@ -2361,19 +2378,28 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
      * Loads [url] into the mini player and plays it, or, while Home hides the player, only loads
      * it (no decoder, no provider connection) until the picture comes back.
      */
-    private fun startMini(url: String) {
+    /** [atMs]: where a movie goes on from. */
+    private fun startMini(url: String, atMs: Long = 0L, play: Boolean = true) {
         val player = miniPlayer ?: return
         cineSections?.playing(true)
+        fun load() = MediaItem.fromUri(url).let { if (atMs > 0L) player.setMediaItem(it, atMs) else player.setMediaItem(it) }
         if (miniHiddenOnHome() || fullScreenStartPending) {
             player.stop()
-            player.setMediaItem(MediaItem.fromUri(url))
+            load()
             // A Full-Screen Live TV start opens it in the player instead (finishFullScreenStart).
             if (miniHiddenOnHome()) miniHeldForHome = true
             return
         }
-        player.setMediaItem(MediaItem.fromUri(url))
+        load()
         player.prepare()
-        player.playWhenReady = true
+        player.playWhenReady = play
+    }
+
+    /** After trouble: a movie carries on where it was, a channel from its live edge. */
+    private fun reopenMini() {
+        val player = miniPlayer ?: return
+        if (currentMiniIsVod && player.mediaItemCount > 0 && !miniHiddenOnHome() && !fullScreenStartPending) player.prepare()
+        else startMini(currentMiniUrl)
     }
 
     /** Plays what the mini player holds again: a stopped live channel from its live edge, a video where it was. */
@@ -3554,6 +3580,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
     }
 
+    /** Waits for the playing channel to be in its list, goes to it, and is done. */
+    private var jumpJob: kotlinx.coroutines.Job? = null
+
     private fun jumpToPlayingMergedChannelInProviders(channel: com.iptvapp.data.local.entities.MergedChannelEntity) {
         setContentAdapter(mergedChannelAdapter, isGrid = false)
         viewModel.selectMergedServer(channel.serverIndex)
@@ -3575,18 +3604,27 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // resubmitting the provider list here, a later Left/Back into the category panel would
         // show whatever unrelated list happened to be loaded last, not the provider picker.
         binding.tvRvCategories.adapter = categoryAdapter
+        foldersJob?.cancel()
         categoryAdapter.submitList(mergedServersToSynthetic(viewModel.mergedServers.value))
-        var scrolled = false
-        lifecycleScope.launch {
-            viewModel.mergedChannels.collect { list ->
-                if (scrolled || viewModel.selectedMergedServerIndex != channel.serverIndex) return@collect
+        jumpJob?.cancel()
+        jumpJob = lifecycleScope.launch {
+            viewModel.mergedChannels.takeWhile { list ->
+                if (viewModel.selectedMergedServerIndex != channel.serverIndex) return@takeWhile true
                 mergedChannelAdapter.submitList(list)
                 val pos = list.indexOfFirst { it.streamId == channel.streamId }
-                if (pos >= 0) {
-                    scrolled = true
-                    focusAdapterPositionRetrying(binding.tvRvContent, pos)
-                }
-            }
+                if (pos >= 0) focusAdapterPositionRetrying(binding.tvRvContent, pos)
+                pos < 0
+            }.collect()
+        }
+    }
+
+    /** Fills the shared folder list from [folders] for as long as it shows [mode]. One at a time: each
+     * visit to a provider used to leave its own listener behind, all of them filling the same list. */
+    private var foldersJob: kotlinx.coroutines.Job? = null
+    private fun <T> followFolders(folders: kotlinx.coroutines.flow.Flow<List<T>>, mode: ProvidersMode, showing: () -> Boolean, rows: (List<T>) -> List<CategoryEntity>) {
+        foldersJob?.cancel()
+        foldersJob = lifecycleScope.launch {
+            folders.collect { if (currentSection == Section.PROVIDERS && providersMode == mode && showing()) categoryAdapter.submitList(rows(it)) }
         }
     }
 
@@ -3603,26 +3641,14 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         // the "jumps to the back button" bug. Collecting the flow (like showMergedChannelsPanel
         // effectively gets for free from loadAll()'s always-running collector) instead of a
         // one-shot snapshot fixes it at the source.
-        lifecycleScope.launch {
-            viewModel.mergedVodServers.collect { servers ->
-                if (viewModel.selectedMergedVodServerIndex == null && currentSection == Section.PROVIDERS && providersMode == ProvidersMode.MOVIES) {
-                    categoryAdapter.submitList(mergedVodServersToSynthetic(servers))
-                }
-            }
-        }
+        followFolders(viewModel.mergedVodServers, ProvidersMode.MOVIES, { viewModel.selectedMergedVodServerIndex == null }, ::mergedVodServersToSynthetic)
         showCategoryPanel("MOVIES")
     }
 
     private fun showMergedSeriesPanel() {
         viewModel.resetMergedSeriesSelection()
         setContentAdapter(categoryAdapter, isGrid = false)
-        lifecycleScope.launch {
-            viewModel.mergedSeriesServers.collect { servers ->
-                if (viewModel.selectedMergedSeriesServerIndex == null && currentSection == Section.PROVIDERS && providersMode == ProvidersMode.SERIES) {
-                    categoryAdapter.submitList(mergedSeriesServersToSynthetic(servers))
-                }
-            }
-        }
+        followFolders(viewModel.mergedSeriesServers, ProvidersMode.SERIES, { viewModel.selectedMergedSeriesServerIndex == null }, ::mergedSeriesServersToSynthetic)
         showCategoryPanel("SERIES")
     }
 
@@ -3801,6 +3827,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private fun playMergedChannel(channel: com.iptvapp.data.local.entities.MergedChannelEntity) {
         miniPlayJob?.cancel()
         miniWaiter.end()
+        freshMini()
         miniPlayJob = lifecycleScope.launch {
             try {
                 val url = viewModel.getMergedLiveStreamUrl(channel.serverIndex, channel.streamId)
@@ -5629,11 +5656,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             onFavoriteClick = { similar -> viewModel.toggleChannelFavorite(similar.streamId) }
         )
         rv.adapter = similarAdapter
-        lifecycleScope.launch {
-            viewModel.similarChannels.collect { list ->
-                similarAdapter.submitList(list)
-            }
-        }
+        val list = lifecycleScope.launch { viewModel.similarChannels.collect { similarAdapter.submitList(it) } }
+        dialog.setOnDismissListener { list.cancel() }
         dialog.show()
     }
 
@@ -5853,7 +5877,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         lifecycleScope.launch {
             val epgList = try {
                 viewModel.getUpcomingEpg(channel.streamId)
-            } catch (_: Exception) { emptyList() }
+            } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
 
             if (epgList.isEmpty()) {
                 val options = arrayOf("In 15 minutes", "In 30 minutes", "In 1 hour", "In 2 hours")

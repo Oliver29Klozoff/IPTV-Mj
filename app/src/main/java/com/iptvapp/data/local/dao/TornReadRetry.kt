@@ -25,5 +25,30 @@ internal fun <T> Flow<T>.retryOnTornRead(maxAttempts: Long = 8): Flow<T> = retry
     true
 }
 
-internal fun isTornRead(e: Throwable): Boolean =
-    e is IllegalStateException && e.message?.contains("from CursorWindow") == true
+/** The same for a list that is read once. Inside a transaction nothing can tear, so nothing is read twice. */
+internal suspend fun <T> rereadIfTorn(maxAttempts: Int = 8, read: suspend () -> T): T {
+    for (attempt in 0 until maxAttempts) {
+        try {
+            return read()
+        } catch (e: Exception) {
+            if (!isTornRead(e)) throw e
+            delay(minOf(4_000L, 250L shl attempt))
+        }
+    }
+    return read()
+}
+
+/**
+ * Two ways Android puts it. The second is what newer versions say when the row asked for is no
+ * longer there: "too big", while asking for a row past the last one ("requiredPos=5630,
+ * totalRows=3617"). A row that really is too big is one of the rows there are, and stays an error.
+ */
+internal fun isTornRead(e: Throwable): Boolean {
+    val said = e.message ?: return false
+    if (e is IllegalStateException && "from CursorWindow" in said) return true
+    if (e !is android.database.sqlite.SQLiteException) return false
+    val (asked, rows) = GONE_ROW.find(said)?.destructured ?: return false
+    return asked.toLong() >= rows.toLong()
+}
+
+private val GONE_ROW = Regex("CursorWindow requiredPos=(\\d+), totalRows=(\\d+)")

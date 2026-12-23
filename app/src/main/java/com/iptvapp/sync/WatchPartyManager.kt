@@ -134,8 +134,10 @@ class WatchPartyManager @Inject constructor(
 
     /** Resolves a party code and, if valid/active, adds this device's uid to memberUids. */
     suspend fun joinParty(code: String): WatchPartyState? = withContext(Dispatchers.IO) {
-        val user = signInIfNeeded()
         val normalized = code.trim().lowercase()
+        // Codes are letters and digits only. Anything else isn't one, and a "/" would even throw.
+        if (normalized.isEmpty() || normalized.any { it !in 'a'..'z' && it !in '0'..'9' }) return@withContext null
+        val user = signInIfNeeded()
         val doc = parties.document(normalized).get().await()
         if (!doc.exists()) return@withContext null
         if (doc.getBoolean("active") != true) return@withContext null

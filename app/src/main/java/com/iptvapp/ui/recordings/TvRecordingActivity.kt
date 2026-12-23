@@ -694,7 +694,7 @@ class TvRecordingActivity : com.iptvapp.ui.MktvActivity() {
             // Most Xtream plans allow only one simultaneous stream, so two recordings
             // scheduled at overlapping times will very likely just fail each other silently —
             // worth a heads-up before committing, same check as the phone scheduler.
-            val overlapping = try { repository.getOverlappingRecordings(startMs, durationMs) } catch (_: Exception) { emptyList() }
+            val overlapping = try { repository.getOverlappingRecordings(startMs, durationMs) } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
             if (overlapping.isNotEmpty()) {
                 val names = overlapping.joinToString(", ") { it.channelName }
                 val proceed = kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
@@ -712,33 +712,37 @@ class TvRecordingActivity : com.iptvapp.ui.MktvActivity() {
                 }
                 if (!proceed) return@launch
             }
-            try {
-                val streamUrl = repository.getLiveStreamUrlForRecording(channel.streamId)
-                val outputTarget = createOutputTarget(channel, startMs)
-                val programTitle = try {
-                    database.epgDao().getNowPlaying(channel.streamId)?.title
-                } catch (_: Exception) { null }
+            // Asked for and agreed to: saved with its alarm even if this screen is closed meanwhile.
+            // Cut off between the two, it stayed in the list as scheduled and never started.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                try {
+                    val streamUrl = repository.getLiveStreamUrlForRecording(channel.streamId)
+                    val outputTarget = createOutputTarget(channel, startMs)
+                    val programTitle = try {
+                        database.epgDao().getNowPlaying(channel.streamId)?.title
+                    } catch (_: Exception) { null }
 
-                val recording = RecordingEntity(
-                    streamId = channel.streamId,
-                    channelName = channel.name,
-                    scheduledStartMs = startMs,
-                    durationMs = durationMs,
-                    outputPath = outputTarget,
-                    programTitle = programTitle
-                )
-                val id = database.recordingDao().insert(recording).toInt()
-                com.iptvapp.service.RecordingUrls.put(applicationContext, id, streamUrl)
-                scheduleAlarm(id, startMs)
+                    val recording = RecordingEntity(
+                        streamId = channel.streamId,
+                        channelName = channel.name,
+                        scheduledStartMs = startMs,
+                        durationMs = durationMs,
+                        outputPath = outputTarget,
+                        programTitle = programTitle
+                    )
+                    val id = database.recordingDao().insert(recording).toInt()
+                    com.iptvapp.service.RecordingUrls.put(applicationContext, id, streamUrl)
+                    scheduleAlarm(id, startMs)
 
-                Toast.makeText(
-                    this@TvRecordingActivity,
-                    "Scheduled: ${channel.name} at ${dateFmt.format(Date(startMs))}",
-                    Toast.LENGTH_LONG
-                ).show()
-                showStep(Step.LIST)
-            } catch (e: Exception) {
-                Toast.makeText(this@TvRecordingActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this@TvRecordingActivity,
+                        "Scheduled: ${channel.name} at ${dateFmt.format(Date(startMs))}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    showStep(Step.LIST)
+                } catch (e: Exception) {
+                    Toast.makeText(this@TvRecordingActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -752,7 +756,7 @@ class TvRecordingActivity : com.iptvapp.ui.MktvActivity() {
         val durationMs = requestedDurationMs + PRE_ROLL_MS + POST_ROLL_MS
         lifecycleScope.launch {
             if (!confirmNoLiveConflict(channel.serverIndex)) return@launch
-            val overlapping = try { repository.getOverlappingRecordings(startMs, durationMs) } catch (_: Exception) { emptyList() }
+            val overlapping = try { repository.getOverlappingRecordings(startMs, durationMs) } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
             if (overlapping.isNotEmpty()) {
                 val names = overlapping.joinToString(", ") { it.channelName }
                 val proceed = kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
@@ -770,34 +774,38 @@ class TvRecordingActivity : com.iptvapp.ui.MktvActivity() {
                 }
                 if (!proceed) return@launch
             }
-            try {
-                val streamUrl = repository.getMergedLiveStreamUrlForRecording(channel.serverIndex, channel.streamId)
-                val outputTarget = createOutputTarget(channel.name, startMs)
-                val programTitle = try {
-                    database.epgDao().getNowPlaying(channel.streamId, channel.serverIndex)?.title
-                } catch (_: Exception) { null }
+            // Asked for and agreed to: saved with its alarm even if this screen is closed meanwhile.
+            // Cut off between the two, it stayed in the list as scheduled and never started.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                try {
+                    val streamUrl = repository.getMergedLiveStreamUrlForRecording(channel.serverIndex, channel.streamId)
+                    val outputTarget = createOutputTarget(channel.name, startMs)
+                    val programTitle = try {
+                        database.epgDao().getNowPlaying(channel.streamId, channel.serverIndex)?.title
+                    } catch (_: Exception) { null }
 
-                val recording = RecordingEntity(
-                    streamId = channel.streamId,
-                    serverIndex = channel.serverIndex,
-                    channelName = channel.name,
-                    scheduledStartMs = startMs,
-                    durationMs = durationMs,
-                    outputPath = outputTarget,
-                    programTitle = programTitle
-                )
-                val id = database.recordingDao().insert(recording).toInt()
-                com.iptvapp.service.RecordingUrls.put(applicationContext, id, streamUrl)
-                scheduleAlarm(id, startMs)
+                    val recording = RecordingEntity(
+                        streamId = channel.streamId,
+                        serverIndex = channel.serverIndex,
+                        channelName = channel.name,
+                        scheduledStartMs = startMs,
+                        durationMs = durationMs,
+                        outputPath = outputTarget,
+                        programTitle = programTitle
+                    )
+                    val id = database.recordingDao().insert(recording).toInt()
+                    com.iptvapp.service.RecordingUrls.put(applicationContext, id, streamUrl)
+                    scheduleAlarm(id, startMs)
 
-                Toast.makeText(
-                    this@TvRecordingActivity,
-                    "Scheduled: ${channel.name} at ${dateFmt.format(Date(startMs))}",
-                    Toast.LENGTH_LONG
-                ).show()
-                showStep(Step.LIST)
-            } catch (e: Exception) {
-                Toast.makeText(this@TvRecordingActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(
+                        this@TvRecordingActivity,
+                        "Scheduled: ${channel.name} at ${dateFmt.format(Date(startMs))}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    showStep(Step.LIST)
+                } catch (e: Exception) {
+                    Toast.makeText(this@TvRecordingActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

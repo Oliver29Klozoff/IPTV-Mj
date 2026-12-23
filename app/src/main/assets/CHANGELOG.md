@@ -1,5 +1,27 @@
 # IPTV App - Changelog
 
+## v8.66
+
+Stability: 22 problems found and fixed. Nothing new to learn, and none of your settings change.
+
+- **4K on TV sticks and boxes:** a high-quality channel or movie could use up all of MKTV's memory and close it. It now keeps to what the device has.
+- **Your guide refreshes by itself again:** on Android 12 and newer, the automatic refresh was refused whenever MKTV wasn't open. Refreshes that overlap also download the guide once, not two or three times.
+- **Movies keep their place:** after Back from full screen, a short connection problem, or a switch to another provider's copy, a movie carries on where it was. It used to start over.
+- **Paused stays paused:** a paused movie no longer starts by itself after a network change or another app.
+- **Fewer endless reconnects:** a stream that opens and breaks right away gives up, or tries another provider, instead of reconnecting forever. The small player also reopens a channel that the provider cut off.
+- **Recordings:** one you schedule always gets its alarm, even if you leave the screen straight away.
+- **No more closing by itself when:**
+  - you choose a file on Fire TV, which has no file app (it now says so)
+  - you leave Movie Channels while it loads
+  - you drag a favorite with sequential channel numbers on
+  - you cast to a scanned code or join a Watch Party without internet
+  - a list is read while your channels or guide are refreshing
+- **Providers on phones:** going back to the list of providers no longer leaves it empty.
+
+## v8.65
+
+- **Fixed:** with Cinematic turned on, v8.64 closed as soon as it opened on phones and car boxes. Nothing you saved was lost.
+
 ## v8.64
 
 Cinematic, made for phones.

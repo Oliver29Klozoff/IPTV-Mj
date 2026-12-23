@@ -294,8 +294,8 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
             if (open) binding.btnImportM3u.requestFocus()
         }
         binding.btnImportM3u.setOnClickListener { showM3uUrlDialog() }
-        binding.btnImportM3uFile.setOnClickListener { m3uFileLauncher.launch(arrayOf("*/*", "text/*", "audio/x-mpegurl")) }
-        binding.btnRestoreFromBackup.setOnClickListener { restoreFromBackupLauncher.launch(arrayOf("*/*")) }
+        binding.btnImportM3uFile.setOnClickListener { com.iptvapp.util.FilePicker.open(this, m3uFileLauncher, arrayOf("*/*", "text/*", "audio/x-mpegurl"), "Use the playlist's web address instead.") }
+        binding.btnRestoreFromBackup.setOnClickListener { com.iptvapp.util.FilePicker.open(this, restoreFromBackupLauncher, arrayOf("*/*")) }
         binding.btnReceiveCast.setOnClickListener { showReceiveCastDialog() }
         binding.btnHelp.setOnClickListener { showHelp() }
         // Favorites, look and layout from another MKTV; the TV provider login is still entered here.

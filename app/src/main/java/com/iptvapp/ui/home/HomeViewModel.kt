@@ -2505,22 +2505,26 @@ class HomeViewModel @Inject constructor(
             val mergedFavorites = repository.getMergedAllFavorites().first()
             val serverPairs = mergedFavorites.map { it.serverIndex to it.streamId }
 
-            fun buildRows(
+            // Off the main thread, and each programme looked at once: every channel used to go through
+            // every programme of the guide here, which held a big favorites list's screen up.
+            suspend fun buildRows(
                 epgEntries: List<com.iptvapp.data.local.entities.EpgEntity>,
                 mergedEpgEntries: List<com.iptvapp.data.local.entities.EpgEntity>
-            ): List<GuideRow> {
+            ): List<GuideRow> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val own = epgEntries.groupBy { it.streamId }
+                val others = mergedEpgEntries.groupBy { it.serverIndex to it.streamId }
                 val primaryRows = allChannels
-                    .map { ch -> GuideRow(channel = ch, programs = epgEntries.filter { it.streamId == ch.streamId }) }
+                    .map { ch -> GuideRow(channel = ch, programs = own[ch.streamId].orEmpty()) }
                     .filter { it.programs.isNotEmpty() }
                 val mergedRows = mergedFavorites
                     .map { ch ->
                         GuideRow(
                             mergedChannel = ch,
-                            programs = mergedEpgEntries.filter { it.serverIndex == ch.serverIndex && it.streamId == ch.streamId }
+                            programs = others[ch.serverIndex to ch.streamId].orEmpty()
                         )
                     }
                     .filter { it.programs.isNotEmpty() }
-                return primaryRows + mergedRows
+                primaryRows + mergedRows
             }
 
             // Show whatever is cached in the DB immediately — no spinner
