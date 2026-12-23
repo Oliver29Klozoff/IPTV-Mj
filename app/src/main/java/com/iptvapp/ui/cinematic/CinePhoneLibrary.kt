@@ -41,7 +41,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -243,7 +242,7 @@ class CinePhoneLibrary(
             cats.filter { genre in GenreBuckets.bucketsFor(listOf(it.categoryName)) }.flatMap { repository.movieRow(it.categoryId, GENRE_MOST) }.distinctBy { it.streamId }
         }
         id.startsWith(CATEGORY) -> repository.moviesIn(id.removePrefix(CATEGORY))
-        else -> flowOf(emptyList())
+        else -> repository.getAllVod()
     }
 
     private fun pick(id: String, all: List<SeriesEntity>, seen: Set<Int>): List<SeriesEntity> = when {

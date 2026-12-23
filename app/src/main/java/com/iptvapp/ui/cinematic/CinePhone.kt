@@ -1,6 +1,8 @@
 package com.iptvapp.ui.cinematic
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.view.Display
@@ -21,6 +23,9 @@ object CinePhone {
      */
     fun isPhone(context: Context): Boolean {
         if (context.isLargeScreenDevice() || CarBoxPairing.isEnabled(context)) return false
+        // Not the car ui mode: a phone is in it too while it navigates.
+        val television = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+        if (television || context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)) return false
         val display = (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY) ?: return false
         val size = Point()
         @Suppress("DEPRECATION") display.getRealSize(size)

@@ -74,6 +74,10 @@ class CinePhoneTest {
         org.robolectric.RuntimeEnvironment.setQualifiers("w853dp-h480dp-land-hdpi")
         PhoneTour.turn(android.view.Surface.ROTATION_0)
         assertFalse("a car box's screen is wide", CinePhone.isPhone(app))
+        org.robolectric.RuntimeEnvironment.setQualifiers("w960dp-h540dp-land-television-xhdpi-notouch-dpad")
+        PhoneTour.turn(android.view.Surface.ROTATION_90)
+        assertFalse("a TV is no phone, whichever way its picture is turned", CinePhone.isPhone(app))
+        org.robolectric.RuntimeEnvironment.setQualifiers("+normal")
         PhoneTour.become("phone")
         CarBoxPairing.setEnabled(app, true)
         try { assertFalse("said to be a car box", CinePhone.isPhone(app)) } finally { CarBoxPairing.setEnabled(app, false) }
@@ -334,6 +338,21 @@ class CinePhoneTest {
         back(a)
         assertEquals("back to the rows", listOf("Movies", "Series"), a.titles)
         assertFalse(a.v(R.id.btnVodSort).isShown)
+        // All of them: a list to pick from, never an empty wall.
+        a.list.text("All categories")!!.performClick()
+        settle(10)
+        val sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(sheet.isShowing)
+        assertEquals("still the rows behind it", listOf("Movies", "Series"), a.titles)
+        val decor = sheet.window!!.decorView
+        decor.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, 1080, 2340)
+        decor.text("US| Drama")!!.let { row -> generateSequence(row) { it.parent as? View }.first { it.hasOnClickListeners() }.performClick() }
+        settle(30)
+        assertFalse(sheet.isShowing)
+        assertEquals(listOf("US| Drama"), a.titles)
+        assertEquals(4, a.list.adapter!!.itemCount)
+        back(a)
         // Series, from the title beside it.
         a.v(R.id.cineTitles).text("Series")!!.performClick()
         settle(30)
