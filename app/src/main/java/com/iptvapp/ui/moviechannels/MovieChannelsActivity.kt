@@ -391,7 +391,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                     if (held == null) showLoading()
                     job?.cancel()
                     job = lifecycleScope.launch {
-                        val airing = try { movieChannels.airing(channel) } catch (_: Exception) { null }
+                        // Closed meanwhile: there is no row to fill in any more (loading its picture would crash).
+                        val airing = try { movieChannels.airing(channel) } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); null }
                         airings[channel] = airing
                         if (bindingAdapterPosition != RecyclerView.NO_POSITION && channels.getOrNull(bindingAdapterPosition) == channel) {
                             if (airing == null) showNothing(channel) else show(channel, airing)

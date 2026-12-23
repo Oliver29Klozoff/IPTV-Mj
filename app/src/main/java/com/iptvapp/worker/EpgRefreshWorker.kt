@@ -47,6 +47,17 @@ class EpgRefreshWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result {
+        // The automatic refresh has nothing to add to one that is already going.
+        if (inputData.getBoolean(KEY_USE_SAVED_SETTING, false) && going.get() > 0) return Result.success()
+        going.incrementAndGet()
+        try {
+            return refresh()
+        } finally {
+            going.decrementAndGet()
+        }
+    }
+
+    private suspend fun refresh(): Result {
         createNotificationChannel()
 
         // Only the automatic refresh waits (bounded) while the device is under pressure. A refresh the
@@ -60,7 +71,17 @@ class EpgRefreshWorker @AssistedInject constructor(
         val notificationManager =
             appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        setForeground(getForegroundInfo())
+        // Android 12 and later refuse this while MKTV isn't open, which is when the automatic refresh
+        // is due. It threw out of here, so on those devices the guide was never refreshed by itself.
+        // The refresh works without it, within the time Android gives background work.
+        val foreground = try {
+            setForeground(getForegroundInfo())
+            true
+        } catch (e: Exception) {
+            com.iptvapp.util.rethrowIfCancelled(e)
+            Log.i("EpgRefreshWorker", "Refreshing in the background (${e.javaClass.simpleName})")
+            false
+        }
 
         return try {
             db.epgDao().deleteExpiredEpg()
@@ -189,6 +210,9 @@ class EpgRefreshWorker @AssistedInject constructor(
                     .putString(KEY_STATUS, errorText)
                     .build()
             )
+        } finally {
+            // Android takes a foreground service's notification down with it. This one is ours to remove.
+            if (!foreground) runCatching { notificationManager.cancel(NOTIFICATION_ID) }
         }
     }
 
@@ -259,6 +283,9 @@ class EpgRefreshWorker @AssistedInject constructor(
             val have = idsWithEpg()
             return favorites.filter { it.streamId !in have }
         }
+
+        /** Refreshes under way in this process. */
+        private val going = java.util.concurrent.atomic.AtomicInteger()
 
         private const val CHANNEL_ID = "epg_refresh_channel"
         private const val NOTIFICATION_ID = 3001

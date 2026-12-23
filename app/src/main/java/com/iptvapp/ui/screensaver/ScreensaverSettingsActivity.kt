@@ -245,7 +245,7 @@ class ScreensaverSettingsActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun channelsDialog() {
         lifecycleScope.launch {
-            val favs = try { Handoff.deps(this@ScreensaverSettingsActivity).repository().getFavoriteChannels().first().filter { !it.isHidden } } catch (_: Exception) { emptyList() }
+            val favs = try { Handoff.deps(this@ScreensaverSettingsActivity).repository().getFavoriteChannels().first().filter { !it.isHidden } } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
             if (favs.isEmpty()) { Toast.makeText(this@ScreensaverSettingsActivity, "You have no favorite channels yet.", Toast.LENGTH_LONG).show(); return@launch }
             val current = settings.channels.toSet()
             pickMany("Up to ${ScreensaverSettings.MAX_CHANNELS} channels (none = first favorites)", favs.map { it.name }, favs.map { it.streamId in current }) { picked ->

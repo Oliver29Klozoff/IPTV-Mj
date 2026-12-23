@@ -1712,10 +1712,20 @@ class XtreamRepository @Inject constructor(
     // only ever looked at the primary server's own guide. A provider with no EPG of its own
     // (relying entirely on a manual/default source) previously got zero program data despite
     // the source being "configured" in Settings.
-    suspend fun fetchXmltvEpg(): Int = withContext(Dispatchers.IO) {
+    //
+    // Asked for while the same guide is already downloading, it waits for that one ([SharedDownload]).
+    // [again]: after a correction was saved, which a download already under way may not have read.
+    suspend fun fetchXmltvEpg(again: Boolean = false): Int = withContext(Dispatchers.IO) {
         val slot = primaryEpgSources()
-        val sources = slot.filterNot { it.backupOnly }.map { it.url }
         val identity = primaryGuideIdentity()
+        if (again) loadPrimaryGuide(slot, identity)
+        else guideDownloads.of("-1\u0000$identity\u0000" + slot.joinToString("\u0000") { it.url }) { loadPrimaryGuide(slot, identity) }
+    }
+
+    private val guideDownloads = SharedDownload<String>()
+
+    private suspend fun loadPrimaryGuide(slot: List<EpgSlotSource>, identity: String?): Int {
+        val sources = slot.filterNot { it.backupOnly }.map { it.url }
         val channels = db.channelDao().getAllChannels().first().map {
             XmltvLocalChannel(it.streamId, it.name, it.epgChannelId)
         }
@@ -1736,7 +1746,7 @@ class XtreamRepository @Inject constructor(
             onSource = repair.record
         )
         forgetUnusedEpgSources(-1, slot, repair.salt)
-        return@withContext wrote
+        return wrote
     }
 
     // ── EPG Health hooks ───────────────────────────────────────────────
@@ -2002,7 +2012,7 @@ class XtreamRepository @Inject constructor(
 
     /** The normal guide refresh of one slot, for "Restore automatic matching". */
     suspend fun refreshEpgSlot(serverIndex: Int): Int =
-        if (serverIndex == -1) fetchXmltvEpg() else fetchXmltvEpgForMergedServer(serverIndex)
+        if (serverIndex == -1) fetchXmltvEpg(again = true) else fetchXmltvEpgForMergedServer(serverIndex, again = true)
 
 
     fun getEpgForStream(streamId: Int): Flow<List<EpgEntity>> =
@@ -3699,8 +3709,15 @@ class XtreamRepository @Inject constructor(
     /** Bulk XMLTV fetch for one merged/secondary server. The feed is downloaded and matched
      * before anything is deleted, and the delete plus insert commit together. A failed, empty,
      * or unmatched feed leaves this server's existing guide in place. Cancellation propagates.
-     * Any other failure returns 0. */
-    suspend fun fetchXmltvEpgForMergedServer(serverIndex: Int): Int = withContext(Dispatchers.IO) {
+     * Any other failure returns 0. Shared and [again] as in [fetchXmltvEpg]. */
+    suspend fun fetchXmltvEpgForMergedServer(serverIndex: Int, again: Boolean = false): Int {
+        val server = allConfiguredServers().firstOrNull { it.serverIndex == serverIndex }
+        if (again || server == null) return loadMergedGuide(serverIndex)
+        val key = listOf(server.serverIndex, server.serverUrl, server.username, server.epgUrl).joinToString("\u0000")
+        return guideDownloads.of(key) { loadMergedGuide(serverIndex) }
+    }
+
+    private suspend fun loadMergedGuide(serverIndex: Int): Int = withContext(Dispatchers.IO) {
         val tag = "MergedXmltv"
         try {
             val server = allConfiguredServers().firstOrNull { it.serverIndex == serverIndex } ?: run {

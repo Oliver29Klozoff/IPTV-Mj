@@ -125,7 +125,7 @@ class CombinedFavoriteAdapter(
         lastDropPosition = -1
         // Sequential numbers follow the rows to their new places once the drag is over (not
         // during it: rebinding the dragged row mid-gesture fights the drag, as above).
-        val renumber = { if (lcnMode == com.iptvapp.data.channel.LcnMode.SEQUENTIAL) refreshNumbers() }
+        val renumber = { if (lcnMode == com.iptvapp.data.channel.LcnMode.SEQUENTIAL) onceLaidOut(::refreshNumbers) }
         if (dropPosition < 0 || dropPosition >= workingList.size) return renumber()
         val draggedId = workingList[dropPosition].id
         if (reorderSelectedIds.size <= 1 || draggedId !in reorderSelectedIds) return renumber()
@@ -145,7 +145,26 @@ class CombinedFavoriteAdapter(
             else remainder.indexOfFirst { it.id == prevAnchorId }.let { if (it < 0) remainder.size else it + 1 }
         }
         workingList = (remainder.subList(0, insertAt) + group + remainder.subList(insertAt, remainder.size)).toMutableList()
-        notifyDataSetChanged()
+        onceLaidOut(::notifyDataSetChanged)
+    }
+
+    private var list: RecyclerView? = null
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        list = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        super.onDetachedFromRecyclerView(recyclerView)
+        if (list === recyclerView) list = null
+    }
+
+    /** A drag also ends when its row is taken away, which happens in the middle of laying the list
+     * out: Android allows no change to the rows then, so it is made right after. */
+    private fun onceLaidOut(change: () -> Unit) {
+        val rv = list
+        if (rv != null && rv.isComputingLayout) rv.post { change() } else change()
     }
 
     private var epgTextById: Map<String, String> = emptyMap()

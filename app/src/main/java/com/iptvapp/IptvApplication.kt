@@ -19,6 +19,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -95,7 +96,9 @@ class IptvApplication : Application(), Configuration.Provider {
         // onCreate holds the first frame. Posted so the home screen can draw first.
         val app = this
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            try { CastContext.getSharedInstance(app) } catch (_: Exception) {}
+            // Its module loads on another thread. Asked for the plain way it loaded on this one, and
+            // twice held MKTV's first screen up long enough for Android to call it not responding.
+            try { CastContext.getSharedInstance(app, Dispatchers.IO.asExecutor()) } catch (_: Exception) {}
             try { DownloadProgressListener(db).register(app) } catch (_: Exception) {}
         }
         // Marks which build is actually running the current process — an OTA update installs

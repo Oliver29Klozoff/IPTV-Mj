@@ -2285,7 +2285,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         showBackupScopeDialog { scope ->
             pendingBackupScope = scope
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-            createBackupLauncher.launch("MKTV_backup_$timestamp.json")
+            com.iptvapp.util.FilePicker.open(this, createBackupLauncher, "MKTV_backup_$timestamp.json", "Quick Backup saves it inside MKTV instead.")
         }
     }
 
@@ -2435,7 +2435,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             // Every provider: answering now, plus its channels' history from feed scores (starts,
             // tune time, stalls, recent failures), when its list was synced and how far its guide runs.
             val now = System.currentTimeMillis()
-            val providers = try { repository.providerDashboard() } catch (_: Exception) { emptyList() }
+            val providers = try { repository.providerDashboard() } catch (e: Exception) { com.iptvapp.util.rethrowIfCancelled(e); emptyList() }
             val providersText = providers.joinToString("\n\n") { p ->
                 com.iptvapp.util.ProviderDashboard.providerBlock(
                     name = p.nickname,
@@ -4268,7 +4268,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                             showM3uSourceUrlDialog(nick)
                         } else {
                             pendingM3uSourceNickname = nick
-                            m3uSourceFileLauncher.launch(arrayOf("*/*", "text/*", "audio/x-mpegurl"))
+                            com.iptvapp.util.FilePicker.open(this, m3uSourceFileLauncher, arrayOf("*/*", "text/*", "audio/x-mpegurl"), "Use the playlist's web address instead.")
                         }
                     }
                     .setNegativeButton("Cancel", null)
@@ -4818,7 +4818,14 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 val code = input.text.toString().trim()
                 if (code.isBlank()) return@setPositiveButton
                 lifecycleScope.launch {
-                    val state = watchPartyManager.joinParty(code)
+                    // No internet, or the party service didn't answer: said here, as the player does.
+                    val state = try {
+                        watchPartyManager.joinParty(code)
+                    } catch (e: Exception) {
+                        com.iptvapp.util.rethrowIfCancelled(e)
+                        Toast.makeText(this@SettingsActivity, "Couldn't reach the Watch Party. Check the internet connection and try again.", Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     if (state == null) {
                         Toast.makeText(this@SettingsActivity, "Party not found", Toast.LENGTH_SHORT).show()
                         return@launch
@@ -4921,7 +4928,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         val hostTitle = state.content.title
         val matches = try {
             repository.findWatchPartyVodMatches(hostTitle)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            com.iptvapp.util.rethrowIfCancelled(e)
             emptyList()
         }
         if (matches.isEmpty()) {
@@ -4977,7 +4985,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         val seriesName = content.seriesName.ifBlank { content.title }
         val matches = try {
             repository.findWatchPartyEpisodeMatch(seriesName, content.seasonNum, content.episodeNum)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            com.iptvapp.util.rethrowIfCancelled(e)
             emptyList()
         }
         if (matches.isEmpty()) {
@@ -5308,7 +5317,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
 
 
     private fun showRestoreDialog() {
-        openBackupLauncher.launch(arrayOf("application/json"))
+        com.iptvapp.util.FilePicker.open(this, openBackupLauncher, arrayOf("application/json"))
     }
 
     /** [chosen] is the TV picked when more than one is paired. */

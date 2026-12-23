@@ -57,14 +57,15 @@ object CinePhone {
         insets
     }
 
-    private var made: Pair<java.lang.ref.WeakReference<Context>, CineStyle>? = null
+    // Held loosely: a style knows its screen, and kept here it kept the last screen closed in memory.
+    private var made = java.lang.ref.WeakReference<CineStyle>(null)
 
     /** The profile's colours for [context]'s screen; the same one again until they change (rows ask often). */
     fun style(context: Context): CineStyle {
         val prefs = com.iptvapp.data.local.PreferencesManager(context.applicationContext ?: context)
         val theme = prefs.baseThemeNow()
         val accent = com.iptvapp.util.RackAccent.now(prefs)
-        made?.let { (of, s) -> if (of.get() === context && s.theme == theme && s.accent == accent) return s }
-        return CineStyle(context, theme, accent).also { made = java.lang.ref.WeakReference(context) to it }
+        made.get()?.let { s -> if (s.context === context && s.theme == theme && s.accent == accent) return s }
+        return CineStyle(context, theme, accent).also { made = java.lang.ref.WeakReference(it) }
     }
 }

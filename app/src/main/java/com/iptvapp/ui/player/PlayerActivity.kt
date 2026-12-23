@@ -608,6 +608,14 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private var mergedCurrentIndex: Int = -1
 
     private var retryCount = 0
+    /** Tells new trouble from the same trouble going on, so attempts run out (see SteadyPlay). */
+    private val steadyPlay = SteadyPlay()
+
+    /** Another stream, another start, or the person asked: all its attempts again. */
+    private fun freshAttempts() {
+        retryCount = 0
+        steadyPlay.reset()
+    }
     private var lastBackPressMs = 0L
     private val maxRetries = 5
     // Cached rather than re-read from DataStore on every scheduleRetry() call (which can fire
@@ -807,7 +815,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         partyLaunchCode = intent.getStringExtra("watch_party_code") ?: ""
         savedInstanceState?.let { state ->
             // MKTV was closed in the background: carry on from where it was, not where it was opened.
-            if (state.containsKey("vod_place_ms")) resumePositionMs = state.getLong("vod_place_ms")
+            if (state.containsKey("vod_place_ms")) {
+                resumePositionMs = state.getLong("vod_place_ms")
+                resumePausedAfterPicker = state.getBoolean("vod_paused", false)
+            }
             if (state.containsKey("resume_position_ms")) {
                 resumePositionMs = state.getLong("resume_position_ms")
                 resumePausedAfterPicker = state.getBoolean("subtitle_picker_paused", false)
@@ -2203,7 +2214,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         lifecycleScope.launch {
             val matches = try {
                 repository.findWatchPartyVodMatches(hostTitle)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                com.iptvapp.util.rethrowIfCancelled(e)
                 emptyList()
             }
             if (matches.isEmpty()) {
@@ -2268,6 +2280,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun attemptVodFailover() {
         val failedUrl = streamUrl
         val from = serverIndex
+        /** The other provider's copy, from where this one stopped, and paused if this one was. */
+        fun carryOn(url: String) {
+            val play = player?.playWhenReady ?: true
+            resumePositionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            loadStream(url)
+            if (!play) player?.pause()
+        }
         // Another title opened, or the connection dropped (waited out like any other), while this was looking.
         fun moot(): Boolean {
             if (streamUrl != failedUrl) return true
@@ -2297,9 +2316,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 )
                 Toast.makeText(this@PlayerActivity, "Switched provider for \"${match.seriesTitle}\" — the original had an error", Toast.LENGTH_LONG).show()
                 episodeSeriesId = match.seriesId
-                retryCount = 0
+                freshAttempts()
                 binding.tvRetryStatus.visibility = View.GONE
-                loadStream(url)
+                carryOn(url)
                 noteSwitchReason(com.iptvapp.util.SwitchReason.failed(backupProviderLabel(match.serverIndex)))
             } else {
                 val match = try {
@@ -2322,9 +2341,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 streamId = match.streamId
                 serverIndex = match.serverIndex
                 mergedStreamId = if (match.serverIndex != -1) match.streamId else -1
-                retryCount = 0
+                freshAttempts()
                 binding.tvRetryStatus.visibility = View.GONE
-                loadStream(url)
+                carryOn(url)
                 noteSwitchReason(com.iptvapp.util.SwitchReason.failed(backupProviderLabel(match.serverIndex)))
             }
         }
@@ -2338,7 +2357,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         lifecycleScope.launch {
             val matches = try {
                 repository.findWatchPartyEpisodeMatch(seriesName, state.content.seasonNum, state.content.episodeNum)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                com.iptvapp.util.rethrowIfCancelled(e)
                 emptyList()
             }
             if (matches.isEmpty()) {
@@ -3299,7 +3319,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             catchupPendingSeekMs = 0L
             catchupPendingTargetMs = -1L
             retryJob?.cancel()
-            retryCount = 0
+            freshAttempts()
             vodFormatFallbackTried = false
             stopTimeshift()
             clearDisplayMode()
@@ -3730,6 +3750,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     // ─── Player ─────────────────────────────────────────────────────────────
 
+    /** The sources of the player there is now (see PlaybackMemory). */
+    private var trimmedSources: TrimmedSourceFactory? = null
+
     private fun buildPlayer(): ExoPlayer {
         applyPlaybackSync()
         outcomeRecordedForThisPlayback = false
@@ -3747,7 +3770,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         // stalled on hiccups that the provider stream rode out. Sports keeps its short delay.
         localLiveCushionMs = if (sportsBuffer) SportsMode.TARGET_OFFSET_MS
         else bufferProfile.bufferForPlaybackAfterRebufferMs.toLong()
-        val loadControl = DefaultLoadControl.Builder()
+        // Holds less, ahead and behind, once a high-bitrate stream has nearly filled MKTV's memory.
+        val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+        val memory = PlaybackMemory(spareBytes = { allocator.unusedBytesAllocated.toLong() }, giveBack = allocator::trim)
+        val loadControl = HeadroomLoadControl(DefaultLoadControl.Builder()
+            .setAllocator(allocator)
             .setBufferDurationsMs(
                 bufferProfile.minBufferMs,
                 bufferProfile.maxBufferMs,
@@ -3765,7 +3792,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             // Shared with the preload manager (see ZapPreloader.buildPlayer). A neighbor channel gets
             // its own small byte budget, so preparing it never eats into the playing channel's buffer.
             .setPlayerTargetBufferBytes(androidx.media3.exoplayer.analytics.PlayerId.PRELOAD.name, 8 * 1024 * 1024)
-            .build()
+            .build(), memory)
 
         // Without an explicit User-Agent, OkHttpDataSource sends OkHttp's own default
         // ("okhttp/4.x"). The mini player uses ExoPlayer's own built-in HTTP stack instead
@@ -3825,7 +3852,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         }.also { it.startPeriodicFlush() }
         val trackedDataSourceFactory = bandwidthTracker!!.wrap(cacheDataSourceFactory)
         playbackDataSourceFactory = trackedDataSourceFactory
-        val mediaSourceFactory = DefaultMediaSourceFactory(this).setDataSourceFactory(trackedDataSourceFactory)
+        val mediaSourceFactory = TrimmedSourceFactory(
+            DefaultMediaSourceFactory(this).setDataSourceFactory(trackedDataSourceFactory), memory, bufferProfile.backBufferMs * 1000L)
+        trimmedSources = mediaSourceFactory
 
         val tunnelingEnabled = prefs.tunneledPlaybackEnabledNow()
         val dv7FallbackEnabled = prefs.dv7FallbackEnabledNow()
@@ -4025,6 +4054,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                     }
 
                     override fun onPlaybackStateChanged(state: Int) {
+                        if (state != Player.STATE_READY) steadyPlay.onNotReady(android.os.SystemClock.elapsedRealtime())
                         if (state == Player.STATE_BUFFERING && oneStreamActive) {
                             oneStreamStallJob?.cancel()
                             oneStreamStallJob = lifecycleScope.launch {
@@ -4035,7 +4065,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         when (state) {
                             Player.STATE_READY -> {
                                 if (channelSwitchJob?.isActive == true) return
-                                retryCount = 0
+                                steadyPlay.onReady(android.os.SystemClock.elapsedRealtime())
                                 offlineWaiter.end()
                                 showPendingSwitchReason()
                                 commitPendingMovieChannelShift()
@@ -4395,7 +4425,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             "NETWORK CHANGED: streamId=$streamId reconnecting proactively"
         )
         retryJob?.cancel()
-        retryCount = 0
+        freshAttempts()
         scheduleRetry()
     }
 
@@ -4562,12 +4592,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             else "Stream unavailable after $maxRetries attempts"
         // An outage is not this stream stalling (Auto extra buffering counts real stalls only).
         if (!afterOutage) noteStallEvent()
+        if (steadyPlay.onTrouble(android.os.SystemClock.elapsedRealtime())) retryCount = 0
         if (isVod && retryCount >= maxRetries) {
             val fallbackUrl = vodFormatFallbackUrl()
             if (fallbackUrl != null) {
                 vodFormatFallbackTried = true
                 streamUrl = fallbackUrl
-                retryCount = 0
+                freshAttempts()
                 com.iptvapp.IptvApplication.logPlaybackEvent(
                     applicationContext,
                     "RETRY FORMAT FALLBACK: streamId=$streamId trying $streamUrl after $maxRetries failed attempts on the original extension"
@@ -4578,9 +4609,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 retryJob = lifecycleScope.launch {
                     delay(1000L)
                     player?.let {
+                        // Paused, it stays paused (here and in every other recovery below).
                         it.setMediaItem(itemWithExternalSubtitle(streamUrl), it.currentPosition.takeIf { pos -> pos > 0L } ?: 0L)
                         it.prepare()
-                        it.playWhenReady = true
                     }
                 }
                 return
@@ -4690,7 +4721,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         com.iptvapp.perf.AdaptivePerformance.holdPlayerStream(this@PlayerActivity, serverIndex)
                         rebuildZapListForCurrentCopy()
                         streamUrl = url
-                        retryCount = 0
+                        freshAttempts()
                         binding.tvRetryStatus.visibility = View.GONE
                         Toast.makeText(
                             this@PlayerActivity,
@@ -4701,7 +4732,6 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         player?.let {
                             it.setMediaItem(MediaItem.fromUri(streamUrl))
                             it.prepare()
-                            it.playWhenReady = true
                         }
                         return true
                     }
@@ -4843,13 +4873,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                     com.iptvapp.perf.AdaptivePerformance.holdPlayerStream(this@PlayerActivity, serverIndex)
                     rebuildZapListForCurrentCopy()
                     streamUrl = newUrl
-                    retryCount = 0
+                    freshAttempts()
                     binding.tvRetryStatus.visibility = View.GONE
                     noteSwitchReason(com.iptvapp.util.SwitchReason.failed(backupProviderLabel(matchServerIndex)))
                     player?.let {
                         it.setMediaItem(MediaItem.fromUri(streamUrl))
                         it.prepare()
-                        it.playWhenReady = true
                     }
                     if (wasBehindLive) announceBackToLive()
                 } else {
@@ -4910,7 +4939,6 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             retryCount++
             if (isCatchup) {
                 loadCatchupAt(catchupResumeAt)
-                player?.playWhenReady = true
                 return@launch
             }
             player?.let {
@@ -4918,7 +4946,6 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 if (isVod && resumeAt > 0L) it.setMediaItem(item, resumeAt)
                 else it.setMediaItem(item)
                 it.prepare()
-                it.playWhenReady = true
             }
             if (wasBehindLive && !isVod) announceBackToLive()
         }
@@ -4967,7 +4994,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     /** The connection is back (or no longer confirmed down): reconnect the same selection, once. */
     private fun resumeAfterOffline() {
-        retryCount = 0
+        freshAttempts()
         if (player == null || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
         com.iptvapp.IptvApplication.logPlaybackEvent(applicationContext, "OFFLINE WAIT OVER: streamId=$streamId reconnecting")
         feedTracker.reopened(android.os.SystemClock.elapsedRealtime())
@@ -5245,8 +5272,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         // The cases scheduleRetry() skips: say so rather than claim a reconnect that won't happen.
         if (channelSwitchJob?.isActive == true || audioOnly || timeshiftStarting || timeshiftFrozen) return false
         com.iptvapp.IptvApplication.logPlaybackEvent(applicationContext, "SUPPORT RECONNECT: streamId=$streamId")
+        player?.playWhenReady = true
         retryJob?.cancel()
-        retryCount = 0
+        freshAttempts()
         binding.tvRetryStatus.visibility = View.GONE
         scheduleRetry()
         return true
@@ -5622,11 +5650,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             if (!backupSwitchOpening) clearSwitchReason()
         }
         // Another title inside this player (Watch Party, another provider's copy) is its own viewing.
-        if (currentWatchTarget() != viewingTarget) beginViewing(0L)
+        if (currentWatchTarget() != viewingTarget) beginViewing(if (tracksViewing()) resumePositionMs else 0L)
         refreshPictureFromGuide()
         com.iptvapp.remote.RemoteControlServer.nowPlaying = streamTitle
         openFeedTracking(automatic = backupSwitchOpening)
-        retryCount = 0
+        freshAttempts()
         vodFormatFallbackTried = false
         retryJob?.cancel()
         streamUrl = url
@@ -5952,7 +5980,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         zapPreloadJob?.cancel()
         zapPreloadJob = null
         zapPreloader.keepOnly(if (preloaded != null) mediaId else null)
-        if (preloaded != null) p.setMediaSource(preloaded) else p.setMediaItem(item)
+        val startMs = if (isVod && !isCatchup) resumePositionMs else 0L
+        if (startMs > 0L) resumePositionMs = 0L
+        if (preloaded != null) p.setMediaSource(preloaded)
+        // Asked for from there at once: seeking after it opened makes some providers hang (see onStart).
+        else if (startMs > 0L) p.setMediaItem(item, startMs)
+        else p.setMediaItem(item)
         p.prepare()
         p.playWhenReady = playWhenReady
         // Neighbors wait until this channel is playing; see onPlaybackStateChanged and scheduleZapPreload.
@@ -6454,6 +6487,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             val source = androidx.media3.exoplayer.hls.HlsMediaSource.Factory(dataSource)
                 .setExtractorFactory(com.iptvapp.ui.player.timeshift.TimeshiftHlsExtractorFactory())
                 .createMediaSource(item)
+                .let { trimmedSources?.trimmed(it) ?: it }
             if (explicit != null) p.setMediaSource(source, explicit) else p.setMediaSource(source)
         } else if (explicit != null) {
             p.setMediaItem(item, explicit)
@@ -6584,14 +6618,15 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         session?.close()
     }
 
-    private fun returnToProviderLive(tellUser: Boolean) {
+    /** [play]: whether it was playing (or was about to). Paused by hand, losing the buffer doesn't start it. */
+    private fun returnToProviderLive(tellUser: Boolean, play: Boolean = timeshiftIntendedPlaying()) {
         val url = streamUrl
         pendingNativeBehindMs = C.TIME_UNSET
         timeshiftDirectFallback = true
         timeshiftFrozen = false
         stopTimeshift()
         if (tellUser) announceBackToLive()
-        playProviderUrl(url, playWhenReady = true)
+        playProviderUrl(url, playWhenReady = play)
     }
 
     private fun announceBackToLive() {
@@ -6712,7 +6747,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         }
         if (isVod) return
         if (timeshiftFrozen || (timeshiftMode == TimeshiftSource.LOCAL && timeshiftSession?.running != true)) {
-            returnToProviderLive(tellUser = false)
+            returnToProviderLive(tellUser = false, play = true)
             return
         }
         val p = player ?: return
@@ -9232,7 +9267,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         outState.putInt("ext_sub_generation", subtitleGeneration)
         outState.putInt("ext_sub_pick_gen", subtitlePickGeneration)
         subtitlePickUrl?.let { outState.putString("ext_sub_pick_url", it) }
-        if (tracksViewing()) (player?.currentPosition ?: resumePositionMs).takeIf { it > 0L }?.let { outState.putLong("vod_place_ms", it) }
+        if (tracksViewing()) (player?.currentPosition ?: resumePositionMs).takeIf { it > 0L }?.let {
+            outState.putLong("vod_place_ms", it)
+            outState.putBoolean("vod_paused", player?.playWhenReady?.not() ?: resumePausedAfterPicker)
+        }
         if (subtitlePickerPending) {
             outState.putLong("resume_position_ms", resumePositionMs)
             outState.putBoolean("subtitle_picker_paused", resumePausedAfterPicker)
@@ -9262,7 +9300,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             // A new player is a new session: an earlier one's failed attempts, and any reconnect it
             // left queued, don't carry over (a stale reconnect would reload over this one).
             retryJob?.cancel()
-            retryCount = 0
+            freshAttempts()
             if (audioOnly) {
                 // Still playing in the background: stay on the audio panel. If it was stopped from
                 // the notification meanwhile, come back with the picture instead.
@@ -9279,7 +9317,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             )
             player = buildPlayer()
             beginViewing(resumePositionMs)
-            if (isCatchup && catchupResumeMs > 0L) {
+            // (No address yet: put away before the replay had opened.)
+            if (isCatchup && (catchupResumeMs > 0L || streamUrl.isEmpty())) {
                 // Back from the background: the old player was released in onStop, and the
                 // open URL only knows its own start, so reopen the programme where it was.
                 val at = catchupResumeMs
@@ -9365,11 +9404,18 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             catchupResumeMs = vodPositionMs()
             catchupReloadJob?.cancel()
             catchupPendingTargetMs = -1L
+        } else if (!isChangingConfigurations) {
+            // Start Over still looking its show up: it would open a player with nobody there to see it.
+            catchupReloadJob?.cancel()
         }
         saveVodProgress()
         // Coming back carries on here. It used to open again from the beginning.
         if (tracksViewing() && !isChangingConfigurations) player?.let {
-            if (it.playbackState != Player.STATE_ENDED && it.currentPosition > 0L) resumePositionMs = it.currentPosition
+            if (it.playbackState != Player.STATE_ENDED && it.currentPosition > 0L) {
+                resumePositionMs = it.currentPosition
+                // Paused by hand, it is still paused on the way back.
+                resumePausedAfterPicker = !it.playWhenReady
+            }
         }
         sleepTimer?.cancel()
         sleepDeadlineMs = 0L
@@ -9418,6 +9464,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             // of the Providers tab it actually came from.
             putExtra("server_index", serverIndex)
             putExtra("merged_stream_id", mergedStreamId)
+            // A movie goes back as a movie, at its place. Home took it for a live channel and
+            // started it over in the small player.
+            if (isVod && !isCatchup) {
+                putExtra("is_vod", true)
+                putExtra("position_ms", player?.currentPosition?.coerceAtLeast(0L) ?: resumePositionMs)
+                putExtra("paused", player?.playWhenReady?.not() ?: resumePausedAfterPicker)
+            }
         })
         if (isVod && traktScrobbleStarted) {
             traktScrobbleStarted = false
