@@ -1,7 +1,7 @@
 {
-  "versionCode": 701,
-  "versionName": "8.63",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.63/MKTV.apk",
-  "apkSha256": "7edeace62eb6764877aa69e0a4b4d7a4e6789364934e1d541d75c4d2359c2e45",
-  "changelog": "New: Skip intro on series episodes. One press jumps past the opening, and Undo takes you back. When a file doesn't say where its intro is, MKTV learns the opening from the sound, so it usually starts working from the third episode of a season. Next episode is offered when the credits begin, with Keep watching beside it. It can't learn from Dolby or DTS sound sent straight to a receiver. Also fixed: the next episode of a series from an extra provider opened from the wrong provider."
+  "versionCode": 702,
+  "versionName": "8.64",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.64/MKTV.apk",
+  "apkSha256": "7018488c8b69a2e70e03ad17061a100e34bcb6344ba91061e9efade23a9204bb",
+  "changelog": "New: Cinematic is now made for phones. One bar along the bottom (Home, Live TV, Guide, Movies, More), big artwork, what's on and next above your channels, and a small player that follows you around. Every screen matches, including the guide, recordings, search and settings. Turn it on in Personalize MKTV > Look & Feel > Interface. Classic, TVs and car boxes keep the look they have. Also fixed: other providers' movies and series show up at the first tap, and Easy Mode's buttons no longer cut off their words."
 }
