@@ -2,7 +2,7 @@
 
 ## v8.66
 
-Stability: 21 problems found and fixed. Nothing new to learn, and none of your settings change.
+Stability: 22 problems found and fixed. Nothing new to learn, and none of your settings change.
 
 - **4K on TV sticks and boxes:** a high-quality channel or movie could use up all of MKTV's memory and close it. It now keeps to what the device has.
 - **Your guide refreshes by itself again:** on Android 12 and newer, the automatic refresh was refused whenever MKTV wasn't open. Refreshes that overlap also download the guide once, not two or three times.

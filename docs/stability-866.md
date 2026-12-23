@@ -7,7 +7,8 @@ Baseline: v8.65 (`3359153`), which has the Cinematic startup fix. No new feature
 1. **Real crash reports first.** Every crash, freeze and non-fatal error of the last 90 days (26 September to 23 December 2026): 16 crash issues, 4 freezes, 2 non-fatal. Each was checked against today's code.
 2. **Reading**, area by area, helped by small scans over all of the code: work that carries on after its screen has closed, cloud and network calls nobody catches, listeners started again on each visit, database reads of whole tables, and queries that take a list.
 3. **Every screen, driven.** `EveryScreenTest` opens every screen in the manifest in both interfaces as a phone, a phone on its side, a car box and a TV: attached the way Android attaches it, put away and brought back, killed and rebuilt from its saved state, and closed at five moments of its loading.
-4. **A failing test for each defect**, then the fix, then the same test again.
+4. **`ClosedScreensTest`** closes every screen and looks for anything of MKTV's that still holds one.
+5. **A failing test for each defect**, then the fix, then the same test again. Those for 1, 8, 12 and 18 also have tests of the new parts on their own, and Media3's own player plays a real file through the memory guard.
 
 ## What was found and fixed
 
@@ -24,17 +25,21 @@ Severity: **high** closes MKTV, loses something, or a feature silently doesn't w
 | 7 | High | A scheduled recording could be saved without its alarm and never start | Closing the screen between saving it and setting the alarm cut it off | Row saved, no alarm |
 | 8 | High | Reading the guide or a long list during a refresh could still close MKTV (part of 3 older reports) | Only one of the two ways Android reports a row that has gone was recognised, and lists read once weren't covered | The Android 17 form was not retried |
 | 9 | Medium | Dragging a favorite could close MKTV (1 report, with sequential numbers on) | Rows were renumbered in the middle of a layout | `Cannot call this method while RecyclerView is computing a layout`, as reported |
-| 10 | Medium | Dialogs could open over a screen that had just been closed, which ends MKTV on a real device | Same cause as 4, in 13 places | Reproduced on Home (phone and TV) and Settings; the others are the same code |
+| 10 | Medium | Dialogs could open over a screen that had just been closed, which ends MKTV on a real device | Same cause as 4, in 14 places | Reproduced on Home (phone and TV) and Settings; the others are the same code |
 | 11 | Medium | A paused movie started by itself after a network change, a retry or another app | Every kind of recovery pressed play | `playWhenReady=true` with nobody pressing it |
 | 12 | Medium | A stream that opens and breaks straight away was reopened for ever | Attempts started over as soon as it opened | 41 reconnects in a row; the TV's small player 20 of 20 |
 | 13 | Medium | The phone's small player gave up on a channel after five brief problems spread over an evening | Its attempts never started over | 5 of 8 |
 | 14 | Medium | The small player started a movie over after a brief error or another screen, and a live channel that the provider closed stayed as a still picture | It loaded from the beginning, and an end without an error wasn't handled | Position 0; never reopened |
-| 15 | Medium | Switching a failed movie to another provider's copy started it over | The place wasn't carried across | Position 0 |
-| 16 | Medium | Every visit to a provider's folders left a listener behind for as long as Home was open. On phones one of them could empty the list of providers | Each tap started a new one, and none was ever stopped | 10 where there should be 2; 5 for 1 on the TV |
-| 17 | Medium | Guide refreshes that overlap each downloaded the whole guide | The automatic one, one started by hand and Home's own didn't know of each other | 3 downloads for 3 askers |
-| 18 | Medium | MKTV's first screen could freeze while Google Cast loaded (2 reports, emulator) | Cast's module was loaded on the main thread | Reported stack |
-| 19 | Low | Start Over, left while it was looking the show up, opened a player nobody could see | The lookup wasn't stopped | A player exists with the screen put away |
-| 20 | Low | Opening the guide list with many favorites held the screen up | Every channel went through every programme on the main thread | Read in the code, not timed on a device |
+| 15 | Medium | On phones, a movie in the small player gave way to the last live channel whenever another screen had been open | The return to Home compared the movie's number with the last channel's | The channel is loaded over it |
+| 16 | Medium | Switching a failed movie to another provider's copy started it over | The place wasn't carried across | Position 0 |
+| 17 | Medium | Every visit to a provider's folders left a listener behind for as long as Home was open. On phones one of them could empty the list of providers | Each tap started a new one, and none was ever stopped | 10 where there should be 2; 5 for 1 on the TV |
+| 18 | Medium | Guide refreshes that overlap each downloaded the whole guide | The automatic one, one started by hand and Home's own didn't know of each other | 3 downloads for 3 askers |
+| 19 | Medium | MKTV's first screen could freeze while Google Cast loaded (2 reports, emulator) | Cast's module was loaded on the main thread | Reported stack |
+| 20 | Low | Start Over, left while it was looking the show up, opened a player nobody could see | The lookup wasn't stopped | A player exists with the screen put away |
+| 21 | Low | Opening the guide list with many favorites held the screen up | Every channel went through every programme on the main thread | Read in the code, not timed on a device |
+| 22 | Low | The last guide, and on a phone in Cinematic the last screen, stayed in memory after it was closed (one at a time, it didn't build up) | A shared object still pointed at it | `ClosedScreensTest` found both |
+
+Numbers 19 and 21 have no regression test: a test computer has no Google Cast module to be slow, and the second is about time, not a result.
 
 ### Crash reports that were already fixed
 

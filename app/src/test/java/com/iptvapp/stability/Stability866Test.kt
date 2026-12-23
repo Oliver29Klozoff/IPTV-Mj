@@ -400,7 +400,7 @@ class Stability866Test {
         c.pause().stop()
         settle(20)
         assertNull("a player nobody can see", a.field<ExoPlayer?>("player"))
-        c.start().resume()
+        c.restart().resume()
         settle(6)
         assertFalse("back on the live channel", a.field<Boolean>("isVod"))
     }
@@ -412,7 +412,7 @@ class Stability866Test {
         a.calm()
         c.pause().stop()
         settle(4)
-        c.start().resume()
+        c.restart().resume()
         settle(6)
         assertFalse("it was paused by hand", a.field<ExoPlayer>("player").playWhenReady)
         // One that was playing carries on.
@@ -420,7 +420,7 @@ class Stability866Test {
         a.calm()
         c.pause().stop()
         settle(4)
-        c.start().resume()
+        c.restart().resume()
         settle(6)
         assertTrue(a.field<ExoPlayer>("player").playWhenReady)
     }
@@ -479,7 +479,7 @@ class Stability866Test {
         replace(full.get(), "player", Fake(at = 2_400_000L, play = !paused))
         full.get().finish()
         fake.calls.clear()
-        c.start()
+        c.restart()
         shadowOf(a).receiveResult(asked.intent, Activity.RESULT_OK, shadowOf(full.get()).resultIntent)
         c.resume()
         settle(10)
@@ -487,6 +487,14 @@ class Stability866Test {
         assertEquals("where it was left: ${fake.calls}", 2_400_000L, fake.at)
         assertEquals("${fake.calls}", !paused, fake.play)
         assertTrue(fake.prepared > 0)
+        // Another screen and back, twice: still as it was.
+        repeat(2) {
+            c.pause().stop()
+            assertFalse("out of sight it plays (paused=$paused, round $it): ${fake.calls}", fake.play)
+            c.restart().resume()
+            settle(4)
+            assertEquals("after another screen: ${fake.calls}", !paused, fake.play)
+        }
     }
 
     @Test fun `Back from a movie on the phone`() = phone().run { for (p in listOf(false, true)) backFromMovie(this, up(HomeActivity::class.java), p) }
@@ -499,11 +507,10 @@ class Stability866Test {
         replace(c.get(), "miniPlayer", fake)
         c.get().put("currentMiniUrl", provider.address + "/movie/none.mkv")
         c.get().put("currentMiniIsVod", true)
-        c.get().put("currentMiniServerIndex", 0)
         c.pause().stop()
         fake.calls.clear()
         fake.state = Player.STATE_IDLE
-        c.start().resume()
+        c.restart().resume()
         settle(6)
         assertEquals("${fake.calls}", 600_000L, fake.at)
         assertTrue("${fake.calls}", fake.prepared > 0 && fake.play)
@@ -574,7 +581,7 @@ class Stability866Test {
         // What opening the movie full screen leaves behind: stopped, still holding its place.
         fake.calls.clear()
         fake.state = Player.STATE_IDLE
-        c.start().resume()
+        c.restart().resume()
         settle(4)
         assertEquals("${fake.calls}", 600_000L, fake.at)
         assertTrue("${fake.calls}", fake.prepared > 0)

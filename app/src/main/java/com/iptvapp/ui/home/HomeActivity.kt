@@ -854,7 +854,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 if (movie) miniPlayer?.setMediaItem(item, result.data?.getLongExtra("position_ms", 0L) ?: 0L)
                 else miniPlayer?.setMediaItem(item)
                 miniPlayer?.prepare()
-                miniPlayer?.playWhenReady = result.data?.getBooleanExtra("paused", false) != true
+                miniMoviePaused = movie && result.data?.getBooleanExtra("paused", false) == true
+                miniPlayer?.playWhenReady = !miniMoviePaused
             }
         }
     }
@@ -2294,6 +2295,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             // kdoc), so without the currentMiniServerIndex == -1 check this would treat an
             // already-resumed merged channel as "different from recent" and overwrite it here.
             when {
+                // A movie is no channel, so it never is the recent one: it goes on, as on the TV. It
+                // used to give way to the last channel each time another screen had been open.
+                currentMiniIsVod && currentMiniUrl.isNotEmpty() -> playMiniOn()
                 recent != null && recent.streamId != currentMiniStreamId && currentMiniServerIndex == -1 -> playInMiniPlayer(recent)
                 isLive -> {
                     // Re-prepare so ExoPlayer re-fetches the manifest and starts at the real live edge
@@ -2306,11 +2310,14 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         }
     }
 
+    /** The movie in the small player was paused when this screen was left, or came back so from full screen: it stays so. */
+    private var miniMoviePaused = false
+
     /** What the small player holds, from where it was. Full screen, or an error, leaves it stopped: play alone did nothing then. */
     private fun playMiniOn() {
         val p = miniPlayer ?: return
         if (p.playbackState == Player.STATE_IDLE && p.mediaItemCount > 0) p.prepare()
-        p.play()
+        if (!miniMoviePaused) p.play()
     }
 
     override fun onStart() {
@@ -2381,6 +2388,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             // open — on a one-connection account that blocks the next play. onResume re-prepares it
             // at the live edge, as it already did. Video on demand pauses, to resume in place.
             // Background listening is AudioOnlyService's job, not the mini player's.
+            miniMoviePaused = currentMiniIsVod && miniPlayer?.playWhenReady == false
             if (currentMiniIsVod) {
                 miniPlayer?.pause()
             } else {

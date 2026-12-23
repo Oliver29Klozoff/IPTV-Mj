@@ -370,8 +370,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
     }
 
-    /** A movie came back from full screen paused: the return to this screen doesn't start it. */
-    private var miniLeftPaused = false
+    /** The movie in the small player was paused when this screen was left, or came back so from full screen: it stays so. */
+    private var miniMoviePaused = false
 
     private val playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -393,8 +393,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     epgRefreshJob?.cancel()
                     binding.tvTvEpg.text = ""
                     binding.tvEpgProgress.visibility = View.GONE
-                    miniLeftPaused = result.data?.getBooleanExtra("paused", false) == true
-                    startMini(url, result.data?.getLongExtra("position_ms", 0L) ?: 0L, play = !miniLeftPaused)
+                    miniMoviePaused = result.data?.getBooleanExtra("paused", false) == true
+                    startMini(url, result.data?.getLongExtra("position_ms", 0L) ?: 0L, play = !miniMoviePaused)
                 } else {
                     startMini(url)
                     lifecycleScope.launch { refreshMiniEpg(sid) }
@@ -1148,9 +1148,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             miniPlayer?.playWhenReady = true
         } else if (miniPlayer?.isPlaying == false) {
             // A movie, where it was (it used to start over after every other screen).
-            if (!miniLeftPaused) resumeMini()
+            if (!miniMoviePaused) resumeMini()
         }
-        miniLeftPaused = false
         miniKeptPlaying = false
         val clockFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
         clockJob = lifecycleScope.launch {
@@ -1184,6 +1183,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (!isChangingConfigurations) {
             // Same as the phone home screen: a live channel is stopped (decoder and provider
             // connection released; onResume re-prepares it at the live edge), VOD pauses in place.
+            miniMoviePaused = currentMiniIsVod && miniPlayer?.playWhenReady == false
             if (currentMiniIsVod) {
                 miniPlayer?.pause()
             } else {

@@ -104,7 +104,7 @@ class EveryScreenTest {
         if (first.get().isFinishing) { first.destroy(); quick(); return }
         first.start().postCreate(null).resume().visible(); quick()
         step("another app and back")
-        if (!first.get().isFinishing) { first.pause().stop(); quick(); first.start().resume(); quick() }
+        if (!first.get().isFinishing) { first.pause().stop(); quick(); first.restart().resume(); quick() }
         step("killed")
         val saved = Bundle()
         first.pause()
