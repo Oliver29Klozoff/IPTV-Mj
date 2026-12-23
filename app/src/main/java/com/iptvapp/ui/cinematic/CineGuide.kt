@@ -45,13 +45,46 @@ class CineGuide(
         artViews.forEach { it!!.visibility = if (overPlaying) View.GONE else View.VISIBLE }
         preview.visibility = if (overPlaying) View.VISIBLE else View.GONE
         // With no picture to its right, the text has more room.
-        if (!overPlaying) (b.guideDetailPanel.layoutParams as ConstraintLayout.LayoutParams).let {
+        if (CinePhone.on(b.root.context)) phoneTop(::fade)
+        else if (!overPlaying) (b.guideDetailPanel.layoutParams as ConstraintLayout.LayoutParams).let {
             it.matchConstraintPercentWidth = if (b.root.resources.configuration.screenWidthDp < 600) 1f else 0.66f
             b.guideDetailPanel.layoutParams = it
         }
         if (overPlaying) preview.addOnLayoutChangeListener { _, l, t, r, btm, ol, ot, or, ob ->
             if (l != ol || t != ot || r != or || btm != ob) preview.post { place() }
         }
+    }
+
+    /** A phone: the picture is the top of the screen, and goes up out of the way with the details as the channels are scrolled. */
+    private fun phoneTop(fade: (Int) -> Int) {
+        b.cineGuideScrimSide!!.visibility = View.GONE
+        b.cineGuideScrimBottom!!.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(fade(150), fade(20), fade(90), fade(215), style.theme.backgroundColor))
+        b.cineNav?.style(style)
+        style.progress(b.timelineSyncProgressBar)
+        val head = b.cineGuideHead ?: return
+        val wide = b.root.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (overPlaying && !wide) {
+            // The channel's own picture is above; only the words are here.
+            head.layoutParams = head.layoutParams.apply { height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT }
+            head.minimumHeight = 0
+            b.guideDetailPanel.setPadding(b.guideDetailPanel.paddingLeft, style.dp(8), b.guideDetailPanel.paddingRight, b.guideDetailPanel.paddingBottom)
+        } else if (overPlaying) {
+            // Side by side: the picture stays, so the words beside it do too.
+            (head.layoutParams as com.google.android.material.appbar.AppBarLayout.LayoutParams).scrollFlags = 0
+            head.setPadding(0, 0, head.layoutParams.height * 16 / 9, 0)
+        }
+        if (wide && !overPlaying) {
+            // The words on the left, the picture (or the channel's logo) on the right.
+            b.cineGuideScrimSide!!.visibility = View.VISIBLE
+            b.detailText.setPadding(0, 0, b.root.resources.displayMetrics.widthPixels * 3 / 10, 0)
+        }
+        if (overPlaying) b.timelineTopBar.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x99000000.toInt(), 0))
+        // Gone up: the title has the plain background behind it again.
+        else b.cineGuideBar?.addOnOffsetChangedListener(com.google.android.material.appbar.AppBarLayout.OnOffsetChangedListener { bar, offset ->
+            val gone = if (bar.totalScrollRange == 0) 0f else -offset / bar.totalScrollRange.toFloat()
+            b.timelineTopBar.setBackgroundColor(fade((gone * 250).toInt()))
+            b.guideDetailPanel.alpha = (1f - gone * 1.5f).coerceAtLeast(0f)
+        })
     }
 
     /** Tells the playing screen where its picture goes, and opens the background there. */
@@ -87,7 +120,11 @@ class CineGuide(
             } else if (!logo.isNullOrBlank()) {
                 // The channel's own logo, whole, on the right where the text isn't.
                 art.scaleType = ImageView.ScaleType.FIT_END
-                art.setPadding(0, style.dp(28), style.dp(64), style.dp(36))
+                if (CinePhone.on(art.context) && art.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+                    // A phone's words are under the picture, not beside it.
+                    art.scaleType = ImageView.ScaleType.FIT_CENTER
+                    art.setPadding(style.dp(80), style.dp(54), style.dp(80), style.dp(148))
+                } else art.setPadding(0, style.dp(28), style.dp(64), style.dp(36))
                 Glide.with(art).load(logo).override(480, 270).dontAnimate().into(art)
             } else {
                 Glide.with(art).clear(art)

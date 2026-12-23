@@ -545,11 +545,11 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         val noChannels = state is LoginFlow.State.Ready && state.catalogProblem == null && state.liveChannels == 0
         for (i in rows.indices) {
             val (icon, color, spoken) = when (marks[i]) {
-                LoginFlow.Mark.PENDING -> Triple("○", "#7A8CA8", "not started")
-                LoginFlow.Mark.ACTIVE -> Triple("◉", "#1A3A6A", "in progress")
-                LoginFlow.Mark.DONE -> Triple("✓", "#1B7F3B", "done")
-                LoginFlow.Mark.BACKGROUND -> Triple("◐", "#2F5E99", getString(R.string.login_stage_background))
-                LoginFlow.Mark.FAILED -> Triple("!", "#B3261E", if (noChannels) "no live channels found" else "didn't finish")
+                LoginFlow.Mark.PENDING -> Triple("○", R.color.login_stage_pending, "not started")
+                LoginFlow.Mark.ACTIVE -> Triple("◉", R.color.login_ink, "in progress")
+                LoginFlow.Mark.DONE -> Triple("✓", R.color.login_stage_done, "done")
+                LoginFlow.Mark.BACKGROUND -> Triple("◐", R.color.login_stage_background, getString(R.string.login_stage_background))
+                LoginFlow.Mark.FAILED -> Triple("!", R.color.login_error_text, if (noChannels) "no live channels found" else "didn't finish")
             }
             val label = when (marks[i]) {
                 LoginFlow.Mark.ACTIVE -> labels[i] + "…"
@@ -558,7 +558,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
                 else -> labels[i]
             }
             rows[i].text = "$icon  $label"
-            rows[i].setTextColor(Color.parseColor(color))
+            rows[i].setTextColor(ContextCompat.getColor(this, color))
             rows[i].setTypeface(null, if (marks[i] == LoginFlow.Mark.ACTIVE) Typeface.BOLD else Typeface.NORMAL)
             rows[i].contentDescription = "${labels[i]}, $spoken"
         }

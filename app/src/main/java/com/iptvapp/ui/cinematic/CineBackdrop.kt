@@ -16,8 +16,15 @@ import com.bumptech.glide.load.DecodeFormat
 import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 
-/** A background with a picture across the top [share] of it, dark on the left where the words are and gone at its foot. */
-class CineBackdrop(private val share: Float) : Drawable() {
+/**
+ * A background with a picture across the top [share] of it, dark on the left where the words are and
+ * gone at its foot. [tall]: a phone held upright, with the words under the picture, so nothing is
+ * dark on the left; only the top, behind the title bar, and the foot.
+ */
+class CineBackdrop(private val share: Float, private val tall: Boolean = false) : Drawable() {
+    /** Shown while there is no picture: a quiet tint of its own, from the top down (0: none). */
+    var wash = 0
+        set(value) { field = value; invalidateSelf() }
     var color = 0xFF000000.toInt()
         set(value) { field = value; invalidateSelf() }
     private var image: Bitmap? = null
@@ -53,9 +60,15 @@ class CineBackdrop(private val share: Float) : Drawable() {
     override fun draw(canvas: Canvas) {
         paint.color = color
         canvas.drawRect(bounds, paint)
-        val bmp = image?.takeUnless { it.isRecycled } ?: return
         val w = bounds.width().toFloat()
         val h = bounds.height() * share
+        val bmp = image?.takeUnless { it.isRecycled }
+        if (bmp == null) {
+            if (wash == 0) return
+            shade.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(wash, ColorUtils.blendARGB(wash, color, 0.55f), color), null, Shader.TileMode.CLAMP)
+            canvas.drawRect(bounds.left.toFloat(), bounds.top.toFloat(), bounds.left + w, bounds.top + h, shade)
+            return
+        }
         val scale = maxOf(w / bmp.width, h / bmp.height)
         fit.setScale(scale, scale)
         fit.postTranslate((w - bmp.width * scale) / 2f, (h - bmp.height * scale) * 0.25f)
@@ -64,9 +77,13 @@ class CineBackdrop(private val share: Float) : Drawable() {
         canvas.clipRect(0f, 0f, w, h)
         canvas.drawBitmap(bmp, fit, paint)
         fun fade(a: Int) = ColorUtils.setAlphaComponent(color, a)
-        shade.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(fade(245), fade(205), fade(80), fade(40)), null, Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, w, h, shade)
-        shade.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(fade(110), fade(20), fade(150), fade(255)), null, Shader.TileMode.CLAMP)
+        if (tall) {
+            shade.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(fade(150), fade(20), fade(30), fade(165), fade(255)), floatArrayOf(0f, 0.2f, 0.42f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        } else {
+            shade.shader = LinearGradient(0f, 0f, w, 0f, intArrayOf(fade(245), fade(205), fade(80), fade(40)), null, Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, w, h, shade)
+            shade.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(fade(110), fade(20), fade(150), fade(255)), null, Shader.TileMode.CLAMP)
+        }
         canvas.drawRect(0f, 0f, w, h, shade)
         canvas.restore()
     }

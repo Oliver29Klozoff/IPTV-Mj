@@ -74,7 +74,7 @@ import java.util.Locale
 
 @AndroidEntryPoint
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner {
+class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteControlHooks.Tuner, com.iptvapp.ui.guide.GuidePreview.Host {
 
     private var searchDebounceJob: kotlinx.coroutines.Job? = null
     private var openPlayerJob: kotlinx.coroutines.Job? = null
@@ -775,6 +775,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         )
     }
     private val playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (phone != null) {
+            backFromFullScreen(result)
+            return@registerForActivityResult
+        }
         // A merged-provider channel's fullscreen exit used to always land on Favorites, same as
         // a primary channel — PlayerActivity never returned server_index/merged_stream_id at
         // all, so there was no way to tell the two apart here. Now that it does, route back to
@@ -1225,6 +1229,11 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             target.showTitle?.let { "$it — on ${target.channelName}" } ?: "Tuning ${target.channelName}",
             Toast.LENGTH_SHORT
         ).show()
+        if (phone != null) {
+            if (target.serverIndex == -1) watchFull(viewModel.getChannelById(target.streamId), null)
+            else watchFull(null, viewModel.getMergedChannelByIndexAndId(target.serverIndex, target.streamId))
+            return
+        }
         if (target.serverIndex == -1) {
             val ch = viewModel.getChannelById(target.streamId) ?: return
             playInMiniPlayer(ch)
@@ -1262,6 +1271,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     }
 
     private val timelineLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        endGuideOver()
         if (result.resultCode == Activity.RESULT_OK) {
             val data = result.data ?: return@registerForActivityResult
             val streamId = data.getIntExtra("stream_id", -1)
@@ -1291,6 +1301,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                         // Sports Now's Full screen: it already previewed the game in its own player.
                         openPlayer(viewModel.getMergedLiveStreamUrl(serverIndex, mergedStreamId), channel.name, -1,
                             serverIndex = serverIndex, mergedStreamId = mergedStreamId)
+                    } else if (phone != null) {
+                        watchFull(null, channel)
                     } else {
                         playMergedChannel(channel)
                     }
@@ -1312,6 +1324,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     )
                 } else {
                     if (data.getBooleanExtra("full_screen", false)) openPlayer(viewModel.getLiveStreamUrl(streamId), channel.name, streamId)
+                    else if (phone != null) watchFull(channel, null)
                     else playInMiniPlayer(channel)
                     // Recently watched / view counts and cold-boot resume, as TvHomeActivity's
                     // guideLauncher does for the same picks (guide grid and search).
@@ -1415,6 +1428,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
     private fun replayMiniAfterOutage() {
         val p = miniPlayer ?: return
+        if (phone != null && !miniWanted) return
         if (currentMiniUrl.isEmpty() || miniListening || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         if (currentMiniIsVod && p.mediaItemCount > 0) {
             // A video carries on where it was.
@@ -1438,7 +1452,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     /** Family Support's Retry/Reconnect for the mini player; a field, since SupportPlayer holds it weakly. */
     private val supportMini = com.iptvapp.support.SupportPlayer.Mini(
         player = { miniPlayer },
-        showing = { currentMiniUrl.isNotEmpty() && !miniListening },
+        showing = { currentMiniUrl.isNotEmpty() && !miniListening && (phone == null || miniWanted) },
         isVod = { currentMiniIsVod },
         restart = restart@{
             val p = miniPlayer ?: return@restart false
@@ -1499,6 +1513,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             currentMiniIsVod = state.isVod
             currentMiniServerIndex = state.serverIndex
             currentMiniMergedStreamId = state.mergedStreamId
+            miniWanted = state.wanted
             suppressMiniAutoResume = true
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -1552,6 +1567,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setupRecyclerViews()
+        if (cinePhone) phone = CinePhoneHome(this, binding, viewModel, phoneHost)
         // Settings → Channel Numbers: the numbers on the channel rows follow the chosen numbering.
         lifecycleScope.launch {
             prefs.lcnMode.collect { mode ->
@@ -1643,7 +1659,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 // only: a link or a notification that opened MKTV keeps its own place.
                 // An Easy Mode button (EasyMode) names the tab it opens.
                 val easyTab = intent?.getIntExtra(com.iptvapp.data.easy.EasyMode.EXTRA_PHONE_TAB, -1) ?: -1
-                val startTab = if (easyTab in TAB_HOME..TAB_HISTORY) easyTab else if (intent?.action != Intent.ACTION_MAIN) TAB_HOME else try {
+                val wantedTab = if (easyTab in TAB_HOME..TAB_HISTORY) easyTab else if (intent?.action != Intent.ACTION_MAIN) TAB_HOME else try {
                     when (smartHome.layout(tv = false).start) {
                         com.iptvapp.data.home.HomeLayout.StartScreen.FAVORITES -> TAB_FAVORITES
                         com.iptvapp.data.home.HomeLayout.StartScreen.LIVE -> TAB_LIVE
@@ -1658,6 +1674,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     TAB_HOME
                 }
+                // A phone in Cinematic: "Guide" opens the full guide over Home, and Live TV plays.
+                val startTab = if (phone == null) wantedTab else phoneStarts(wantedTab)
                 if (startTab == TAB_HOME) {
                     // HOME is tab 0, which TabLayout selects on inflation without a callback.
                     binding.tabLayout.getTabAt(TAB_HOME)?.select()
@@ -1671,6 +1689,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             val startTab = viewModel.lastTabPosition
             binding.tabLayout.getTabAt(startTab)?.select()
             if (startTab == TAB_HOME) showHome()
+            phone?.restored()
         }
         // Landscape: land on the plain sidebar + mini player view (last-playing channel
         // loads into it via the existing initMiniPlayer()/restoredMiniState flow either
@@ -1696,6 +1715,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         var lastBackPressTime = 0L
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (phone?.back() == true) return
                 if (!isLandscapeMode()) {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
@@ -1804,6 +1824,12 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     }
 
     private fun revealRemindedChannel(channel: ChannelEntity) {
+        phone?.let { p ->
+            pendingScrollToCurrent = true
+            p.select(if (channel.isFavorite) TAB_FAVORITES else TAB_LIVE)
+            if (channel.isFavorite) scrollFavoritesToStreamId(channel.streamId)
+            return
+        }
         if (miniPlayerExpandedFullScreen) collapseMiniPlayerFromFullScreen()
         pendingScrollToCurrent = true
         scrollWhatsOnNowToStreamId(channel.streamId)
@@ -1815,7 +1841,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
     private fun revealRemindedMerged(channel: com.iptvapp.data.local.entities.MergedChannelEntity) {
         if (miniPlayerExpandedFullScreen) collapseMiniPlayerFromFullScreen()
-        if (!providersTabShown) return
+        if (!providersTabShown) {
+            phone?.select(if (channel.isFavorite) TAB_FAVORITES else TAB_LIVE)
+            return
+        }
         providersTabVisitedSinceTabSwitch = false
         if (binding.tabLayout.selectedTabPosition == TAB_PROVIDERS) showAllProviders()
         else binding.tabLayout.getTabAt(TAB_PROVIDERS)?.select()
@@ -1826,6 +1855,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         const val ALL_SOURCES = "All Sources"
         const val EXTRA_JUMP_TO_STREAM_ID = "jump_to_stream_id"
         const val EXTRA_JUMP_SERVER_INDEX = "jump_server_index"
+        /** A CineNavBar.Place to go to (the guide's bar on a phone in Cinematic). */
+        const val EXTRA_PLACE = "cine_place"
 
         // Extras, the pre-v6.96 extra, or mktv://tune/<id>. mktv://play is a different handoff
         // (it opens the full-screen player) and is intentionally not read here.
@@ -1936,7 +1967,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         else com.iptvapp.util.AccentText.plain(button, 0xFFAAAAAA.toInt())
     }
 
-    private fun isLandscapeMode() =
+    /** The car box's columns, and a phone's in Classic. A phone in Cinematic has its own frame, turned or not. */
+    private fun isLandscapeMode() = !cinePhone &&
         resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
     // Live/Categories/Movies (tabs 1-3) drill down: tap a category to replace rvCategories
@@ -2135,6 +2167,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         setProvidersModeButtonHighlight()
         if (::channelAdapter.isInitialized) channelAdapter.setAccent(colorInt, gradientEndColorInt)
         if (::guideAdapter.isInitialized) guideAdapter.setAccent(com.iptvapp.util.RackAccent.Accent(colorInt, gradientEndColorInt))
+        phone?.restyle()
         paintMiniListen()
         binding.homeStatusDot?.background = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
@@ -2184,6 +2217,11 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             intent.removeExtra(TvHomeActivity.EXTRA_REMOTE_GUIDE)
             remoteGuide()
         }
+        // The bar on the guide was used to go somewhere else.
+        intent.getStringExtra(EXTRA_PLACE)?.let { name ->
+            intent.removeExtra(EXTRA_PLACE)
+            com.iptvapp.ui.cinematic.CineNavBar.Place.entries.firstOrNull { it.name == name }?.let { phone?.go(it) }
+        }
         // A paired car box: a channel the phone picked while another screen was in front plays
         // now that home is back.
         com.iptvapp.remote.RemoteControlServer.pendingTune?.takeIf { com.iptvapp.remote.CarBoxPairing.isListening() }?.let { name ->
@@ -2226,6 +2264,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         }
         // Still listening (onStart checked the service): leave the mini player stopped.
         if (miniListening) return
+        if (phone != null) {
+            resumePhone()
+            return
+        }
         lifecycleScope.launch {
             // Cold-boot merged-channel resume is handled by loadLastWatchedChannel() (called
             // from onStart, which always runs before this), so currentMiniUrl is already
@@ -2266,7 +2308,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         }
         if (miniPlayer == null) {
             initMiniPlayer()
-        } else {
+            phone?.playerMade()
+        } else if (phone == null) {
             val isLive = currentMiniUrl.isNotEmpty() && !currentMiniIsVod
             if (!isLive) {
                 // VOD: resume from current position; live streams handled in onResume
@@ -2280,6 +2323,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     override fun onDestroy() {
         super.onDestroy()
         com.iptvapp.remote.CarBoxPairing.homeClosed(this)
+        com.iptvapp.ui.guide.GuidePreview.closed(this)
         cancelContentAutoCollapse()
         // Survives into the next HomeActivity instance via the ViewModel when this destroy
         // is a rotation-triggered recreation (a true app exit just leaves this unread, since
@@ -2292,7 +2336,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 isVod = currentMiniIsVod,
                 positionMs = miniPlayer?.currentPosition ?: 0L,
                 serverIndex = currentMiniServerIndex,
-                mergedStreamId = currentMiniMergedStreamId
+                mergedStreamId = currentMiniMergedStreamId,
+                wanted = miniWanted
             )
         }
         miniPlayer?.release()
@@ -2306,6 +2351,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         miniWaiter.end()
         // No Home refreshes while hidden; onResume starts them again on HOME.
         homeRefreshJob?.cancel()
+        phone?.keepPlace()
+        leftForPlayer = com.iptvapp.ui.player.PlayerActivity.opened
         if (!isChangingConfigurations) {
             // Leaving the screen (background, or another screen on top). A live channel is stopped,
             // not paused: a paused live stream kept its decoder and its connection to the provider
@@ -2505,6 +2552,18 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         }
         when {
             pendingJumpStreamId >= 0 -> consumePendingJump()
+            // A phone in Cinematic: the same channel again if it was playing, else only shown.
+            phone != null -> {
+                val before = restoredMiniState
+                restoredMiniState = null
+                if (miniListening) phone?.placePlayer()
+                if (before == null) loadLastWatchedChannel(quiet = !phoneStartsLive)
+                else lifecycleScope.launch {
+                    val quiet = !before.wanted || miniListening
+                    if (before.serverIndex == -1) viewModel.getChannelById(before.streamId)?.let { playInMiniPlayer(it, quiet) }
+                    else viewModel.getMergedChannelByIndexAndId(before.serverIndex, before.mergedStreamId)?.let { playMergedChannel(it, quiet) }
+                }
+            }
             restoredMiniState != null -> {
                 val state = restoredMiniState!!
                 restoredMiniState = null
@@ -2530,7 +2589,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         }
     }
 
-    private fun loadLastWatchedChannel() {
+    private fun loadLastWatchedChannel(quiet: Boolean = false) {
         lifecycleScope.launch {
             // Cold-boot merged-channel resume takes priority — getRecentChannel() below only
             // ever reads the primary provider's ChannelEntity table, so a merged channel was
@@ -2555,7 +2614,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     delay(300)
                 }
                 if (channel != null) {
-                    playMergedChannel(channel!!)
+                    playMergedChannel(channel!!, quiet)
                     return@launch
                 }
             }
@@ -2569,13 +2628,13 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             if (lastServerIndex == -1 && lastStreamId != -1) {
                 val channel = viewModel.getChannelById(lastStreamId)
                 if (channel != null) {
-                    playInMiniPlayer(channel)
+                    playInMiniPlayer(channel, quiet)
                     return@launch
                 }
             }
             val recent = viewModel.getRecentChannel()
             if (recent != null) {
-                playInMiniPlayer(recent)
+                playInMiniPlayer(recent, quiet)
             }
         }
     }
@@ -2591,10 +2650,12 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         return better
     }
 
-    private fun playInMiniPlayer(channel: ChannelEntity) {
+    /** [quiet]: only shown as the channel to watch, nothing plays (a phone in Cinematic). */
+    private fun playInMiniPlayer(channel: ChannelEntity, quiet: Boolean = false) {
         // Any tune ends listening first — stop releases the audio stream before this returns, so a
         // one-stream account is never asked for two.
-        stopMiniListening(resumeVideo = false)
+        if (!quiet) stopMiniListening(resumeVideo = false)
+        miniWanted = !quiet
         miniPlayJob?.cancel()
         miniWaiter.end()
         miniRetryCount = 0
@@ -2602,7 +2663,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             // Substituted inside this job, so whoever awaits miniPlayJob (reminder tunes) waits for
             // the channel that actually plays.
             val requested = channel
-            val channel = reliableCopyOrSelf(requested)
+            val channel = if (quiet) requested else reliableCopyOrSelf(requested)
             miniSubstitution = if (channel.streamId != requested.streamId) channel.streamId to requested.streamId else null
             if (channel.streamId != requested.streamId) {
                 // The click handler highlighted the original in Favorites; move it to this one.
@@ -2610,6 +2671,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 combinedFavoriteAdapter.setCurrentlyPlayingId(currentMiniCombinedFavoriteId)
             }
             val url = viewModel.getLiveStreamUrl(channel.streamId)
+            // MKTV may have found out meanwhile that it is to open on Live TV: then it plays.
+            val quiet = quiet && !phoneStartsLive
+            if (!quiet) miniWanted = true
             currentMiniUrl = url
             currentMiniTitle = channel.name
             currentMiniStreamId = channel.streamId
@@ -2642,11 +2706,12 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 )
             }
 
-            miniPlayer?.let {
+            if (!quiet) miniPlayer?.let {
                 it.setMediaItem(MediaItem.fromUri(url))
                 it.prepare()
                 it.playWhenReady = true
             }
+            phone?.placePlayer()
             refreshMiniEpg(channel.streamId)
             startEpgRefreshLoop(channel.streamId)
         }
@@ -2675,6 +2740,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             if (it >= 60) "${it / 60} h ${it % 60} min" else "$it min"
         }
         binding.miniTimeLeftCell?.visibility = if (minutesLeft != null) View.VISIBLE else View.GONE
+        phone?.refreshAiring()
         refreshMiniExtras(streamId)
     }
 
@@ -2748,6 +2814,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         com.iptvapp.service.AudioOnlyService.play(this, currentMiniUrl, currentMiniTitle, currentMiniServerIndex)
         miniListening = true
         miniListeningTitle = binding.tvMiniChannelName?.text?.toString()
+        miniWanted = false
+        phone?.placePlayer()
         paintMiniListen()
         Toast.makeText(this, "Listening — the picture is off. Tap the headphones again for video.", Toast.LENGTH_LONG).show()
     }
@@ -2760,6 +2828,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         miniListeningTitle = null
         paintMiniListen()
         if (resumeVideo && currentMiniUrl.isNotEmpty()) {
+            miniWanted = true
+            phone?.placePlayer()
             miniPlayer?.let {
                 it.setMediaItem(androidx.media3.common.MediaItem.fromUri(currentMiniUrl))
                 it.prepare()
@@ -2809,7 +2879,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         val chips = binding.miniLaterChips ?: return
         // Only with room to spare: on a short screen the extra row would push the channel list off it.
         if (resources.configuration.screenHeightDp < 600) { row.visibility = View.GONE; return }
-        val upcoming = viewModel.getUpcomingPrograms(streamId)
+        // The next one is already said above them on a phone in Cinematic, where a small screen has no room for more.
+        val upcoming = viewModel.getUpcomingPrograms(streamId).let { if (phone != null && resources.configuration.screenHeightDp < 920) emptyList() else it }
         if (!stillPlaying()) return
         chips.removeAllViews()
         row.visibility = if (upcoming.isEmpty()) View.GONE else View.VISIBLE
@@ -2874,6 +2945,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     /** refreshMiniEpg's twin for a channel from a secondary provider (playMergedChannel), which
      * has no primary streamId to look the guide up by. Clears the strip when there's no guide. */
     private suspend fun refreshMergedMiniEpg(serverIndex: Int, streamId: Int) {
+        phone?.refreshAiring()
+        if (phone != null) return
         val epg = viewModel.getMergedMiniEpg(serverIndex, streamId)
         if (currentMiniServerIndex != serverIndex || currentMiniMergedStreamId != streamId) return
         binding.tvMiniEpg.text = epg?.text ?: ""
@@ -3065,6 +3138,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         binding.btnConcierge?.setOnClickListener { timelineLauncher.launch(com.iptvapp.ui.concierge.ConciergeActivity.intent(this)) }
         binding.btnConciergeLand?.setOnClickListener { timelineLauncher.launch(com.iptvapp.ui.concierge.ConciergeActivity.intent(this)) }
         binding.btnCollapsePip?.setOnClickListener { togglePipMode() }
+        liveChannelAdapter.airProgressFor = viewModel::airProgress
+        combinedFavoriteAdapter.airProgressFor = viewModel::airProgress
+        mergedChannelAdapter.airProgressFor = viewModel::airProgress
         binding.root.findViewById<android.widget.TextView?>(R.id.btnPipRestore)
             ?.setOnClickListener { togglePipMode() }
         setupPipCornerDragResize()
@@ -3761,7 +3837,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         // vodAdapter mixup. Tapping resumes exactly like the equivalent long-press elsewhere.
         watchingAdapter = WatchingAdapter(
             onChannelClick = { channel ->
-                lifecycleScope.launch {
+                if (phone != null) watchFull(channel, null) else lifecycleScope.launch {
                     playInMiniPlayer(channel)
                     viewModel.markChannelWatched(channel.streamId)
                     viewModel.setCurrentlyPlaying(channel.streamId)
@@ -3812,7 +3888,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         guideAdapter = GuideAdapter(
             onChannelClick = { row ->
                 val mergedCh = row.mergedChannel
-                if (mergedCh != null) {
+                if (phone != null) {
+                    watchFull(row.channel, mergedCh)
+                } else if (mergedCh != null) {
                     // Merged/secondary-provider row — no DB-backed ChannelEntity to open a
                     // fullscreen player against directly, so this mirrors exactly what tapping
                     // a merged channel does everywhere else in the app (mini player first,
@@ -4003,8 +4081,11 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     TAB_GUIDE -> showGuide()
                     TAB_HISTORY -> showWatching()
                 }
+                // Home says so itself (showHome), also when it opens on it.
+                if (tab != null && tab.position != TAB_HOME) phone?.entered(tab.position)
             }
             override fun onTabUnselected(tab: TabLayout.Tab?) {
+                tab?.let { phone?.leaving(it.position) }
                 if (tab?.position == TAB_GUIDE) {
                     binding.guideModeRow?.visibility = View.GONE
                 }
@@ -4212,7 +4293,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     // Landscape's column is further gated to the Favorites tab only, per explicit request —
     // every other tab's own setGenreFilterVisible(true) call sites are unchanged (portrait's
     // row still shows for them exactly as before), this only narrows the landscape column.
-    private fun setGenreFilterVisible(visible: Boolean) {
+    private fun setGenreFilterVisible(wanted: Boolean) {
+        // A phone in Cinematic has the categories themselves above Live TV, and its own way into Movies and Series.
+        val visible = wanted && (phone == null || binding.tabLayout.selectedTabPosition == TAB_FAVORITES)
         binding.genreFilterScroll?.visibility = if (visible) View.VISIBLE else View.GONE
         val showColumn = visible && isLandscapeMode() && binding.tabLayout.selectedTabPosition == TAB_FAVORITES
         binding.root.findViewById<View?>(R.id.genreFilterColumn)?.visibility =
@@ -4249,6 +4332,18 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
      * filter by keyword-matched categories, Series folders filter by the provider's own genre
      * tag, but both are the same chip look-and-feel with a different click action. */
     private fun buildGenreChipView(label: String, selected: Boolean, vertical: Boolean, onClick: () -> Unit): View {
+        if (phone != null) return android.widget.TextView(this).apply {
+            val style = com.iptvapp.ui.cinematic.CinePhone.style(this@HomeActivity)
+            text = label
+            textSize = 14f
+            typeface = androidx.core.content.res.ResourcesCompat.getFont(this@HomeActivity, R.font.barlow_medium)
+            gravity = android.view.Gravity.CENTER
+            style.chip(this, selected)
+            setPadding(style.dp(14), 0, style.dp(14), 0)
+            layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, resources.getDimensionPixelSize(R.dimen.cp_chip)).also { it.marginEnd = style.dp(8) }
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
         return android.widget.TextView(this).apply {
             text = label
             textSize = 12f
@@ -4327,6 +4422,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     }
 
     private fun showVod() {
+        if (phone != null) return // CinePhoneLibrary
         landscapeShowCategoriesMode()
         binding.rvCategories.visibility = View.VISIBLE
         binding.rvCategories.adapter = categoryAdapter
@@ -4338,6 +4434,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     }
 
     private fun showSeries() {
+        if (phone != null) return // CinePhoneLibrary
         viewModel.ensureSeriesCatalog()
         landscapeShowChannelsMode()
         binding.rvCategories.visibility = View.GONE
@@ -4903,14 +5000,17 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     // tied to ChannelEntity), and the existing miniPlayerView/btnFullscreen click listeners
     // already just read those fields — so setting them here is all that's needed for both to
     // work correctly with zero extra wiring.
-    private fun playMergedChannel(channel: com.iptvapp.data.local.entities.MergedChannelEntity) {
-        stopMiniListening(resumeVideo = false)
+    private fun playMergedChannel(channel: com.iptvapp.data.local.entities.MergedChannelEntity, quiet: Boolean = false) {
+        if (!quiet) stopMiniListening(resumeVideo = false)
+        miniWanted = !quiet
         miniPlayJob?.cancel()
         miniWaiter.end()
         miniRetryCount = 0
         miniPlayJob = lifecycleScope.launch {
             try {
                 val url = viewModel.getMergedLiveStreamUrl(channel.serverIndex, channel.streamId)
+                val quiet = quiet && !phoneStartsLive
+                if (!quiet) miniWanted = true
                 android.util.Log.d("MergedChannels", "playMergedChannel: serverIndex=${channel.serverIndex} streamId=${channel.streamId} resolvedUrl=${com.iptvapp.util.LogSanitizer.redactCredentials(url)}")
                 val title = "${channel.name} · ${channel.serverNickname}"
                 // streamId = -1: no DB-backed identity for this channel (it lives only in the
@@ -4957,11 +5057,12 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                         serverIndex = currentMiniServerIndex, mergedStreamId = currentMiniMergedStreamId
                     )
                 }
-                miniPlayer?.let {
+                if (!quiet) miniPlayer?.let {
                     it.setMediaItem(MediaItem.fromUri(url))
                     it.prepare()
                     it.playWhenReady = true
                 }
+                phone?.placePlayer()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -5276,7 +5377,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     private val homeHitUi by lazy {
         com.iptvapp.ui.search.SearchHitUi(this, repository,
             playChannel = { channel, merged ->
-                if (channel != null) {
+                if (phone != null) {
+                    watchFull(channel, merged)
+                } else if (channel != null) {
                     lifecycleScope.launch {
                         playInMiniPlayer(channel)
                         viewModel.markChannelWatched(channel.streamId)
@@ -5308,6 +5411,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
     // The Cinematic interface: the same rows, with the title to carry on with on top (CineRows).
     private val cinematic by lazy { com.iptvapp.util.AccessibilityContextWrapper.isCinematic(this) }
+    // … and on a phone in the hand its own frame around everything here (CinePhoneHome).
+    private val cinePhone by lazy { com.iptvapp.ui.cinematic.CinePhone.on(this) }
+    internal var phone: CinePhoneHome? = null
+        private set
     private val cineRows: com.iptvapp.ui.cinematic.CineRows by lazy {
         com.iptvapp.ui.cinematic.CineRows(this, cineHost, ownPicture = true) { binding.rvChannels.width }.also { styleCineRows(it) }
     }
@@ -5342,12 +5449,14 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         override fun cardMenu(row: com.iptvapp.data.home.HomeRow, card: com.iptvapp.data.home.HomeCard) {
             TopFavoritesMenu.showForCard(this@HomeActivity, prefs, tv = false, row, card) { refreshHome() }
         }
-        override fun guide() { timelineLauncher.launch(Intent(this@HomeActivity, com.iptvapp.ui.guide.EpgTimelineActivity::class.java)) }
+        override fun guide() { openGuide() }
         override fun customize() { HomeCustomizeActivity.open(this@HomeActivity, tv = false) }
         override fun backdrop(card: com.iptvapp.data.home.HomeCard, ready: (String) -> Unit) {
             lifecycleScope.launch {
                 try {
-                    com.iptvapp.ui.cinematic.CineArt.backdrop(repository, card.hit)?.let(ready)
+                    val program = card.line?.takeIf { card.hit is com.iptvapp.data.search.SearchHit.Channel }
+                    if (program != null) phoneHost.art(program)?.let { it.wide ?: it.poster }?.let(ready)
+                    else com.iptvapp.ui.cinematic.CineArt.backdrop(repository, card.hit)?.let(ready)
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                 }
@@ -5360,6 +5469,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         setGenreFilterVisible(false)
         binding.rvCategories.visibility = View.GONE
         binding.rvChannels.adapter = homeListAdapter
+        phone?.entered(TAB_HOME)
         refreshHome()
     }
 
@@ -5406,9 +5516,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         binding.rvChannels.adapter = guideAdapter
         viewModel.loadGuide()
         binding.guideModeRow?.visibility = View.VISIBLE
-        binding.btnTimelineViewRow?.setOnClickListener {
-            timelineLauncher.launch(Intent(this, com.iptvapp.ui.guide.EpgTimelineActivity::class.java))
-        }
+        binding.btnTimelineViewRow?.setOnClickListener { openGuide() }
         // Sports Now returns the same result as the guide grid, so timelineLauncher tunes the pick.
         binding.btnSportsRow?.setOnClickListener {
             timelineLauncher.launch(Intent(this, com.iptvapp.ui.guide.SportsActivity::class.java))
@@ -5452,6 +5560,233 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         }
     }
 
+    // ── A phone in Cinematic (CinePhoneHome) ──
+
+    /** The viewer started the channel in the mini player. Always so outside Cinematic on a phone. */
+    private var miniWanted = true
+    /** MKTV opened on Live TV because Personalize MKTV says so: that start is the viewer's own. */
+    private var phoneStartsLive = false
+    /** PlayerActivity.opened when this screen went away. */
+    private var leftForPlayer = -1
+
+    private fun phoneStarts(wanted: Int): Int {
+        // Easy Mode's buttons and links open one place; Back leaves from there.
+        val tab = if (wanted == TAB_GUIDE && !com.iptvapp.data.easy.EasyMode.isOn(this)) TAB_HOME else wanted
+        viewModel.phoneState.startTab = tab
+        phoneStartsLive = tab == TAB_LIVE || tab == TAB_FAVORITES || tab == TAB_CATEGORIES || tab == TAB_PROVIDERS
+        if (phoneStartsLive && currentMiniUrl.isNotEmpty() && !miniWanted) phoneHost.playHere()
+        if (tab != wanted) openGuide()
+        return tab
+    }
+
+    /** A channel full screen, at once. */
+    private fun watchFull(channel: ChannelEntity?, merged: com.iptvapp.data.local.entities.MergedChannelEntity?) {
+        lifecycleScope.launch {
+            try {
+                if (channel != null) {
+                    val ch = reliableCopyOrSelf(channel)
+                    viewModel.markChannelWatched(ch.streamId)
+                    openPlayer(viewModel.getLiveStreamUrl(ch.streamId), ch.name, ch.streamId, zapFromStreamId = channel.streamId)
+                } else if (merged != null) {
+                    openPlayer(viewModel.getMergedLiveStreamUrl(merged.serverIndex, merged.streamId), "${merged.name} · ${merged.serverNickname}", -1,
+                        serverIndex = merged.serverIndex, mergedStreamId = merged.streamId)
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Toast.makeText(this@HomeActivity, "Couldn't load this channel", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** Back from full screen: that channel carries on small, wherever the viewer was. */
+    private fun backFromFullScreen(result: androidx.activity.result.ActivityResult) {
+        val data = result.data
+        if (!openedLive || result.resultCode != Activity.RESULT_OK || data == null) return
+        val server = data.getIntExtra("server_index", -1)
+        val merged = data.getIntExtra("merged_stream_id", -1)
+        val id = data.getIntExtra("stream_id", -1)
+        if (server == -1 && id == -1 || server != -1 && merged == -1) return
+        suppressMiniAutoResume = true
+        lifecycleScope.launch {
+            if (server != -1) viewModel.getMergedChannelByIndexAndId(server, merged)?.let { playMergedChannel(it) }
+            else viewModel.getChannelById(id)?.let { playInMiniPlayer(it) }
+        }
+    }
+
+    /** This screen is in front again: a channel the viewer had on carries on, nothing else starts. */
+    private fun resumePhone() {
+        // Something was watched full screen meanwhile (a movie, another channel): the old one stays off.
+        if (leftForPlayer >= 0 && com.iptvapp.ui.player.PlayerActivity.opened != leftForPlayer) miniWanted = false
+        leftForPlayer = com.iptvapp.ui.player.PlayerActivity.opened
+        val state = miniPlayer?.playbackState
+        if (!miniWanted) { phone?.placePlayer(); return }
+        // Still running: the guide was only over it.
+        if (currentMiniUrl.isEmpty() || state == Player.STATE_READY || state == Player.STATE_BUFFERING) return
+        miniPlayer?.setMediaItem(androidx.media3.common.MediaItem.fromUri(currentMiniUrl))
+        miniPlayer?.prepare()
+        miniPlayer?.playWhenReady = true
+    }
+
+    /** What openPlayer last opened was a live channel, not a replay. */
+    private var openedLive = false
+
+    private var guideOver = false
+
+    /** The full guide: over the channel that is playing, which goes on in its corner, or over Home. */
+    private fun openGuide() {
+        guideOver = phone != null && miniWanted && currentMiniUrl.isNotEmpty() && !currentMiniIsVod && miniPlayer?.playbackState.let { it != null && it != Player.STATE_IDLE }
+        if (guideOver) com.iptvapp.ui.guide.GuidePreview.start(this)
+        timelineLauncher.launch(Intent(this, if (guideOver) com.iptvapp.ui.guide.EpgTimelineOverActivity::class.java else com.iptvapp.ui.guide.EpgTimelineActivity::class.java))
+    }
+
+    private fun endGuideOver() {
+        if (!guideOver) return
+        guideOver = false
+        com.iptvapp.ui.guide.GuidePreview.end(this)
+    }
+
+    override fun placePreview(bounds: android.graphics.Rect?) { phone?.preview(bounds) }
+    override val previewChannel: Pair<Int, Int>
+        get() = if (currentMiniServerIndex == -1) -1 to currentMiniStreamId else currentMiniServerIndex to currentMiniMergedStreamId
+
+    internal val phoneHost: CinePhoneHome.Host = object : CinePhoneHome.Host {
+        override val player get() = miniPlayer
+        override val playing get() = miniWanted && currentMiniUrl.isNotEmpty() && !miniListening
+        override val listening get() = miniListening
+        override val channel: Pair<Int, Int>? get() = previewChannel.takeIf { currentMiniUrl.isNotEmpty() && it.second != -1 }
+
+        override fun playHere() {
+            if (currentMiniUrl.isEmpty()) return
+            miniWanted = true
+            val (server, id) = previewChannel
+            lifecycleScope.launch {
+                if (server == -1) viewModel.getChannelById(id)?.let {
+                    playInMiniPlayer(it)
+                    viewModel.markChannelWatched(it.streamId)
+                } else viewModel.getMergedChannelByIndexAndId(server, id)?.let { playMergedChannel(it) }
+            }
+        }
+        override fun stop() {
+            miniWanted = false
+            miniPlayJob?.cancel()
+            miniWaiter.end()
+            miniPlayer?.stop()
+            miniPlayer?.clearMediaItems()
+            binding.miniPlayerProgress.visibility = View.GONE
+            phone?.placePlayer()
+        }
+        override fun fullScreen() = remoteFullscreen()
+        override fun guide() = openGuide()
+        override fun openCard(card: com.iptvapp.data.home.HomeCard) { homeHitUi.open(card.hit) }
+        override fun playCard(card: com.iptvapp.data.home.HomeCard) {
+            lifecycleScope.launch {
+                val intent = try {
+                    kotlinx.coroutines.withTimeoutOrNull(15_000L) { com.iptvapp.ui.cinematic.ResumeLaunch.intent(this@HomeActivity, repository, card) }
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    null
+                }
+                phoneRows?.resumeReady()
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return@launch
+                if (intent != null) startActivity(intent) else homeHitUi.open(card.hit)
+            }
+        }
+        override fun cardMenu(card: com.iptvapp.data.home.HomeCard) {
+            val movie = (card.hit as? com.iptvapp.data.search.SearchHit.Movie)?.vod
+            val series = (card.hit as? com.iptvapp.data.search.SearchHit.Series)?.series ?: (card.hit as? com.iptvapp.data.search.SearchHit.Episode)?.series?.series
+            val favorite = movie?.isFavorite ?: series?.isFavorite ?: false
+            val items = listOfNotNull(getString(R.string.cp_details), getString(if (favorite) R.string.cp_favorite_remove else R.string.cp_favorite_add),
+                if (series != null) getString(R.string.cp_hide_series) else null)
+            AlertDialog.Builder(this@HomeActivity).setTitle(com.iptvapp.ui.cinematic.CineHomeModel.titleOf(card)).setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> homeHitUi.open(card.hit)
+                    1 -> { movie?.let { viewModel.toggleVodFavorite(it) }; series?.let { viewModel.toggleSeriesFavorite(it) } }
+                    2 -> series?.let { viewModel.bulkHideSeries(listOf(it.seriesId)) }
+                }
+            }.show()
+        }
+        override val insideProvider: Boolean get() = binding.rvCategories.visibility != View.VISIBLE || when (providersMode) {
+            ProvidersMode.LIVE -> viewModel.selectedMergedServerIndex != null
+            ProvidersMode.MOVIES -> viewModel.selectedMergedVodServerIndex != null
+            ProvidersMode.SERIES -> viewModel.selectedMergedSeriesServerIndex != null
+        }
+        override fun outOfProvider() = stepBackProvidersOneLevel()
+        override fun pickCategory(row: LiveCategoryRow) {
+            viewModel.selectCombinedCategory(row)
+            liveCategoryAdapter.setSelectedId(row.id)
+            binding.rvChannels.scrollToPosition(0)
+            phone?.showCategory(liveCategoryAdapter.currentList.indexOfFirst { it.id == row.id })
+        }
+        override suspend fun art(title: String): com.iptvapp.ui.cinematic.CineArt.Art? =
+            // Kids: only the channel's logo, never a picture found by name.
+            if (prefs.kidsSafeModeNow()) null
+            else try { com.iptvapp.ui.cinematic.CineArt.forProgram(repository, db, title) } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                null
+            }
+        override fun rows(host: com.iptvapp.ui.cinematic.CineRows.Host) =
+            com.iptvapp.ui.cinematic.CineRows(this@HomeActivity, host, ownPicture = true) { binding.rvChannels.width }.also { styleCineRows(it); phoneRows = it }
+
+        override fun moreItems(style: com.iptvapp.ui.cinematic.CineStyle): CinePhoneHome.MoreItems {
+            val p = phone
+            fun tile(id: String, label: Int, icon: Int) = com.iptvapp.ui.cinematic.CinePhoneMore.Tile(id, label, icon)
+            fun line(id: String, label: Int, detail: Int?, icon: Int) = com.iptvapp.ui.cinematic.CinePhoneMore.Line(id, getString(label), detail?.let(::getString), icon)
+            val kids = prefs.kidsSafeModeNow()
+            val household = com.iptvapp.data.profile.ProfileStore.showsWhoIsWatching(com.iptvapp.data.profile.ProfileStore.profilesNow(prefs).size)
+            return CinePhoneHome.MoreItems(
+                watch = listOfNotNull(
+                    tile("tab:$TAB_FAVORITES", R.string.cp_favorites, R.drawable.ic_cp_star),
+                    if (p?.isHidden(TAB_SERIES) == true) null else tile("tab:$TAB_SERIES", R.string.cp_series, R.drawable.ic_cp_series),
+                    if (kids) null else tile("recordings", R.string.cp_recordings, R.drawable.ic_cp_record),
+                    if (p?.isHidden(TAB_HISTORY) == true) null else tile("tab:$TAB_HISTORY", R.string.cp_history, R.drawable.ic_cp_history),
+                    tile("moviechannels", R.string.cp_movie_channels, R.drawable.ic_cp_reel),
+                    tile("mychannels", R.string.cp_my_channels, R.drawable.ic_cp_mychannels),
+                    tile("sports", R.string.cp_sports, R.drawable.ic_cp_sports),
+                    tile("tab:$TAB_GUIDE", R.string.cp_on_now, R.drawable.ic_cp_guide)),
+                tools = listOf(
+                    line("ask", R.string.cp_ask, R.string.cp_ask_detail, R.drawable.ic_cp_ask),
+                    line("voice", R.string.cp_voice, R.string.cp_voice_detail, R.drawable.ic_mic),
+                    line("multi", R.string.cp_multiview, R.string.cp_multiview_detail, R.drawable.ic_cp_multi),
+                    line("remote", R.string.cp_remote, R.string.cp_remote_detail, R.drawable.ic_phone_remote),
+                    line("refresh", R.string.cp_refresh_channels, null, R.drawable.ic_settings_refresh)),
+                app = listOfNotNull(
+                    if (household) line("profiles", R.string.cine_profiles, null, R.drawable.ic_cp_person) else null,
+                    if (kids) null else line("personalize", R.string.cp_personalize, R.string.cp_personalize_detail, R.drawable.ic_cp_look),
+                    if (kids) null else line("settings", R.string.cine_settings, R.string.cp_settings_detail, R.drawable.ic_cp_settings),
+                    if (kids) null else line("help", R.string.cp_help, R.string.cp_help_detail, R.drawable.ic_settings_help)),
+                status = {
+                    val active = prefs.getExtraServersWithNick().getOrNull(prefs.activeServerIndex.first())
+                    val name = active?.let { it.getOrElse(3) { "" }.ifEmpty { it.getOrElse(1) { "" } } } ?: prefs.serverNickname.first().ifEmpty { prefs.credentials.first().username }
+                    val last = prefs.lastEpgRefreshTime.first()
+                    val count = try { db.channelDao().getCount() } catch (_: Exception) { 0 }
+                    getString(R.string.cp_provider_line, name, java.text.NumberFormat.getIntegerInstance().format(count.toLong()),
+                        if (last <= 0L) getString(R.string.cp_never) else android.text.format.DateUtils.formatDateTime(this@HomeActivity, last,
+                            if (android.text.format.DateUtils.isToday(last)) android.text.format.DateUtils.FORMAT_SHOW_TIME else android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_ABBREV_MONTH))
+                })
+        }
+
+        // The hidden buttons Classic shows along the top do the work, so there is one way to do each.
+        override fun pick(id: String) {
+            when (id) {
+                "recordings" -> startActivity(Intent(this@HomeActivity, com.iptvapp.ui.recordings.RecordingSchedulerActivity::class.java))
+                "moviechannels" -> startActivity(com.iptvapp.ui.moviechannels.MovieChannelsActivity.openIntent(this@HomeActivity))
+                "mychannels" -> startActivity(com.iptvapp.ui.moviechannels.CustomChannelsActivity.intent(this@HomeActivity))
+                "sports" -> timelineLauncher.launch(Intent(this@HomeActivity, com.iptvapp.ui.guide.SportsActivity::class.java))
+                "ask" -> binding.btnConcierge?.performClick()
+                "voice" -> startVoiceTune()
+                "multi" -> binding.btnMultiView?.performClick()
+                "remote" -> binding.btnPhoneRemote?.performClick()
+                "refresh" -> binding.btnRefresh?.performClick()
+                "profiles" -> com.iptvapp.ui.profile.ProfileUi.showSwitcher(this@HomeActivity, prefs, profileSwitcher)
+                "personalize" -> HomeCustomizeActivity.open(this@HomeActivity, tv = false)
+                "settings" -> binding.btnMenu.performClick()
+                "help" -> startActivity(Intent(this@HomeActivity, com.iptvapp.ui.support.FamilySupportActivity::class.java))
+                else -> id.removePrefix("tab:").toIntOrNull()?.let { phone?.select(it, fromMore = true) }
+            }
+        }
+    }
+    private var phoneRows: com.iptvapp.ui.cinematic.CineRows? = null
+
     /** The phone remote's Full screen: opens the fullscreen player for whatever the mini player has. */
     fun remoteFullscreen() {
         if (currentMiniUrl.isEmpty()) return
@@ -5478,13 +5813,16 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             return
         }
         tabPositionBeforePlayer = binding.tabLayout.selectedTabPosition
+        openedLive = !isVod && catchupDurationMin == 0
+        // A phone in Cinematic often has nothing playing here: then there is no stream to let go of first.
+        val letGo = phone == null || miniPlayer?.playbackState.let { it != null && it != Player.STATE_IDLE }
         // Stop + clear the mini player so the server releases the stream slot
         // before PlayerActivity claims it — prevents concurrent-stream rejections.
         miniPlayer?.stop()
         miniPlayer?.clearMediaItems()
         openPlayerJob?.cancel()
         openPlayerJob = lifecycleScope.launch {
-            delay(1200)
+            if (letGo) delay(1200)
             playerLauncher.launch(Intent(this@HomeActivity, PlayerActivity::class.java).apply {
                 putExtra("stream_url", url)
                 putExtra("stream_title", title)
@@ -5542,7 +5880,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     /** Tabs switched off in Settings (Movies, Series, Watching, Providers): see HiddenTabs. */
     private val hiddenTabs by lazy { com.iptvapp.ui.home.HiddenTabs(binding.tabLayout) }
 
-    private fun applyTabVisibility(index: Int, show: Boolean) = hiddenTabs.set(index, show)
+    private fun applyTabVisibility(index: Int, show: Boolean) {
+        hiddenTabs.set(index, show)
+        phone?.tabShown(index, show)
+    }
 
     private fun reapplyHiddenTabs() = hiddenTabs.reapply()
 
@@ -5765,7 +6106,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         lifecycleScope.launch {
             viewModel.series.collect {
                 lastSeriesList = it
-                if (binding.tabLayout.selectedTabPosition == TAB_SERIES) {
+                if (phone == null && binding.tabLayout.selectedTabPosition == TAB_SERIES) {
                     updateSeriesGenreChips(it)
                     submitFilteredSeries(it)
                 }
@@ -5855,7 +6196,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         }
         lifecycleScope.launch {
             viewModel.vodCategories.collect {
-                if (binding.tabLayout.selectedTabPosition == TAB_MOVIES) {
+                if (phone == null && binding.tabLayout.selectedTabPosition == TAB_MOVIES) {
                     updateVodGenreChips(it)
                     submitFilteredVodCategories(it)
                 }
@@ -5863,14 +6204,14 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         }
         lifecycleScope.launch {
             viewModel.watchHistoryVod.collect {
-                if (binding.tabLayout.selectedTabPosition == TAB_MOVIES) {
+                if (phone == null && binding.tabLayout.selectedTabPosition == TAB_MOVIES) {
                     submitFilteredVodCategories(viewModel.vodCategories.value)
                 }
             }
         }
         lifecycleScope.launch {
             viewModel.watchHistoryEpisodes.collect {
-                if (binding.tabLayout.selectedTabPosition == TAB_SERIES) {
+                if (phone == null && binding.tabLayout.selectedTabPosition == TAB_SERIES) {
                     updateSeriesGenreChips(lastSeriesList)
                     submitFilteredSeries(lastSeriesList)
                 }
@@ -5889,6 +6230,24 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 if (binding.tabLayout.selectedTabPosition == TAB_HISTORY) {
                     watchingAdapter.submitRows(channels, vod, series)
                 }
+            }
+        }
+        // The other providers' names can arrive after their list was opened (the first time always, for
+        // movies and series): it was "★ Favorites" alone until tapped again.
+        fun providersAt(mode: ProvidersMode) = binding.tabLayout.selectedTabPosition == TAB_PROVIDERS && providersMode == mode
+        lifecycleScope.launch {
+            viewModel.mergedServers.collect {
+                if (providersAt(ProvidersMode.LIVE) && viewModel.selectedMergedServerIndex == null && !viewModel.isViewingMergedFavorites) categoryAdapter.submitList(mergedServersToSynthetic(it))
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.mergedVodServers.collect {
+                if (providersAt(ProvidersMode.MOVIES) && viewModel.selectedMergedVodServerIndex == null && !viewModel.isViewingMergedVodFavorites) categoryAdapter.submitList(mergedVodServersToSynthetic(it))
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.mergedSeriesServers.collect {
+                if (providersAt(ProvidersMode.SERIES) && viewModel.selectedMergedSeriesServerIndex == null && !viewModel.isViewingMergedSeriesFavorites) categoryAdapter.submitList(mergedSeriesServersToSynthetic(it))
             }
         }
         lifecycleScope.launch {
@@ -5946,7 +6305,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         lifecycleScope.launch {
             viewModel.recentChannels.collect { channels ->
                 if (currentMiniStreamId == -1 && currentMiniServerIndex == -1 && channels.isNotEmpty() && miniPlayer != null) {
-                    playInMiniPlayer(channels.first())
+                    playInMiniPlayer(channels.first(), quiet = phone != null && !phoneStartsLive)
                 }
             }
         }

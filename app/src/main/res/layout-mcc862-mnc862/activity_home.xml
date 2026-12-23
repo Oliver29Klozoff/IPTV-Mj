@@ -1,0 +1,865 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's home on a phone: every id Classic's home has is here, so HomeActivity works the same;
+     the frame around the lists is this one's own (CinePhoneHome). Written with its wide twin in
+     layout-mcc862-mnc862-land: a change to one belongs in both. -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rack_bg"
+    android:theme="@style/ThemeOverlay.HomeRack">
+
+    <!-- Live TV: the channel you started, or artwork for what is on. Nothing plays here by itself. -->
+    <FrameLayout
+        android:id="@+id/miniPlayerContainer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintDimensionRatio="H,16:9"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        android:background="#FF000000"
+        android:visibility="gone">
+
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/miniPlayerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:resize_mode="fit"
+            app:use_controller="false" />
+
+        <ImageView
+            android:id="@+id/cineStageArt"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+
+        <View
+            android:id="@+id/cineStageShade"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <ImageView
+            android:id="@+id/btnCineStagePlay"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="12dp"
+            android:background="@drawable/cp_round"
+            android:contentDescription="@string/cp_play_here"
+            android:padding="14dp"
+            android:src="@drawable/ic_cp_play" />
+
+        <ProgressBar
+            android:id="@+id/miniPlayerProgress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/oled_cyan_primary"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:id="@+id/cineBody"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toTopOf="@id/cineDock"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/miniPlayerContainer">
+
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/cineRowsBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/rack_bg"
+            android:stateListAnimator="@null"
+            app:elevation="0dp"
+            app:liftOnScroll="false">
+
+            <!-- Room for the title bar over screens that don't start with a picture. -->
+            <View
+                android:id="@+id/cineTopSpace"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/cp_bar"
+                android:visibility="gone" />
+
+            <!-- What is on it, and what you can do with it. -->
+            <LinearLayout
+                android:id="@+id/miniInfoStrip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:layout_scrollFlags="scroll|enterAlwaysCollapsed|snap"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/cp_side"
+                android:paddingTop="@dimen/cp_info_top"
+                android:paddingBottom="6dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/ivHeroChannelLogo"
+                        android:layout_width="34dp"
+                        android:layout_height="24dp"
+                        android:layout_marginEnd="8dp"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvMiniChannelName"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/barlow_semibold" app:fontFamily="@font/barlow_semibold"
+                        android:hint="@string/cp_pick_channel"
+                        android:maxLines="1"
+                        android:textColor="@color/oled_cyan_primary"
+                        android:textColorHint="@color/rack_text_muted"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvCineNowTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/barlow_semibold" app:fontFamily="@font/barlow_semibold"
+                    android:maxLines="1"
+                    android:textColor="@color/rack_text"
+                    android:textSize="@dimen/cp_now_title"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvCineNowMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/rack_text_secondary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <ProgressBar
+                    android:id="@+id/miniEpgProgress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="3dp"
+                    android:layout_marginTop="8dp"
+                    android:max="100"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/cineStageButtons"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/cp_info_gap"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnHeroWatch"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/barlow_semibold" app:fontFamily="@font/barlow_semibold"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:maxLines="1"
+                        android:text="@string/cine_watch"
+                        android:textAllCaps="false"
+                        android:textSize="16sp"
+                        app:backgroundTint="@null" />
+
+                    <ImageButton
+                        android:id="@+id/btnMiniRec"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/home_chip_bg"
+                        android:contentDescription="@string/cp_record"
+                        android:padding="13dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_mini_rec"
+                        android:visibility="gone" />
+
+                    <ImageButton
+                        android:id="@+id/btnMiniListen"
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/home_chip_bg"
+                        android:contentDescription="@string/cp_listen"
+                        android:padding="11dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_mini_listen"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- Later on this channel: tap for a reminder, hold for Remind / Record. -->
+                <LinearLayout
+                    android:id="@+id/miniLaterRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <HorizontalScrollView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/miniLaterChips"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Favorites · All channels · My categories · Providers, built in code -->
+            <HorizontalScrollView
+                android:id="@+id/cineSegmentScroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/cineSegments"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="@dimen/cp_side"
+                    android:paddingVertical="5dp" />
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:id="@+id/providersModeRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/cp_side"
+                android:paddingEnd="8dp"
+                android:paddingVertical="3dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/btnProvidersModeLive"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/cp_chip"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:text="Live"
+                    android:textColor="@color/rack_text"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnProvidersModeMovies"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/cp_chip"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:text="Movies"
+                    android:textColor="@color/rack_text"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnProvidersModeSeries"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/cp_chip"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:text="Series"
+                    android:textColor="@color/rack_text"
+                    android:textSize="14sp" />
+
+                <View
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/btnProvidersSelectAll"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/cp_chip"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:text="@string/cp_select_all"
+                    android:textColor="@color/rack_text"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:id="@+id/btnProvidersVodSort"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/home_tab_bg"
+                    android:contentDescription="@string/cp_sort"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_settings_sort"
+                    app:tint="@color/rack_text"
+                    android:visibility="gone" />
+
+                <ImageButton
+                    android:id="@+id/btnRefreshProviders"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/home_tab_bg"
+                    android:contentDescription="@string/cp_refresh_providers"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_settings_refresh"
+                    app:tint="@color/rack_text" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/guideModeRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/cp_side"
+                android:paddingEnd="8dp"
+                android:paddingVertical="3dp"
+                android:visibility="gone">
+
+                <HorizontalScrollView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/btnTimelineViewRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/cp_chip"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/home_chip_bg"
+                            android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/cp_full_guide"
+                            android:textColor="@color/rack_text"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/btnWhatsOnRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/cp_chip"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/home_chip_bg"
+                            android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/cp_favorites_now"
+                            android:textColor="@color/rack_text"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/btnSportsRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/cp_chip"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/home_chip_bg"
+                            android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/cp_sports"
+                            android:textColor="@color/rack_text"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/btnMovieChannelsRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/cp_chip"
+                            android:layout_marginEnd="8dp"
+                            android:background="@drawable/home_chip_bg"
+                            android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:paddingHorizontal="14dp"
+                            android:text="@string/cp_movie_channels"
+                            android:textColor="@color/rack_text"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <ImageButton
+                    android:id="@+id/btnGuideRefreshRow"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/home_tab_bg"
+                    android:contentDescription="@string/cp_refresh_guide"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_settings_refresh"
+                    app:tint="@color/rack_text" />
+            </LinearLayout>
+
+            <!-- Categories, side by side, with every one of them behind the button -->
+            <LinearLayout
+                android:id="@+id/cineCategoryRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageButton
+                    android:id="@+id/btnCineCategories"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/home_tab_bg"
+                    android:contentDescription="@string/cp_all_categories"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_cp_list"
+                    app:tint="@color/rack_text"
+                    android:layout_marginStart="6dp" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvCategories"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:clipToPadding="false"
+                    android:minHeight="44dp"
+                    android:paddingEnd="@dimen/cp_side"
+                    android:scrollbars="none" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:id="@+id/genreFilterScroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/genreChipContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="@dimen/cp_side"
+                    android:paddingVertical="4dp" />
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:id="@+id/bulkSelectBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/cp_side"
+                android:paddingEnd="8dp"
+                android:paddingVertical="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvBulkSelectCount"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:textColor="@color/rack_text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/btnBulkSelectAll"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/cp_chip"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:text="@string/cp_select_all"
+                    android:textColor="@color/rack_text"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnBulkSelectDone"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/cp_chip"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:text="@string/cp_done"
+                    android:textColor="@color/rack_text"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/btnBulkSelectHide"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/cp_chip"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:text="@string/cp_hide"
+                    android:textColor="@color/rack_text"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/btnBulkSelectCancel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/cp_chip"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/home_chip_bg"
+                    android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:paddingHorizontal="14dp"
+                    android:text="✕"
+                    android:textColor="@color/rack_text"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/syncProgressContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/cp_side"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvSyncStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:textColor="@color/rack_text_secondary"
+                    android:textSize="13sp" />
+
+                <ProgressBar
+                    android:id="@+id/syncProgressBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="3dp"
+                    android:max="100" />
+            </LinearLayout>
+        </com.google.android.material.appbar.AppBarLayout>
+
+        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+            android:id="@+id/swipeRefreshChannels"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvChannels"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingBottom="12dp"
+                android:scrollbars="none" />
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+        <TextView
+            android:id="@+id/tvCineEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:lineSpacingExtra="3dp"
+            android:padding="32dp"
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="16sp"
+            android:visibility="gone"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- Everything else MKTV has, built in code (CinePhoneMore) -->
+    <ScrollView
+        android:id="@+id/cineMore"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toTopOf="@id/cineDock"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        android:background="@color/rack_bg"
+        android:clickable="true"
+        android:clipToPadding="false"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/cineMoreList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/cp_side"
+            android:paddingTop="@dimen/cp_bar"
+            android:paddingBottom="20dp" />
+    </ScrollView>
+
+    <!-- The title and the things that are always there, over the picture -->
+    <LinearLayout
+        android:id="@+id/topBar"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cp_bar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingEnd="4dp">
+
+        <ImageButton
+            android:id="@+id/btnCineBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_back"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cp_back"
+            app:tint="@color/rack_text"
+            android:visibility="gone" />
+
+        <!-- One title, or Movies and Series side by side, built in code -->
+        <LinearLayout
+            android:id="@+id/cineTitles"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/cp_side" />
+
+        <TextView
+            android:id="@+id/btnPhoneProfile"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/profile_avatar_bg"
+            android:clickable="true"
+            android:contentDescription="@string/profile_switch_title"
+            android:focusable="true"
+            android:gravity="center"
+            android:textSize="17sp" />
+
+        <Button
+            android:id="@+id/btnVodSort"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_sort"
+            app:icon="@drawable/ic_settings_sort"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="24dp"
+            app:iconTint="@color/rack_text"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:padding="12dp"
+            android:visibility="gone"
+            app:backgroundTint="@null" />
+
+        <ImageButton
+            android:id="@+id/btnCastMini"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_cast"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cast_mini"
+            app:tint="@color/rack_text" />
+
+        <ImageButton
+            android:id="@+id/btnSearchAllProviders"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_search"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cp_search"
+            app:tint="@color/rack_text" />
+    </LinearLayout>
+
+    <!-- A channel you started, while you look around. The same player as Live TV's. -->
+    <LinearLayout
+        android:id="@+id/cineDock"
+        android:layout_width="0dp"
+        android:layout_height="60dp"
+        android:layout_marginHorizontal="8dp"
+        android:layout_marginBottom="6dp"
+        app:layout_constraintBottom_toTopOf="@id/cineNav"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        android:background="@drawable/cp_dock"
+        android:clickable="true"
+        android:contentDescription="@string/cine_back_to_channel"
+        android:elevation="6dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:visibility="gone">
+
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/cineDockView"
+            android:layout_width="85dp"
+            android:layout_height="48dp"
+            android:clickable="false"
+            android:focusable="false"
+            android:importantForAccessibility="no"
+            app:resize_mode="fit"
+            app:surface_type="texture_view"
+            app:use_controller="false" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvCineDockTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow_semibold" app:fontFamily="@font/barlow_semibold"
+                android:maxLines="1"
+                android:textColor="@color/rack_text"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvCineDockLine"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnCineDockClose"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_stop"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cp_close"
+            app:tint="@color/rack_text" />
+    </LinearLayout>
+
+    <com.iptvapp.ui.cinematic.CineNavBar
+        android:id="@+id/cineNav"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cp_nav"
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <ProgressBar
+        android:id="@+id/progressBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:indeterminateTint="@color/oled_cyan_primary"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/cineBody"
+        app:layout_constraintEnd_toEndOf="@id/cineBody"
+        app:layout_constraintStart_toStartOf="@id/cineBody"
+        app:layout_constraintTop_toTopOf="@id/cineBody" />
+
+    <!-- Classic's own controls that this frame offers elsewhere (More, Search): their buttons still do
+         the work, so nothing is done twice. -->
+    <FrameLayout
+        android:id="@+id/cineHidden"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabLayout"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:tabMode="scrollable">
+
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="HOME" />
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="FAVORITES" />
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="PROVIDERS" />
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LIVE" />
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="CATEGORIES" />
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MOVIES" />
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SERIES" />
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="GUIDE" />
+            <com.google.android.material.tabs.TabItem android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="HISTORY" />
+        </com.google.android.material.tabs.TabLayout>
+
+        <Button android:id="@+id/btnSort" android:layout_width="1dp" android:layout_height="1dp" />
+        <ImageButton android:id="@+id/btnMenu" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@string/cine_settings" />
+        <ImageButton android:id="@+id/btnConcierge" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@string/cp_ask" />
+        <ImageButton android:id="@+id/btnRefresh" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@string/cp_refresh_channels" />
+        <ImageButton android:id="@+id/btnMultiView" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@string/cp_multiview" />
+        <ImageButton android:id="@+id/btnPhoneRemote" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@string/cp_remote" />
+        <ImageButton android:id="@+id/btnVoiceSearch" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@string/cp_voice" />
+        <ImageButton android:id="@+id/btnClearSearch" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@string/cine_close" />
+        <EditText android:id="@+id/etSearch" android:layout_width="1dp" android:layout_height="1dp" android:importantForAutofill="no" android:inputType="text" />
+        <TextView android:id="@+id/tvMiniEpg" android:layout_width="1dp" android:layout_height="1dp" />
+        <Button android:id="@+id/btnCollapsePip" android:layout_width="1dp" android:layout_height="1dp" />
+        <FrameLayout android:id="@+id/pipCorner" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone">
+            <androidx.media3.ui.PlayerView android:id="@+id/pipCornerView" android:layout_width="match_parent" android:layout_height="match_parent" app:surface_type="none" app:use_controller="false" />
+            <TextView android:id="@+id/tvPipChannelName" android:layout_width="1dp" android:layout_height="1dp" />
+        </FrameLayout>
+    </FrameLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

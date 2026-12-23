@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone: a recording, with its show's picture or its channel's logo (CineRecordingRow). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="10dp"
+    android:background="@drawable/cp_panel"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <FrameLayout
+            android:id="@+id/cineRecFrame"
+            android:layout_width="124dp"
+            android:layout_height="70dp"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/cp_tile"
+            android:tag="cine_clip">
+
+            <TextView
+                android:id="@+id/tvCineRecWords"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:maxLines="2"
+                android:padding="8dp"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:id="@+id/ivCineRec"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no" />
+
+            <ProgressBar
+                android:id="@+id/pbCineRec"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="4dp"
+                android:layout_gravity="bottom"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginBottom="7dp"
+                android:max="100"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvRecStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="2dp"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvRecChannel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:maxLines="2"
+                android:textColor="@color/rack_text"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tvRecDetails"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/rack_text_muted"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnPlay"
+                android:layout_width="46dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/home_chip_bg"
+                android:contentDescription="Play recording"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_cp_play"
+                android:visibility="gone"
+                app:tint="@color/rack_text" />
+
+            <ImageButton
+                android:id="@+id/btnRetry"
+                android:layout_width="46dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/home_chip_bg"
+                android:contentDescription="Retry recording"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_settings_refresh"
+                android:visibility="gone"
+                app:tint="@color/rack_text" />
+
+            <ImageButton
+                android:id="@+id/btnShare"
+                android:layout_width="46dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/home_chip_bg"
+                android:contentDescription="Share recording"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_settings_external"
+                android:visibility="gone"
+                app:tint="@color/rack_text" />
+
+            <ImageButton
+                android:id="@+id/btnTrimPadding"
+                android:layout_width="46dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/home_chip_bg"
+                android:contentDescription="Remove padding"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_cp_trim"
+                android:visibility="gone"
+                app:tint="@color/rack_text" />
+
+            <ImageButton
+                android:id="@+id/btnCommercials"
+                android:layout_width="46dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/home_chip_bg"
+                android:contentDescription="Commercials"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_cp_list"
+                android:visibility="gone"
+                app:tint="@color/rack_text" />
+
+            <ImageButton
+                android:id="@+id/btnTraktCollect"
+                android:layout_width="46dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/home_chip_bg"
+                android:contentDescription="Add to Trakt collection"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_settings_plus"
+                android:visibility="gone"
+                app:tint="@color/rack_text" />
+
+            <ImageButton
+                android:id="@+id/btnDelete"
+                android:layout_width="46dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/home_chip_bg"
+                android:contentDescription="Delete recording"
+                android:padding="11dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_cp_trash"
+                app:tint="@color/rack_text" />
+        </LinearLayout>
+    </HorizontalScrollView>
+</LinearLayout>

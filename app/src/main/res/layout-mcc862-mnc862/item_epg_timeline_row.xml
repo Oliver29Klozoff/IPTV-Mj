@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's guide row on a phone: the channel's logo on a tile, with its number and name under it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/guide_row_height"
+    android:orientation="horizontal">
+
+    <LinearLayout
+        android:layout_width="@dimen/guide_channel_col"
+        android:layout_height="match_parent"
+        android:background="#0AFFFFFF"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="6dp">
+
+        <View
+            android:id="@+id/viewTimelineProviderStripe"
+            android:layout_width="24dp"
+            android:layout_height="2dp"
+            android:background="#00000000" />
+
+        <ImageView
+            android:id="@+id/ivTimelineChannelLogo"
+            android:layout_width="64dp"
+            android:layout_height="32dp"
+            android:layout_marginBottom="2dp"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvTimelineChannelNum"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:maxLines="1"
+                android:textColor="@color/rack_text_muted"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvTimelineChannelName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow_medium"
+                app:fontFamily="@font/barlow_medium"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvTimelineQuality"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="10sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvTimelineProviderLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="10sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="@color/rack_border" />
+
+    <HorizontalScrollView
+        android:id="@+id/programRowScroll"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/programRowContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+</LinearLayout>

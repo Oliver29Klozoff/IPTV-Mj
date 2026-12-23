@@ -29,6 +29,15 @@ class SeriesRecordingActivity : com.iptvapp.ui.MktvActivity() {
         super.onCreate(state)
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 16, 24, 24) }
         setContentView(ScrollView(this).apply { addView(rows) })
+        if (phone) {
+            val s = com.iptvapp.ui.cinematic.CinePhone.style(this)
+            rows.setPadding(s.dp(16), s.dp(4), s.dp(16), s.dp(24))
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rows.parent as android.view.View) { v, insets ->
+                val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        }
         reload()
         if (state == null && intent.hasExtra("epg_id")) lifecycleScope.launch {
             val epg = db.epgDao().getEpgForStream(intent.getIntExtra("stream_id", -1), intent.getIntExtra("server_index", -1))
@@ -37,8 +46,57 @@ class SeriesRecordingActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
-    private fun label(text: String) { rows.addView(TextView(this).apply { this.text = text; textSize = 17f; setPadding(8, 16, 8, 8) }) }
+    private val phone by lazy { com.iptvapp.ui.cinematic.CinePhone.on(this) }
+
+    // ── A phone in Cinematic: a title with the arrow back, quiet text, and panels ──
+
+    private fun line(text: CharSequence, size: Float, font: Int, color: Int, top: Int, bottom: Int) = TextView(this).apply {
+        val s = com.iptvapp.ui.cinematic.CinePhone.style(this@SeriesRecordingActivity)
+        this.text = text
+        textSize = size
+        typeface = androidx.core.content.res.ResourcesCompat.getFont(context, font)
+        setTextColor(color)
+        setPadding(0, s.dp(top), 0, s.dp(bottom))
+        setTag(com.iptvapp.R.id.theme_engine_skip, true)
+    }
+
+    private fun title(text: String) {
+        val s = com.iptvapp.ui.cinematic.CinePhone.style(this)
+        rows.addView(line(text, 23f, com.iptvapp.R.font.barlow_semibold, s.text, 0, 0).apply {
+            minHeight = s.dp(56)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            val arrow = androidx.core.content.ContextCompat.getDrawable(context, com.iptvapp.R.drawable.ic_cp_back)?.mutate()
+            arrow?.setTint(s.text)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(arrow, null, null, null)
+            compoundDrawablePadding = s.dp(10)
+            contentDescription = "Back, $text"
+            setOnClickListener { finish() }
+        })
+    }
+
+    private fun section(text: String) = com.iptvapp.ui.cinematic.CinePhone.style(this).let { s -> rows.addView(line(text, 18f, com.iptvapp.R.font.barlow_semibold, s.text, 18, 8)) }
+
+    /** The first line is the thing itself, the rest says more about it. */
+    private fun panel(text: String, action: () -> Unit) {
+        val s = com.iptvapp.ui.cinematic.CinePhone.style(this)
+        val name = text.substringBefore('\n')
+        val more = text.substringAfter('\n', "").lines().filter { it.isNotBlank() }.joinToString("\n")
+        rows.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(com.iptvapp.R.drawable.cp_panel)
+            setPadding(s.dp(14), s.dp(12), s.dp(14), s.dp(12))
+            minimumHeight = s.dp(54)
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            isFocusable = true
+            addView(line(name, 16f, com.iptvapp.R.font.barlow_semibold, s.text, 0, 0))
+            if (more.isNotEmpty()) addView(line(more, 14f, com.iptvapp.R.font.barlow_regular, s.textMuted, 2, 0))
+            setOnClickListener { action() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = s.dp(8) })
+    }
+
+    private fun label(text: String) { if (phone) { rows.addView(com.iptvapp.ui.cinematic.CinePhone.style(this).let { line(text, 14f, com.iptvapp.R.font.barlow_regular, it.textMuted, 2, 10) }); return }; rows.addView(TextView(this).apply { this.text = text; textSize = 17f; setPadding(8, 16, 8, 8) }) }
     private fun button(text: String, action: () -> Unit) {
+        if (phone) { panel(text, action); return }
         rows.addView(Button(this).apply { this.text = text; isAllCaps = false; minHeight = 56; isFocusable = true
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             setOnClickListener { action() }
@@ -111,8 +169,11 @@ class SeriesRecordingActivity : com.iptvapp.ui.MktvActivity() {
         val byId = recordings.associateBy { it.id }
         rows.removeAllViews()
         val conflictsOnly = intent.getBooleanExtra("conflicts", false)
-        label(if (conflictsOnly) "Recording Conflicts" else "Series Recording Manager")
-        button("Back") { finish() }
+        if (phone) title(getString(if (conflictsOnly) com.iptvapp.R.string.cp_conflicts else com.iptvapp.R.string.cp_series_recording))
+        else {
+            label(if (conflictsOnly) "Recording Conflicts" else "Series Recording Manager")
+            button("Back") { finish() }
+        }
         label("Free space: ${engine.freeBytes()?.let { "${it / (1024 * 1024)} MiB" } ?: "Storage unavailable"}\nCapture estimate: 8 Mbps + 512 MiB reserve. Overlapping recordings are limited to your provider's connection count (up to ${SeriesRecordingPolicy.DEVICE_CAPTURE_LIMIT}).")
         if (!RecordingAlarms.canScheduleExact(this@SeriesRecordingActivity)) label("Exact alarms are disabled: recordings may start late or need a tap. Enable Alarms & reminders in Android settings.")
         button("Refresh schedule") { work { engine.refresh() } }
@@ -137,8 +198,10 @@ class SeriesRecordingActivity : com.iptvapp.ui.MktvActivity() {
                     }
             }
         } else {
-            label("Protect recordings from automatic cleanup")
-            for (rec in recordings.filter { it.status == "DONE" }) button("${if (rec.isProtected) "Protected" else "Unprotected"}: ${rec.programTitle ?: rec.channelName} · ${time(rec.scheduledStartMs)}") {
+            if (phone) section(getString(com.iptvapp.R.string.cp_finished)) else label("Protect recordings from automatic cleanup")
+            for (rec in recordings.filter { it.status == "DONE" }) button(
+                if (phone) "${rec.programTitle ?: rec.channelName}\n${time(rec.scheduledStartMs)}\n${getString(if (rec.isProtected) com.iptvapp.R.string.cp_kept else com.iptvapp.R.string.cp_not_kept)}"
+                else "${if (rec.isProtected) "Protected" else "Unprotected"}: ${rec.programTitle ?: rec.channelName} · ${time(rec.scheduledStartMs)}") {
                 work { db.recordingDao().protect(rec.id, !rec.isProtected) }
             }
         }

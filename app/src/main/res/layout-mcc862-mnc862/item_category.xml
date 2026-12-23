@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone: a category is a chip (CineChips paints the chosen one). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="wrap_content"
+    android:layout_height="@dimen/cp_chip"
+    android:layout_marginEnd="8dp"
+    android:background="@drawable/home_chip_bg"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="14dp">
+
+    <CheckBox
+        android:id="@+id/cbCategoryBulkSelect"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/viewCategoryProviderStripe"
+        android:layout_width="3dp"
+        android:layout_height="16dp"
+        android:layout_marginEnd="6dp"
+        android:background="#00000000"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvCategoryName"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/barlow_medium" app:fontFamily="@font/barlow_medium"
+        android:ellipsize="end"
+        android:maxWidth="220dp"
+        android:maxLines="1"
+        android:textColor="@color/rack_text_secondary"
+        android:textSize="14sp" />
+
+    <ImageView
+        android:id="@+id/ivCategoryStar"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:layout_marginStart="6dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/ic_cp_star_on"
+        android:visibility="gone"
+        app:tint="@color/brand_blue" />
+</LinearLayout>

@@ -1353,6 +1353,8 @@ class PreferencesManager @Inject constructor(
 
         val showMovies: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_MOVIES] ?: true }
     val showSeries: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_SERIES] ?: true }
+    fun showMoviesNow(): Boolean = PrefsSnapshot.read(context) { it[Keys.SHOW_MOVIES] } ?: true
+    fun showSeriesNow(): Boolean = PrefsSnapshot.read(context) { it[Keys.SHOW_SERIES] } ?: true
     val showWatching: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_WATCHING] ?: true }
     val showProviders: Flow<Boolean> = context.dataStore.data.map { it[Keys.SHOW_PROVIDERS] ?: false }
 

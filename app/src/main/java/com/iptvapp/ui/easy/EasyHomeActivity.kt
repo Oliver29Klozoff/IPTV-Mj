@@ -140,9 +140,11 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
             column.addView(text("Easy Mode. Pick what you'd like to watch.", 18f * scale, MUTED).apply { setPadding(0, dp(4), 0, dp(14)) }, matchWrap())
             val columns = if (isTv || resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 3 else 2
             tiles.chunked(columns).forEach { row ->
-                val line = LinearLayout(this@EasyHomeActivity).apply { orientation = LinearLayout.HORIZONTAL }
+                // As tall as the one with the most words, side by side: lined up by their first line, a
+                // longer one was pushed down and cut off.
+                val line = LinearLayout(this@EasyHomeActivity).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
                 row.forEach { tile ->
-                    line.addView(tileButton(tile), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    line.addView(tileButton(tile), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
                         marginStart = dp(6); marginEnd = dp(6)
                     })
                 }
@@ -219,7 +221,11 @@ class EasyHomeActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private fun tileButton(tile: EasyMode.Tile) = Button(this).apply {
-        text = "${tile.label}\n${tile.hint}"
+        text = if (!com.iptvapp.ui.cinematic.CinePhone.on(this@EasyHomeActivity)) "${tile.label}\n${tile.hint}" else android.text.SpannableString("${tile.label}\n${tile.hint}").apply {
+            val hint = tile.label.length + 1
+            setSpan(android.text.style.RelativeSizeSpan(0.78f), hint, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(MUTED), hint, length, 0)
+        }
         isAllCaps = false
         textSize = (if (isTv) 22f else 20f) * scale
         minHeight = dp(((if (isTv) 130 else 120) * scale).toInt())

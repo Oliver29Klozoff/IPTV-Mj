@@ -13,7 +13,8 @@ import com.iptvapp.data.search.SearchHit
  */
 object CineHomeModel {
 
-    enum class HeroKind { RESUME, LIVE, GUIDE }
+    /** [HeroKind.FEATURED]: a title from Movies or Series, not started yet. */
+    enum class HeroKind { RESUME, LIVE, GUIDE, FEATURED }
 
     /**
      * The top of Home. [card] is what OK opens: the title to carry on with, or a favorite channel
@@ -27,6 +28,8 @@ object CineHomeModel {
         val remainingMs: Long? = null,
         val progress: Int? = null,
         val card: HomeCard? = null,
+        /** On Movies and Series: its page beside Play or Resume, instead of the TV Guide. */
+        val browse: Boolean = false,
     )
 
     /** [live]: the favorites row, drawn as wide live cards. */
@@ -58,6 +61,15 @@ object CineHomeModel {
             out += Row(shown)
         }
         return Home(hero, out)
+    }
+
+    /** What Movies or Series leads with: the one to carry on with, else the newest that has a picture. */
+    fun featured(rows: List<HomeRow>, picture: (HomeCard) -> Boolean): Hero? {
+        val resume = rows.firstOrNull { it.id == HomeLayout.Builtin.CONTINUE.id }?.cards?.firstOrNull { it.progress != null }
+        if (resume != null) return Hero(HeroKind.RESUME, titleOf(resume), (resume.hit as? SearchHit.Episode)?.let { "S${it.season} E${it.episode}" }.orEmpty(),
+            resume.remainingMs, resume.progress, resume, browse = true)
+        val card = rows.asSequence().flatMap { it.cards }.let { all -> all.firstOrNull(picture) ?: all.firstOrNull() } ?: return null
+        return Hero(HeroKind.FEATURED, titleOf(card), card = card, browse = true)
     }
 
     fun titleOf(card: HomeCard): String = (card.hit as? SearchHit.Episode)?.series?.title ?: card.hit.title

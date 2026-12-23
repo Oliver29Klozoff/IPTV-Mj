@@ -137,7 +137,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun showUsOnly() {
         val on = movieChannels.usOnly
-        binding.btnMovieChannelsUsOnly.text =
+        binding.btnMovieChannelsUsOnly.text = if (com.iptvapp.ui.cinematic.CinePhone.on(this)) getString(if (on) com.iptvapp.R.string.cp_us_on else com.iptvapp.R.string.cp_us_off) else
             if (resources.configuration.screenWidthDp < 480) (if (on) "US · ON" else "US · OFF") else if (on) "US ONLY · ON" else "US ONLY · OFF"
         binding.btnMovieChannelsUsOnly.contentDescription =
             if (on) "US only is on: just categories tagged US or English. Select to show every category."
@@ -291,9 +291,13 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
             chip.isSelected = selected
             chip.setTextColor(if (selected) on else off)
             androidx.core.view.ViewCompat.setStateDescription(chip, if (selected) "Selected" else null)
-            if (selected) binding.scrollMovieChannelTabs.post {
-                binding.scrollMovieChannelTabs.smoothScrollTo((chip.left - chip.width).coerceAtLeast(0), 0)
-            }
+            val phone = com.iptvapp.ui.cinematic.CinePhone.on(this)
+            if (selected) binding.scrollMovieChannelTabs.postDelayed({
+                // On a phone in Cinematic the row starts with a whole chip, the one before the chosen
+                // one (a moment later: the skin sets their words first, which makes them narrower).
+                val before = if (phone) row.getChildAt(row.indexOfChild(chip) - 1)?.left else null
+                binding.scrollMovieChannelTabs.smoothScrollTo(before ?: (chip.left - chip.width).coerceAtLeast(0), 0)
+            }, if (phone) 120L else 0L)
         }
     }
 
@@ -358,7 +362,9 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                     else -> "MOVIES · "
                 }
                 val custom = channel.custom
-                b.tvMcChannel.text = label + (custom?.let { it.icon + " " } ?: "") + channel.name.uppercase()
+                b.tvMcChannel.text = if (com.iptvapp.ui.cinematic.CinePhone.on(b.root.context))
+                    label.lowercase().replaceFirstChar(Char::uppercase) + (custom?.let { it.icon + " " } ?: "") + channel.name
+                else label + (custom?.let { it.icon + " " } ?: "") + channel.name.uppercase()
                 // My Channels show their colour on the number; the others keep the theme's.
                 if (custom != null) b.tvMcNumber.setTextColor(custom.color)
                 else b.tvMcNumber.setTextColor(numberColor)

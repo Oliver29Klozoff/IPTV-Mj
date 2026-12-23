@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone: recordings. The same controls as layout/activity_recording_scheduler, the four of
+     them in words under the title. -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rack_bg"
+    android:fitsSystemWindows="true"
+    android:theme="@style/ThemeOverlay.HomeRack">
+
+    <LinearLayout
+        android:id="@+id/recTopBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/cp_bar"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/home_tab_bg"
+                android:contentDescription="@string/cp_back"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_cp_back"
+                app:tint="@color/rack_text" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:text="@string/cp_recordings"
+                android:textColor="@color/rack_text"
+                android:textSize="23sp" />
+
+            <ImageButton
+                android:id="@+id/btnToggleScheduleView"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/home_tab_bg"
+                android:contentDescription="@string/cp_schedule"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_cp_calendar"
+                app:tint="@color/rack_text" />
+
+            <ImageButton
+                android:id="@+id/btnRecordingStorageSettings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/home_tab_bg"
+                android:contentDescription="@string/cp_storage"
+                android:padding="12dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_cp_settings"
+                app:tint="@color/rack_text" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/cp_side"
+            android:paddingVertical="4dp">
+
+            <Button
+                android:id="@+id/btnSeriesRecording"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                android:background="@drawable/cp_panel"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:text="@string/cp_series_recording"
+                android:textAllCaps="false"
+                android:textColor="@color/rack_text"
+                android:textSize="15sp"
+                app:backgroundTint="@null" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fontFamily="@font/barlow_semibold"
+                    app:fontFamily="@font/barlow_semibold"
+                    android:gravity="center"
+                    android:importantForAccessibility="no"
+                    android:text="@string/cp_commercials"
+                    android:textColor="@color/rack_text"
+                    android:textSize="15sp" />
+
+                <ImageButton
+                    android:id="@+id/btnCommercialDetection"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/cp_panel"
+                    android:contentDescription="@string/cp_commercials" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/dayPagingHeader"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/recTopBar">
+
+        <ImageButton
+            android:id="@+id/btnDayPrev"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_day_before"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cp_back"
+            app:tint="@color/rack_text" />
+
+        <TextView
+            android:id="@+id/tvDayLabel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
+            android:gravity="center"
+            android:textColor="@color/rack_text"
+            android:textSize="16sp" />
+
+        <ImageButton
+            android:id="@+id/btnDayNext"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_day_after"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cp_chevron"
+            app:tint="@color/rack_text" />
+    </LinearLayout>
+
+    <ScrollView
+        android:id="@+id/scheduleScroll"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/dayPagingHeader">
+
+        <com.iptvapp.ui.recordings.DayScheduleView
+            android:id="@+id/dayScheduleView"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="24dp" />
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/tvEmpty"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:lineSpacingExtra="3dp"
+        android:padding="32dp"
+        android:text="@string/cp_empty_recordings"
+        android:textColor="@color/rack_text_secondary"
+        android:textSize="16sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/recTopBar" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvRecordings"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="@dimen/cp_side"
+        android:paddingTop="8dp"
+        android:paddingBottom="96dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/recTopBar" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabAdd"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="20dp"
+        android:contentDescription="@string/cp_record_new"
+        android:src="@drawable/ic_settings_plus"
+        app:backgroundTint="@color/brand_blue"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:tint="#FF06110D" />
+</androidx.constraintlayout.widget.ConstraintLayout>

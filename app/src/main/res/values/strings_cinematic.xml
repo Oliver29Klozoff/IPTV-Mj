@@ -4,7 +4,7 @@
     <string name="interface_classic">Classic</string>
     <string name="interface_classic_desc">MKTV as you know it: the menu on the left and a live picture on Home.</string>
     <string name="interface_cinematic">Cinematic</string>
-    <string name="interface_cinematic_desc">Big artwork, a menu along the top, and Resume ready when you open MKTV.</string>
+    <string name="interface_cinematic_desc">Big artwork from edge to edge, and Resume ready when you open MKTV.</string>
     <string name="interface_note">For this profile only. Your rows, favorites, theme and hidden items stay the same in both.</string>
     <string name="theme_graphite">Graphite</string>
     <string name="theme_graphite_desc">Soft dark grey, made for Cinematic.</string>

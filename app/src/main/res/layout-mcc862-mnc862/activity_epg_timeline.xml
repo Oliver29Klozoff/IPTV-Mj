@@ -1,0 +1,419 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's guide on a phone: the program's picture and details at the top, which go up out of the way as
+     the channels are scrolled, and the same bar as Home. Every id the TV's version has is here. -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:theme="@style/ThemeOverlay.HomeRack">
+
+    <com.iptvapp.ui.cinematic.CineCutoutView
+        android:id="@+id/cineGuideBack"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.iptvapp.ui.cinematic.CineNavBar
+        android:id="@+id/cineNav"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cp_nav"
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <!-- Where the channel still playing shows (GuidePreview). Tap it to go back to it. -->
+    <FrameLayout
+        android:id="@+id/cineGuidePreview"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintDimensionRatio="H,16:9"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        android:clickable="true"
+        android:contentDescription="@string/cine_back_to_channel"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toTopOf="@id/cineNav"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/cineGuidePreview">
+
+        <com.google.android.material.appbar.AppBarLayout
+            android:id="@+id/cineGuideBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            android:stateListAnimator="@null"
+            app:elevation="0dp"
+            app:liftOnScroll="false">
+
+            <FrameLayout
+                android:id="@+id/cineGuideHead"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/cp_guide_head"
+                android:minHeight="@dimen/cp_bar"
+                app:layout_scrollFlags="scroll|exitUntilCollapsed|snap">
+
+                <ImageView
+                    android:id="@+id/cineGuideArt"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no" />
+
+                <View
+                    android:id="@+id/cineGuideScrimSide"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <View
+                    android:id="@+id/cineGuideScrimBottom"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <!-- Selected program: what it is, and what you can do with it -->
+                <LinearLayout
+                    android:id="@+id/guideDetailPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="@dimen/cp_side"
+                    android:paddingBottom="8dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/detailText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvDetailEyebrow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/barlow_semibold"
+                            app:fontFamily="@font/barlow_semibold"
+                            android:maxLines="1"
+                            android:textColor="@color/oled_cyan_primary"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/tvDetailTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/barlow_semibold"
+                            app:fontFamily="@font/barlow_semibold"
+                            android:maxLines="1"
+                            android:textColor="@color/rack_text"
+                            android:textSize="@dimen/cp_guide_title" />
+
+                        <TextView
+                            android:id="@+id/tvDetailMeta"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="@integer/cp_guide_lines"
+                            android:textColor="@color/rack_text_secondary"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/detailButtons"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnDetailPrimary"
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/home_chip_bg"
+                            android:fontFamily="@font/barlow_semibold"
+                            app:fontFamily="@font/barlow_semibold"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="16dp"
+                            android:text=""
+                            android:textAllCaps="false"
+                            android:textColor="@color/rack_text"
+                            android:textSize="15sp"
+                            app:backgroundTint="@null"
+                            android:layout_marginEnd="8dp" />
+
+                        <Button
+                            android:id="@+id/btnDetailSecondary"
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/home_chip_bg"
+                            android:fontFamily="@font/barlow_semibold"
+                            app:fontFamily="@font/barlow_semibold"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="16dp"
+                            android:text=""
+                            android:textAllCaps="false"
+                            android:textColor="@color/rack_text"
+                            android:textSize="15sp"
+                            app:backgroundTint="@null" />
+                    </LinearLayout>
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Yesterday · Today · Tomorrow · the days after, then genres; built in code -->
+            <HorizontalScrollView
+                android:id="@+id/dayChipScroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingVertical="4dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/dayChipRow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="@dimen/cp_side" />
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:id="@+id/genreBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/genreChipRow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+
+                <TextView
+                    android:id="@+id/tvGuideUpdated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/rack_text_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/timelineHeader"
+                android:layout_width="match_parent"
+                android:layout_height="26dp"
+                android:background="#0DFFFFFF">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="@dimen/guide_channel_col"
+                        android:layout_height="match_parent"
+                        android:fontFamily="@font/barlow_medium"
+                        app:fontFamily="@font/barlow_medium"
+                        android:gravity="center"
+                        android:text="@string/cine_channels"
+                        android:textColor="@color/rack_text_muted"
+                        android:textSize="12sp" />
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="match_parent"
+                        android:background="@color/rack_border" />
+
+                    <HorizontalScrollView
+                        android:id="@+id/timeHeaderScroll"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/timeHeaderContent"
+                            android:layout_width="wrap_content"
+                            android:layout_height="match_parent"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvNowPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@drawable/guide_now_pill_bg"
+                    android:fontFamily="@font/barlow_condensed_bold"
+                    app:fontFamily="@font/barlow_condensed_bold"
+                    android:gravity="center"
+                    android:paddingHorizontal="7dp"
+                    android:textColor="#FF000000"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/timelineSyncProgressContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="@dimen/cp_side"
+                android:paddingVertical="8dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvTimelineSyncStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/rack_text_secondary"
+                    android:textSize="13sp" />
+
+                <ProgressBar
+                    android:id="@+id/timelineSyncProgressBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="4dp"
+                    android:layout_marginTop="4dp"
+                    android:max="100"
+                    android:progressTint="@color/oled_cyan_primary" />
+            </LinearLayout>
+        </com.google.android.material.appbar.AppBarLayout>
+
+        <FrameLayout
+            android:id="@+id/guideGridArea"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvTimeline"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingBottom="16dp"
+                android:scrollbars="none" />
+
+            <View
+                android:id="@+id/viewNowNeedle"
+                android:layout_width="2dp"
+                android:layout_height="match_parent"
+                android:background="@color/rack_danger_text"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <ProgressBar
+            android:id="@+id/timelineProgress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/oled_cyan_primary"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvTimelineEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:padding="32dp"
+            android:text="No guide data available — check your connection and try refreshing."
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="16sp"
+            android:visibility="gone" />
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- The title, search and refresh, over the picture -->
+    <LinearLayout
+        android:id="@+id/timelineTopBar"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/cp_bar"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingEnd="4dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <Button
+            android:id="@+id/btnTimelineBack"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_back"
+            app:icon="@drawable/ic_cp_back"
+            app:iconGravity="textStart"
+            app:iconPadding="4dp"
+            app:iconSize="24dp"
+            app:iconTint="@color/rack_text"
+            android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/cp_guide"
+            android:textAllCaps="false"
+            android:textColor="@color/rack_text"
+            android:textSize="22sp"
+            app:backgroundTint="@null" />
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1">
+
+            <EditText
+                android:id="@+id/etTimelineSearch"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:background="@drawable/cp_field"
+                android:hint="@string/cp_guide_search"
+                android:imeOptions="actionSearch|flagNoExtractUi"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLines="1"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/rack_text"
+                android:textColorHint="@color/rack_text_muted"
+                android:textSize="15sp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <ImageButton
+            android:id="@+id/btnGuideFind"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_guide_search"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cp_search"
+            app:tint="@color/rack_text" />
+
+        <ImageButton
+            android:id="@+id/btnTimelineRefresh"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="@string/cp_refresh_guide"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_settings_refresh"
+            app:tint="@color/rack_text" />
+    </LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

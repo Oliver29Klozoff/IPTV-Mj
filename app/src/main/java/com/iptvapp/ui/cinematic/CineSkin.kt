@@ -25,11 +25,13 @@ object CineSkin {
             override fun onActivityResumed(activity: Activity) {
                 if (!AccessibilityContextWrapper.isCinematic(activity)) return
                 val content = activity.findViewById<View>(android.R.id.content) ?: return
-                soften(content)
+                val phone = CinePhone.on(activity)
+                fun over() { soften(content); if (phone) CinePhoneSkin.apply(activity, content) }
+                over()
                 if (content.getTag(R.id.cine_skin_watch) != null) return
                 content.setTag(R.id.cine_skin_watch, true)
                 // Rows, chips and panels made later. Each label is only looked at once.
-                content.viewTreeObserver.addOnGlobalLayoutListener { soften(content) }
+                content.viewTreeObserver.addOnGlobalLayoutListener { over() }
             }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
             override fun onActivityStarted(activity: Activity) {}

@@ -28,6 +28,9 @@ class LiveChannelAdapter(
     var isTvMode: Boolean = false
     var onChannelFocused: ((LiveChannelRow) -> Unit)? = null
 
+    /** How far a channel's program is, by row id: shown on a phone in Cinematic. */
+    var airProgressFor: ((String) -> Int?)? = null
+
     /** Settings → Channel Numbers: which number each row shows. */
     var lcnMode: com.iptvapp.data.channel.LcnMode = com.iptvapp.data.channel.LcnMode.CUSTOM_FIRST
         set(value) {
@@ -302,6 +305,7 @@ class LiveChannelAdapter(
             }
 
             binding.ivDragHandle?.visibility = View.GONE
+            com.iptvapp.ui.cinematic.CineChannelRow.show(binding, item.name, item.streamIcon, epgTextById[item.id], airProgressFor?.invoke(item.id), item.isFavorite, other = item.mergedChannel != null)
         }
 
         // See ChannelAdapter's identical kdoc — TV embeds into the row, phone floats a bubble.

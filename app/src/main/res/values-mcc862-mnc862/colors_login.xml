@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone: login and first-time setup on graphite. -->
+<resources>
+    <color name="login_helper_text">#939EA5</color>
+    <color name="login_error_text">#FF8A80</color>
+    <color name="login_error_bg">#33FF6159</color>
+    <color name="login_note_bg">#14FFFFFF</color>
+    <color name="login_page">@color/rack_bg</color>
+    <color name="login_card">#1B2125</color>
+    <color name="login_brand">#F3F6F7</color>
+    <color name="login_tagline">#B6C0C6</color>
+    <color name="login_ink">#F3F6F7</color>
+    <color name="login_body">#B6C0C6</color>
+    <color name="login_label">#B6C0C6</color>
+    <color name="login_soft">#939EA5</color>
+    <color name="login_stage_pending">#939EA5</color>
+    <color name="login_stage_done">@color/oled_cyan_primary</color>
+    <color name="login_stage_background">#B6C0C6</color>
+</resources>

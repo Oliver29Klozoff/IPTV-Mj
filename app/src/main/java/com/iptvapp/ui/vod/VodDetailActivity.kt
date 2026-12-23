@@ -40,6 +40,16 @@ class VodDetailActivity : com.iptvapp.ui.MktvActivity() {
     private var resumePositionMs: Long = 0L
     private var cine: com.iptvapp.ui.cinematic.CineDetail? = null
 
+    /** "01:50:00" as "1 h 50 min"; anything else as the provider sent it. */
+    private fun length(raw: String): String {
+        val (h, m) = Regex("^(\\d{1,2}):(\\d{2}):\\d{2}$").find(raw.trim())?.destructured?.let { (h, m) -> h.toInt() to m.toInt() } ?: return raw
+        return when {
+            h == 0 -> getString(com.iptvapp.R.string.cp_minutes, m)
+            m == 0 -> getString(com.iptvapp.R.string.cp_hours, h)
+            else -> getString(com.iptvapp.R.string.cp_hours_minutes, h, m)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityVodDetailBinding.inflate(layoutInflater)
@@ -227,7 +237,8 @@ class VodDetailActivity : com.iptvapp.ui.MktvActivity() {
                         if (!detail.genre.isNullOrBlank()) binding.tvVodGenre.text = detail.genre
                         if (!detail.rating.isNullOrBlank()) binding.tvVodRating.text = "★ ${detail.rating}"
                         if (!detail.releaseDate.isNullOrBlank()) binding.tvVodYear.text = detail.releaseDate.take(4)
-                        if (!detail.duration.isNullOrBlank()) binding.tvVodDuration.text = detail.duration
+                        if (!detail.duration.isNullOrBlank()) binding.tvVodDuration.text =
+                            if (com.iptvapp.ui.cinematic.CinePhone.on(this@VodDetailActivity)) length(detail.duration) else detail.duration
                         if (!detail.actors.isNullOrBlank()) binding.tvVodCast.text = "Cast: ${detail.actors}"
                         if (!detail.director.isNullOrBlank()) binding.tvVodDirector.text = "Director: ${detail.director}"
                         val fullCover = detail.coverBig ?: detail.movieImage

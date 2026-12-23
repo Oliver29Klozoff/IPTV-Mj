@@ -98,6 +98,8 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
             // Grow the row's height by the inset (rather than just padding within its fixed
             // 48dp), so the tabs themselves keep their full tappable height below the
             // status bar instead of being squeezed into whatever's left over.
+            // A phone's page has its picture under the bars and keeps itself clear of them (CineDetail).
+            if (com.iptvapp.ui.cinematic.CinePhone.on(this)) return@setOnApplyWindowInsetsListener insets
             if (binding.cineDetailBackdrop != null) {
                 // Cinematic's tabs are half way down the page: the page itself keeps clear of the bars.
                 (binding.seriesInfoPanel.parent as View).updatePadding(top = resources.getDimensionPixelSize(com.iptvapp.R.dimen.cine_detail_top) + bars.top, bottom = bars.bottom, left = bars.left, right = bars.right)
@@ -130,6 +132,11 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
 
         cine = com.iptvapp.ui.cinematic.CineDetail.of(binding.cineDetailBackdrop, binding.cineDetailScrim, prefs, seriesCover)
         binding.btnBack.setOnClickListener { finish() }
+        // The whole story on a tap, on a phone in Cinematic.
+        if (com.iptvapp.ui.cinematic.CinePhone.on(this)) {
+            binding.tvSeriesPlot.setOnClickListener { binding.tvSeriesPlot.maxLines = if (binding.tvSeriesPlot.maxLines == 3) 40 else 3 }
+            binding.cineDetailBar?.setBackgroundColor(getColor(com.iptvapp.R.color.rack_bg))
+        }
         binding.btnPlayOnTv.setOnClickListener {
             lifecycleScope.launch {
                 // Read progress now, not at page open: an episode may have just been finished here.

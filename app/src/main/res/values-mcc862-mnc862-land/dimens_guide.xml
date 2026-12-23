@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="guide_channel_col">104dp</dimen>
+    <dimen name="guide_row_height">60dp</dimen>
+    <dimen name="cp_guide_head">172dp</dimen>
+    <dimen name="cp_guide_title">20sp</dimen>
+    <integer name="cp_guide_lines">1</integer>
+</resources>

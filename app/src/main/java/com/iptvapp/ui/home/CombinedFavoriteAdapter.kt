@@ -62,6 +62,9 @@ class CombinedFavoriteAdapter(
     var isTvMode: Boolean = false
     var onChannelFocused: ((CombinedFavorite) -> Unit)? = null
 
+    /** How far a channel's program is, by source key: shown on a phone in Cinematic. */
+    var airProgressFor: ((String) -> Int?)? = null
+
     // Reorder mode — an ItemTouchHelper drives drag gestures started from the handle, moving
     // rows directly via notifyItemMoved rather than going through ListAdapter's submitList/
     // DiffUtil path, since diffing against a list that's changing every frame of the drag would
@@ -418,6 +421,7 @@ class CombinedFavoriteAdapter(
                 }
                 false
             }
+            com.iptvapp.ui.cinematic.CineChannelRow.show(binding, item.name, item.streamIcon, epgTextById[item.sourceKey], airProgressFor?.invoke(item.sourceKey), isFavorite, other = item is CombinedFavorite.Merged)
         }
 
         // See ChannelAdapter's identical kdoc — TV embeds into the row, phone floats a bubble.

@@ -5,4 +5,15 @@
     <color name="login_error_text">#B3261E</color>
     <color name="login_error_bg">#FDECEA</color>
     <color name="login_note_bg">#E8F1FC</color>
+    <color name="login_page">#1A3A6A</color>
+    <color name="login_card">#FFFFFF</color>
+    <color name="login_brand">#3FA4FF</color>
+    <color name="login_tagline">#B9D7FF</color>
+    <color name="login_ink">#1A3A6A</color>
+    <color name="login_body">#2B3E5C</color>
+    <color name="login_label">#3F6699</color>
+    <color name="login_soft">#5880B0</color>
+    <color name="login_stage_pending">#7A8CA8</color>
+    <color name="login_stage_done">#1B7F3B</color>
+    <color name="login_stage_background">#2F5E99</color>
 </resources>

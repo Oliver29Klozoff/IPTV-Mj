@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone: Movie Channels. The same controls as layout/activity_movie_channels. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/rack_bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/cp_bar"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingEnd="4dp">
+
+        <ImageButton
+            android:id="@+id/btnMovieChannelsBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="Back"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_cp_back"
+            app:tint="@color/rack_text" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvMovieChannelsTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:maxLines="1"
+                android:text="@string/cp_movie_channels"
+                android:textColor="@color/rack_text"
+                android:textSize="22sp" />
+
+            <TextView
+                android:id="@+id/tvMovieChannelsSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:textSize="13sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnMovieChannelsRefresh"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_tab_bg"
+            android:contentDescription="Refresh movies and series"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_settings_refresh"
+            app:tint="@color/rack_text" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/cp_side"
+        android:paddingVertical="4dp">
+
+            <TextView
+                android:id="@+id/btnMovieChannelsGuide"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                android:background="@drawable/cp_panel"
+                android:clickable="true"
+                android:contentDescription="@string/movie_guide_grid_description"
+                android:focusable="true"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="@string/cp_program_guide"
+                android:textColor="@color/rack_text"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/btnMovieChannelsUsOnly"
+                android:layout_width="0dp"
+                android:layout_height="46dp"
+                android:layout_weight="1"
+                android:background="@drawable/cp_panel"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="US ONLY"
+                android:textColor="@color/rack_text"
+                android:textSize="15sp" />
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/scrollMovieChannelTabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:paddingHorizontal="@dimen/cp_side"
+        android:paddingVertical="6dp"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/rowMovieChannelTabs"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvMovieChannels"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingHorizontal="@dimen/cp_side"
+            android:paddingBottom="16dp"
+            android:scrollbars="none" />
+
+        <TextView
+            android:id="@+id/tvMovieChannelsEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:lineSpacingExtra="3dp"
+            android:padding="32dp"
+            android:text="Loading channels…"
+            android:textColor="@color/rack_text_secondary"
+            android:textSize="16sp" />
+    </FrameLayout>
+</LinearLayout>

@@ -479,6 +479,12 @@ class MovieChannelGuideActivity : com.iptvapp.ui.MktvActivity() {
         needle.visibility = if (at != null) View.VISIBLE else View.GONE
         pill.visibility = needle.visibility
         if (at == null) return
+        // On a phone in Cinematic the line ends with the last channel.
+        if (com.iptvapp.ui.cinematic.CinePhone.on(this)) binding.rvMcg.let { rv ->
+            val end = (0 until rv.childCount).maxOfOrNull { rv.getChildAt(it).bottom } ?: 0
+            val height = if (end in 1 until rv.height) end else ViewGroup.LayoutParams.MATCH_PARENT
+            if (needle.layoutParams.height != height) needle.layoutParams = needle.layoutParams.apply { this.height = height }
+        }
         val x = channelColPx + at
         needle.translationX = x - dp(1f).toFloat()
         pill.text = "NOW " + android.text.format.DateFormat.getTimeFormat(this).format(Date(nowMs)).replace(Regex("\\s?[AaPp]\\.?[Mm]\\.?$"), "")

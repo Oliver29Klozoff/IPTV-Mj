@@ -1011,6 +1011,23 @@ class XtreamRepository @Inject constructor(
 
     fun getVodByCategory(categoryId: String): Flow<List<VodEntity>> = db.vodDao().getVodByCategory(categoryId)
 
+    /** All movies of some categories, and the favorites, with Kids-safe applied to the titles too. */
+    fun moviesIn(categoryIds: List<String>): Flow<List<VodEntity>> {
+        // Older Androids take no more than 999 values in one question.
+        val parts = categoryIds.chunked(900).map { db.vodDao().getVodByCategories(it) }
+        val all = if (parts.isEmpty()) kotlinx.coroutines.flow.flowOf(emptyList()) else parts.singleOrNull() ?: kotlinx.coroutines.flow.combine(parts) { it.toList().flatten() }
+        return all.kidsSafeIn("vod", { it.name }, { it.categoryId })
+    }
+    fun favoriteMovies(): Flow<List<VodEntity>> = db.vodDao().getFavoriteVod().kidsSafeIn("vod", { it.name }, { it.categoryId })
+
+    /** The newest [limit] movies of one category, for a row of posters (Kids-safe applies). */
+    suspend fun movieRow(categoryId: String, limit: Int): List<VodEntity> {
+        val newest = db.vodDao().getVodByCategoryLimited(categoryId, limit)
+        val safe = kotlinx.coroutines.flow.flowOf(newest).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+        // Some were taken out for a Kids profile: the row fills up with older ones.
+        return if (safe.size == newest.size || newest.size < limit) safe else moviesIn(listOf(categoryId)).first().take(limit)
+    }
+
     // Movie Channels: one category's movies or series as a channel plays them (Kids-safe applies).
     suspend fun movieChannelMovies(categoryId: String): List<VodEntity> =
         db.vodDao().getVodByCategory(categoryId).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()

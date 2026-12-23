@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="cp_guide_head">262dp</dimen>
+    <dimen name="cp_guide_title">25sp</dimen>
+    <integer name="cp_guide_lines">2</integer>
+</resources>

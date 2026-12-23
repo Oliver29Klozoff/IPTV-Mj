@@ -42,6 +42,7 @@ class LiveCategoryAdapter(
             binding.root.setOnLongClickListener { onCategoryLongClick(item); true }
             val stripe = binding.root.findViewById<android.view.View>(com.iptvapp.R.id.viewCategoryProviderStripe)
             stripe?.setBackgroundColor(providerColorFor(item.serverIndex) ?: 0x00000000)
+            com.iptvapp.ui.cinematic.CineChannelRow.chip(binding, item.id == selectedId)
         }
     }
 

@@ -38,7 +38,7 @@ object CineArt {
     }
 
     /** What Movies and Series show about the title the remote is on. */
-    data class Details(val wide: String?, val line: String?, val plot: String?)
+    data class Details(val wide: String?, val line: String?, val plot: String?, val trailer: String? = null)
 
     private val details = object : LinkedHashMap<String, Details>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Details>) = size > MOST
@@ -59,13 +59,13 @@ object CineArt {
                 val i = answer.info
                 Details(i?.backdropPath.orEmpty().firstOrNull(::isPicture),
                     listOfNotNull(i?.releaseDate?.take(4)?.takeIf { y -> y.length == 4 && y.all(Char::isDigit) }, i?.genre?.trim()?.ifEmpty { null }).joinToString("  ·  "),
-                    (i?.plot ?: i?.description)?.trim())
+                    (i?.plot ?: i?.description)?.trim(), i?.youtubeTrailer?.trim()?.ifEmpty { null })
             } else (repository.fetchSeriesInfo(series!!.seriesId) as? Resource.Success)?.data?.let { answer ->
                 val i = answer.info
                 val seasons = answer.episodes?.size ?: 0
                 Details(i?.backdrops().orEmpty().firstOrNull(::isPicture),
                     listOfNotNull(if (seasons > 0) "$seasons season${if (seasons == 1) "" else "s"}" else null, i?.genre?.trim()?.ifEmpty { null }).joinToString("  ·  "),
-                    i?.plot?.trim())
+                    i?.plot?.trim(), i?.youtubeTrailer?.trim()?.ifEmpty { null })
             }
         } ?: return null
         synchronized(details) { details[key] = found }
