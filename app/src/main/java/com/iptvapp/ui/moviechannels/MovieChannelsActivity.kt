@@ -291,9 +291,13 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
             chip.isSelected = selected
             chip.setTextColor(if (selected) on else off)
             androidx.core.view.ViewCompat.setStateDescription(chip, if (selected) "Selected" else null)
-            if (selected) binding.scrollMovieChannelTabs.post {
-                binding.scrollMovieChannelTabs.smoothScrollTo((chip.left - chip.width).coerceAtLeast(0), 0)
-            }
+            val phone = com.iptvapp.ui.cinematic.CinePhone.on(this)
+            if (selected) binding.scrollMovieChannelTabs.postDelayed({
+                // On a phone in Cinematic the row starts with a whole chip, the one before the chosen
+                // one (a moment later: the skin sets their words first, which makes them narrower).
+                val before = if (phone) row.getChildAt(row.indexOfChild(chip) - 1)?.left else null
+                binding.scrollMovieChannelTabs.smoothScrollTo(before ?: (chip.left - chip.width).coerceAtLeast(0), 0)
+            }, if (phone) 120L else 0L)
         }
     }
 

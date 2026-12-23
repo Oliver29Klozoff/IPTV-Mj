@@ -12,7 +12,8 @@ On a phone, Cinematic used to be new colors around the old screen. Now every scr
 - **Guide** shows the program's picture and details above the channels, and they move out of the way as you scroll. A channel you have on keeps playing on top.
 - **Movies and Series** start with a featured title and rows of posters. Tap a row's name or All categories to see everything in it. Movie and series pages open with their picture, and every button is in sight.
 - **Favorites, Recordings, Movie Channels, My Channels and Search** show channel logos, posters and how far along things are.
-- **Settings, help, dialogs and the player** match. Held upright, the player has its buttons on a line of their own.
+- **Settings, help, login, dialogs and the player** match. Held upright, the player has its buttons on a line of their own.
+- **Fixed, in Classic too:** Providers > Movies and Series list your other providers at the first tap, and Easy Mode's buttons no longer cut off their words.
 
 ## v8.63
 

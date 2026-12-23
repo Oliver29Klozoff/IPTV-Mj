@@ -11,7 +11,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
-    android:background="#1A3A6A"
+    android:background="@color/login_page"
     android:isScrollContainer="true">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -27,7 +27,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="MKTV"
-            android:textColor="#3FA4FF"
+            android:textColor="@color/login_brand"
             android:textSize="44sp"
             android:textStyle="bold"
             android:letterSpacing="0.2"
@@ -44,7 +44,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="@string/login_subtitle"
-            android:textColor="#B9D7FF"
+            android:textColor="@color/login_tagline"
             android:textSize="16sp"
             app:layout_constraintBottom_toTopOf="@id/cardLogin"
             app:layout_constraintEnd_toEndOf="parent"
@@ -56,7 +56,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            app:cardBackgroundColor="#FFFFFF"
+            app:cardBackgroundColor="@color/login_card"
             app:cardCornerRadius="20dp"
             app:cardElevation="12dp"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -222,7 +222,7 @@
                         android:hint="@string/login_password_hint"
                         app:endIconContentDescription="@string/login_show_password"
                         app:endIconMode="password_toggle"
-                        app:endIconTint="#3F6699">
+                        app:endIconTint="@color/login_label">
 
                         <com.google.android.material.textfield.TextInputEditText
                             android:id="@+id/etPassword"

@@ -14,8 +14,8 @@
         <item name="boxStrokeColor">@color/login_input_box_stroke</item>
         <item name="boxStrokeWidth">1.5dp</item>
         <item name="boxStrokeWidthFocused">3.5dp</item>
-        <item name="android:textColorHint">#3F6699</item>
-        <item name="hintTextColor">#5880B0</item>
+        <item name="android:textColorHint">@color/login_label</item>
+        <item name="hintTextColor">@color/login_soft</item>
         <item name="helperTextTextColor">@color/login_helper_text</item>
         <item name="errorTextColor">@color/login_error_text</item>
         <item name="errorIconTint">@color/login_error_text</item>
@@ -27,8 +27,8 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:focusable">true</item>
         <item name="android:focusableInTouchMode">true</item>
-        <item name="android:textColor">#1A3A6A</item>
-        <item name="android:textColorHint">#5880B0</item>
+        <item name="android:textColor">@color/login_ink</item>
+        <item name="android:textColorHint">@color/login_soft</item>
         <item name="android:textSize">16sp</item>
         <item name="android:importantForAutofill">no</item>
     </style>
@@ -81,7 +81,7 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">10dp</item>
-        <item name="android:textColor">#5880B0</item>
+        <item name="android:textColor">@color/login_soft</item>
         <item name="android:textSize">17sp</item>
         <item name="android:drawablePadding">10dp</item>
     </style>
@@ -89,7 +89,7 @@
     <style name="LoginBody">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">#2B3E5C</item>
+        <item name="android:textColor">@color/login_body</item>
         <item name="android:textSize">16sp</item>
         <item name="android:lineSpacingMultiplier">1.2</item>
     </style>
@@ -97,7 +97,7 @@
     <style name="LoginTitle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:textColor">#1A3A6A</item>
+        <item name="android:textColor">@color/login_ink</item>
         <item name="android:textSize">22sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:accessibilityHeading" tools:targetApi="p">true</item>

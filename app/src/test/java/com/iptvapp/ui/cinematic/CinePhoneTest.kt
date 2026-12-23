@@ -16,6 +16,7 @@ import com.iptvapp.testing.ScreenRule
 import com.iptvapp.ui.cinematic.CineNavBar.Place
 import com.iptvapp.ui.guide.EpgTimelineActivity
 import com.iptvapp.ui.guide.GuidePreview
+import com.iptvapp.ui.home.CategoryAdapter
 import com.iptvapp.ui.home.HomeActivity
 import com.iptvapp.ui.player.PlayerActivity
 import kotlinx.coroutines.runBlocking
@@ -364,19 +365,36 @@ class CinePhoneTest {
         runBlocking {
             app.db.categoryDao().upsertCategories(listOf(com.iptvapp.data.local.entities.CategoryEntity("v9", "XXX Adults", 0, "vod")))
             app.db.vodDao().upsertVod(listOf(VodEntity(990, "Not for them", null, "v9", "5", "mkv", "${System.currentTimeMillis() / 1000 + 50}"), VodEntity(991, "Adults Only", null, "v1", "5", "mkv", "${System.currentTimeMillis() / 1000 + 60}")))
+            // A category whose newest are all left out still has a row: of the older ones.
+            app.db.vodDao().upsertVod((0 until 30).map { VodEntity(2000 + it, "XXX $it", null, "v2", "5", "mkv", "${System.currentTimeMillis() / 1000 + 100 + it}") })
             app.prefs.setActiveProfileKids(true)
         }
         settle(20)
         try {
             val a = home()
             go(a, Place.MOVIES)
+            val comedy = (a.list.adapter as CineRows).currentList.filterIsInstance<CineRows.Item.Line>().single { it.row.row.id == CinePhoneLibrary.CATEGORY + "v2" }
+            assertTrue(comedy.row.row.cards.isNotEmpty())
             val rows = (a.list.adapter as CineRows).currentList
             val shown = rows.filterIsInstance<CineRows.Item.Line>().flatMap { it.row.row.cards }.map { CineHomeModel.titleOf(it) } + rows.filterIsInstance<CineRows.Item.Top>().map { it.hero.title }
             assertTrue(shown.isNotEmpty())
             assertFalse("$shown", shown.any { it == "Not for them" || it == "Adults Only" })
             assertFalse(rows.filterIsInstance<CineRows.Item.Line>().any { it.row.row.title.contains("XXX") })
         } finally {
-            app.db.openHelper.writableDatabase.run { execSQL("DELETE FROM vod_streams WHERE streamId IN (990, 991)"); execSQL("DELETE FROM categories WHERE categoryId = 'v9'") }
+            app.db.openHelper.writableDatabase.run { execSQL("DELETE FROM vod_streams WHERE streamId IN (990, 991) OR streamId >= 2000"); execSQL("DELETE FROM categories WHERE categoryId = 'v9'") }
+        }
+    }
+
+    @Test fun `A genre's wall holds all of it, however many`() = phone().run {
+        runBlocking { app.db.vodDao().upsertVod((0 until 1200).map { VodEntity(3000 + it, "Film $it", null, "v1", "5", "mkv", "$it") }) }
+        try {
+            val a = home()
+            go(a, Place.MOVIES)
+            a.list.text("Drama")!!.performClick()
+            settle(40)
+            assertEquals(1204, a.list.adapter!!.itemCount)
+        } finally {
+            app.db.openHelper.writableDatabase.execSQL("DELETE FROM vod_streams WHERE streamId >= 3000")
         }
     }
 
@@ -401,6 +419,36 @@ class CinePhoneTest {
         go(a, Place.HOME)
         settle(20)
         assertEquals("a second tap is the top", 0, top())
+    }
+
+    @Test fun `Another provider's channels and movies, one step in at a time and back out`() = phone().run {
+        PhoneTour.run { others() }
+        val a = home()
+        tab(a, HomeActivity.TAB_PROVIDERS)
+        val choices = a.v(R.id.rvCategories) as RecyclerView
+        val names = { (choices.adapter as CategoryAdapter).currentList.map { it.categoryName } }
+        fun pick(at: Int) { choices.getChildAt(at).performClick(); settle(30) }
+        assertEquals(listOf("★ Favorites", "Second Live (3)"), names())
+        assertFalse("there is something to pick", a.v(R.id.tvCineEmpty).isShown)
+        assertFalse(a.v(R.id.btnCineBack).isShown)
+        pick(1)
+        assertTrue("${names()}", names().single().contains("Mixed"))
+        assertTrue(a.v(R.id.btnCineBack).isShown)
+        pick(0)
+        assertEquals(3, a.list.adapter!!.itemCount)
+        // Back: its categories, the providers, and only then Home.
+        back(a)
+        back(a)
+        assertEquals(2, names().size)
+        assertFalse(a.v(R.id.btnCineBack).isShown)
+        // Movies and series: the providers are there at once, not after a second tap.
+        a.v(R.id.btnProvidersModeMovies).performClick()
+        settle(30)
+        assertEquals("${names()}", 2, names().size)
+        pick(1)
+        pick(0)
+        // Two headings, for the favorite and for the rest.
+        assertEquals(5, a.list.adapter!!.itemCount)
     }
 
     // ── A turned phone ──

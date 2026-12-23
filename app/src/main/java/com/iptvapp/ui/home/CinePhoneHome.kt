@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.core.view.children
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DecodeFormat
@@ -315,6 +316,8 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
             isFocusable = true
             setOnClickListener { select(t, state.fromMore) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, a.resources.getDimensionPixelSize(R.dimen.cp_chip)).apply { marginEnd = dp(4) })
+        // The chosen one whole, also at the far end of a narrow phone.
+        b.cineSegmentScroll!!.let { scroll -> scroll.post { row.children.firstOrNull { it.isSelected }?.let { scroll.scrollTo((it.right + row.paddingEnd - scroll.width).coerceAtLeast(0), 0) } } }
     }
 
     // ── Categories ──
@@ -542,20 +545,27 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         }
         val count = b.rvChannels.adapter?.itemCount ?: 0
         if (count > 0) { emptyJob?.cancel(); emptyJob = null; if (b.tvCineEmpty!!.visibility == View.VISIBLE) say(null); return }
-        if (emptyJob?.isActive == true || b.tvCineEmpty!!.visibility == View.VISIBLE) return
+        if (b.tvCineEmpty!!.visibility == View.VISIBLE) { if (tab == TAB_PROVIDERS) say(emptyText(tab)); return }
+        if (emptyJob?.isActive == true) return
         val t = tab
         emptyJob = a.lifecycleScope.launch {
             delay(1_200L)
             if (tab != t || (b.rvChannels.adapter?.itemCount ?: 0) > 0 || vm.loading.value) return@launch
-            say(when (t) {
-                TAB_FAVORITES -> R.string.cp_empty_favorites
-                TAB_CATEGORIES -> R.string.cp_empty_categories
-                TAB_GUIDE -> R.string.cp_empty_guide
-                TAB_HISTORY -> R.string.cp_empty_history
-                TAB_PROVIDERS -> if ((b.rvCategories.adapter?.itemCount ?: 0) > 1) null else R.string.cp_empty_providers
-                else -> R.string.cp_empty_channels
-            })
+            say(emptyText(t))
         }
+    }
+
+    private fun emptyText(t: Int): Int? = when (t) {
+        TAB_FAVORITES -> R.string.cp_empty_favorites
+        TAB_CATEGORIES -> R.string.cp_empty_categories
+        TAB_GUIDE -> R.string.cp_empty_guide
+        TAB_HISTORY -> R.string.cp_empty_history
+        TAB_PROVIDERS -> {
+            val choices = if (b.rvCategories.visibility == View.VISIBLE) b.rvCategories.adapter?.itemCount ?: 0 else 0
+            // Among the providers "★ Favorites" is always there; inside one, any category is something to pick.
+            if (host.insideProvider) (if (choices > 0) null else R.string.cp_empty_category) else if (choices > 1) null else R.string.cp_empty_providers
+        }
+        else -> R.string.cp_empty_channels
     }
 
     private fun say(text: Int?) {
@@ -585,6 +595,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = shadeTop()
         })
         b.rvChannels.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> shadeTop(); watchEmpty() }
+        b.rvCategories.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (tab == TAB_PROVIDERS) watchEmpty() }
         CinePhone.keepClear(b.root)
         // Pulling down refreshes only Favorites, as in Classic; elsewhere it is just the end of the list.
         b.swipeRefreshChannels?.setProgressBackgroundColorSchemeColor(0xFF2A3135.toInt())

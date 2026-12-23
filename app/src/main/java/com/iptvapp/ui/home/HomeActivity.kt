@@ -6232,6 +6232,24 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 }
             }
         }
+        // The other providers' names can arrive after their list was opened (the first time always, for
+        // movies and series): it was "★ Favorites" alone until tapped again.
+        fun providersAt(mode: ProvidersMode) = binding.tabLayout.selectedTabPosition == TAB_PROVIDERS && providersMode == mode
+        lifecycleScope.launch {
+            viewModel.mergedServers.collect {
+                if (providersAt(ProvidersMode.LIVE) && viewModel.selectedMergedServerIndex == null && !viewModel.isViewingMergedFavorites) categoryAdapter.submitList(mergedServersToSynthetic(it))
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.mergedVodServers.collect {
+                if (providersAt(ProvidersMode.MOVIES) && viewModel.selectedMergedVodServerIndex == null && !viewModel.isViewingMergedVodFavorites) categoryAdapter.submitList(mergedVodServersToSynthetic(it))
+            }
+        }
+        lifecycleScope.launch {
+            viewModel.mergedSeriesServers.collect {
+                if (providersAt(ProvidersMode.SERIES) && viewModel.selectedMergedSeriesServerIndex == null && !viewModel.isViewingMergedSeriesFavorites) categoryAdapter.submitList(mergedSeriesServersToSynthetic(it))
+            }
+        }
         lifecycleScope.launch {
             viewModel.mergedChannels.collect { list ->
                 if (binding.tabLayout.selectedTabPosition == TAB_PROVIDERS && providersMode == ProvidersMode.LIVE) {

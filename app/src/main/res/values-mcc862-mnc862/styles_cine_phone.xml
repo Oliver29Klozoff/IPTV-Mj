@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cinematic on a phone: Settings rows are lines on one panel (other screens' rows are panels). -->
+    <style name="Rack.Row.Tappable">
+        <item name="android:background">@drawable/cp_setting_bg</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

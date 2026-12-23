@@ -84,10 +84,11 @@ object PhoneTour {
     private var held: Any? = null
 
     /** Another provider, with a few channels, movies and series of its own. */
-    private fun RealScreens.others() = kotlinx.coroutines.runBlocking {
+    fun RealScreens.others() = kotlinx.coroutines.runBlocking {
         app.prefs.setShowProviders(true)
+        app.prefs.saveExtraServersWithNick(listOf(listOf(provider.address, "someone", "nothing", "Second")))
         app.db.mergedChannelDao().upsertAll(listOf("City News 24", "Harbor Sports HD", "Old Movies").mapIndexed { i, n ->
-            com.iptvapp.data.local.entities.MergedChannelEntity(serverIndex = 0, streamId = 900 + i, name = n, streamIcon = if (i == 1) null else provider.logo(n), num = i + 1, serverNickname = "Second", categoryId = "c1", categoryName = "Mixed", isFavorite = i == 0) })
+            com.iptvapp.data.local.entities.MergedChannelEntity(serverIndex = 0, streamId = 900 + i, name = n, streamIcon = if (i == 1) null else provider.logo(n), num = i + 1, serverNickname = "Second", categoryId = "c1", categoryName = "US| Mixed", isFavorite = i == 0) })
         app.db.mergedVodDao().upsertAll(listOf("Night Signal", "Paper Moons", "Low Orbit").mapIndexed { i, n ->
             com.iptvapp.data.local.entities.MergedVodEntity(serverIndex = 0, streamId = 950 + i, name = n, streamIcon = provider.picture("movie${i + 1}"), serverNickname = "Second", categoryId = "m1", categoryName = "Films", rating = "7.$i", containerExtension = "mkv", added = null, isFavorite = i == 1) })
         settle(10)
@@ -200,7 +201,9 @@ object PhoneTour {
             open(com.iptvapp.ui.easy.EasyHomeActivity::class.java).also { settle(40); com.iptvapp.data.easy.EasyMode.setOn(app, false) }
         },
         "multiview" to page(com.iptvapp.ui.mosaic.MosaicActivity::class.java) { it.putExtra(com.iptvapp.ui.mosaic.MosaicActivity.EXTRA_STANDARD_LAYOUT, true) },
-        "login" to page(com.iptvapp.ui.login.LoginActivity::class.java),
+        "login" to { kotlinx.coroutines.runBlocking { app.prefs.clearCredentials() }; page(com.iptvapp.ui.login.LoginActivity::class.java)() },
+        "homerow" to page(com.iptvapp.ui.home.HomeCollectionActivity::class.java) { it.putExtra(com.iptvapp.ui.home.HomeCollectionActivity.EXTRA_SECTION, com.iptvapp.data.home.HomeLayout.Builtin.TOP_FAVORITES.id) },
+        "fixchannel" to page(com.iptvapp.ui.epg.EpgFixChannelActivity::class.java) { it.putExtra("stream_id", 103).putExtra("name", "Kitchen TV").putExtra("epg_id", "epg3").putExtra("provider", "Primary") },
         "player" to { open(com.iptvapp.ui.player.PlayerActivity::class.java, Intent(app, com.iptvapp.ui.player.PlayerActivity::class.java)
             .putExtra("stream_url", provider.address + "/live/none").putExtra("stream_title", "Discovery North").putExtra("stream_id", 102)).also { a ->
             settle(10)

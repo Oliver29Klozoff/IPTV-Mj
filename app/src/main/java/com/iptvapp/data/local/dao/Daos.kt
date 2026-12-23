@@ -251,6 +251,9 @@ interface VodDao {
     @Query("SELECT * FROM vod_streams WHERE categoryId = :categoryId ORDER BY added DESC, name ASC")
     fun getVodByCategoryRaw(categoryId: String): Flow<List<VodEntity>>
     fun getVodByCategory(categoryId: String): Flow<List<VodEntity>> = getVodByCategoryRaw(categoryId).retryOnTornRead()
+    @Query("SELECT * FROM vod_streams WHERE categoryId IN (:categoryIds) ORDER BY added DESC, name ASC")
+    fun getVodByCategoriesRaw(categoryIds: List<String>): Flow<List<VodEntity>>
+    fun getVodByCategories(categoryIds: List<String>): Flow<List<VodEntity>> = getVodByCategoriesRaw(categoryIds).retryOnTornRead()
     /** Categories that hold at least one movie (Movie Channels skips empty ones). */
     @Query("SELECT DISTINCT categoryId FROM vod_streams WHERE categoryId IS NOT NULL")
     suspend fun getCategoryIdsWithVod(): List<String>

@@ -40,7 +40,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -232,6 +234,7 @@ class CinePhoneLibrary(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun movies(id: String): Flow<List<VodEntity>> = when {
         id == FAVORITES -> repository.favoriteMovies()
         id == WATCHED -> vm.watchHistoryVod
@@ -239,9 +242,9 @@ class CinePhoneLibrary(
         id == NEW -> repository.getRecentlyAddedVod()
         id.startsWith(GENRE) -> vm.vodCategories.map { cats ->
             val genre = id.removePrefix(GENRE)
-            cats.filter { genre in GenreBuckets.bucketsFor(listOf(it.categoryName)) }.flatMap { repository.movieRow(it.categoryId, GENRE_MOST) }.distinctBy { it.streamId }
-        }
-        id.startsWith(CATEGORY) -> repository.moviesIn(id.removePrefix(CATEGORY))
+            cats.filter { genre in GenreBuckets.bucketsFor(listOf(it.categoryName)) }.map { it.categoryId }
+        }.distinctUntilChanged().flatMapLatest(repository::moviesIn)
+        id.startsWith(CATEGORY) -> repository.moviesIn(listOf(id.removePrefix(CATEGORY)))
         else -> repository.getAllVod()
     }
 
@@ -287,7 +290,6 @@ class CinePhoneLibrary(
         const val CATEGORY = "c:"
         private const val ROW = 18
         private const val MOST_ROWS = 40
-        private const val GENRE_MOST = 400
         private const val SETTLE_MS = 120L
     }
 }
