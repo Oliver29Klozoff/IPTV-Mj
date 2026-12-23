@@ -1,7 +1,7 @@
 {
-  "versionCode": 699,
-  "versionName": "8.61",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.61/MKTV.apk",
-  "apkSha256": "1516af7c38c979addb5c37946089bca87673853612270e1055ff394f5963e1d6",
-  "changelog": "Continue Watching remembers your choices on every linked device: a restarted movie stays restarted and a removed title stays removed after syncing. Start Over now works, and leaving a movie and coming back carries on where you were. Update all your devices to get this everywhere."
+  "versionCode": 700,
+  "versionName": "8.62",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.62/MKTV.apk",
+  "apkSha256": "4f2a9b4445d9ab1d74b3dce09162e70a4090062450abae9a57302801b01a0283",
+  "changelog": "New: a second look for MKTV called Cinematic, with big artwork, Resume already selected on Home, and a guide that keeps your channel playing in the corner. Classic stays the default. Turn Cinematic on in Personalize MKTV > Look & Feel > Interface. Also fixed: the player could close as it opened on Android 11 and newer when a larger text size was on."
 }
