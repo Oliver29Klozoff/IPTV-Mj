@@ -145,6 +145,13 @@ class EpisodeSkip(
         return false
     }
 
+    /** Left and Right on the card go between its two answers; anywhere else they are the player's. */
+    fun onArrow(right: Boolean): Boolean {
+        if (host.controlsShown || b.upNextCard.visibility != View.VISIBLE || !b.upNextCard.hasFocus()) return false
+        (if (right) b.btnUpNextCancel else b.btnUpNextPlay).requestFocus()
+        return true
+    }
+
     fun hide() = render(EpisodeOffers.Show())
 
     private fun skipIntro() {

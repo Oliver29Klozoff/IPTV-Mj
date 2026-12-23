@@ -35,6 +35,7 @@ class EpisodeSoundSession(
     @Volatile private var headUntilMs = HEAD_MS
     @Volatile private var tailFromMs = Long.MAX_VALUE
     @Volatile private var closed = false
+    private var toldMs = 0L
     private val waiting = AtomicInteger(0)
     private val spare = ArrayBlockingQueue<Chunk>(QUEUE)
 
@@ -60,7 +61,8 @@ class EpisodeSoundSession(
 
     /** How long the episode is, once known: its beginning and end are the parts that matter. */
     fun setDuration(ms: Long) {
-        if (ms <= 0L) return
+        if (ms <= 0L || ms == toldMs) return
+        toldMs = ms
         headUntilMs = minOf(HEAD_MS, ms / 2)
         val from = maxOf(ms - TAIL_MS, ms * 6 / 10)
         tailFromMs = from

@@ -8497,6 +8497,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 else -> commitSeekPreview()
             }
         }
+        // The Next episode card: Left and Right choose between its answers instead of seeking.
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) && !seekSession.active && playsEpisode() &&
+            episodeSkip.onArrow(right = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) return true
         // Remote digits on live TV: the number entry card (OK / Back while typing: dispatchKeyEvent).
         com.iptvapp.data.channel.ChannelNumbering.digitOf(keyCode)?.let { digit ->
             if (digitTuneAvailable()) {

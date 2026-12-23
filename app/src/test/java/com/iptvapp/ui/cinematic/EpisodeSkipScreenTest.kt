@@ -166,6 +166,24 @@ class EpisodeSkipScreenTest {
     }
 
     @Test
+    fun `Right on the remote reaches Keep watching, without moving the video`() = screens().run {
+        val f = File(2_270_000L, chapters)
+        val a = episode(f)
+        f.at = 2_281_000L; settle(8)
+        assertEquals(R.id.btnUpNextPlay, a.currentFocus?.id)
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(R.id.btnUpNextCancel, a.currentFocus?.id)
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(R.id.btnUpNextPlay, a.currentFocus?.id)
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        settle(100)
+        assertEquals(emptyList<Long>(), f.seeks)
+        assertEquals(0, nextEpisodes(a).size)
+        assertFalse(a.on(R.id.upNextCard))
+    }
+
+    @Test
     fun `the last episode there is offers nothing`() = screens().run {
         val f = File(2_390_000L, emptyList())
         val a = episode(f, index = 1) { putStringArrayListExtra("ep_titles", arrayListOf("Extra one", "Extra two")) }
