@@ -18,7 +18,7 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="#008CFF"
+        android:textColor="@color/brand_blue"
         android:textSize="11sp"
         android:textStyle="bold" />
 
@@ -42,6 +42,6 @@
         android:max="100"
         android:progress="0"
         android:progressBackgroundTint="#33FFFFFF"
-        android:progressTint="#008CFF" />
+        android:progressTint="@color/brand_blue" />
 
 </LinearLayout>

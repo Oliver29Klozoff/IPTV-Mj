@@ -110,8 +110,8 @@ class WatchingAdapter(
             binding.tvEpgNow.visibility = View.GONE
             Glide.with(binding.ivChannelLogo)
                 .load(item.streamIcon)
-                .placeholder(android.R.drawable.ic_media_play)
-                .error(android.R.drawable.ic_media_play)
+                .placeholder(com.iptvapp.R.drawable.ph_channel)
+                .error(com.iptvapp.R.drawable.ph_channel)
                 .into(binding.ivChannelLogo)
             binding.ivFavorite.setImageResource(
                 if (item.isFavorite) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off
@@ -129,8 +129,8 @@ class WatchingAdapter(
             binding.tvVodName.text = item.name
             Glide.with(binding.ivVodPoster)
                 .load(item.streamIcon)
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(binding.ivVodPoster)
             binding.ivVodFavorite.setImageResource(
                 if (item.isFavorite) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off
@@ -171,8 +171,8 @@ class WatchingAdapter(
             binding.tvSeriesGenre.text = "S${row.lastSeason} E${row.lastEpisode}"
             Glide.with(binding.ivSeriesCover)
                 .load(series.cover)
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(binding.ivSeriesCover)
             binding.ivSeriesFavorite.setImageResource(
                 if (series.isFavorite) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off

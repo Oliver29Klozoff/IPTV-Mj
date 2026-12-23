@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's movie and series pages (layout-mcc862/activity_*_detail). -->
+<resources>
+    <dimen name="cine_detail_side">48dp</dimen>
+    <dimen name="cine_detail_tabs">40dp</dimen>
+    <dimen name="cine_detail_top">20dp</dimen>
+    <dimen name="cine_detail_title">38sp</dimen>
+    <dimen name="cine_detail_poster">120dp</dimen>
+    <dimen name="cine_detail_poster_height">180dp</dimen>
+    <!-- Home's title and rows (item_cine_*). -->
+    <dimen name="cine_home_side">48dp</dimen>
+    <dimen name="cine_hero_height">236dp</dimen>
+    <dimen name="cine_hero_title">38sp</dimen>
+    <integer name="cine_detail_plot_lines">2</integer>
+</resources>

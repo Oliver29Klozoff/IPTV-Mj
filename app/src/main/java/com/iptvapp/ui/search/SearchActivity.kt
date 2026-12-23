@@ -479,7 +479,7 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
         val favorite = isFavorite(hit)
         star.setImageResource(if (favorite) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off)
         // The channel lists' colours, so a star means the same everywhere.
-        star.setColorFilter(android.graphics.Color.parseColor(if (favorite) "#008CFF" else "#444444"))
+        star.setColorFilter(if (favorite) star.context.getColor(com.iptvapp.R.color.brand_blue) else android.graphics.Color.parseColor("#444444"))
         star.contentDescription = getString(favoriteLabel(hit, favorite))
     }
 
@@ -552,8 +552,8 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
             holder.b.tvResultKind.text = hit.kind.label
             holder.b.root.contentDescription = "${hit.kind.label}: $title, ${detailOf(hit)}"
             Glide.with(holder.b.ivResultImage).load(imageOf(hit))
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(holder.b.ivResultImage)
             holder.b.root.setOnClickListener { onClick(hit) }
             holder.b.root.setOnLongClickListener { showResultMenu(hit); true }

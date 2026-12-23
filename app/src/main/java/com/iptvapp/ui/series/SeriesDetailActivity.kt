@@ -65,6 +65,9 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
     // history sync-back, since the app has no other way yet to know about episodes watched
     // outside itself (or before this device's own play history began).
     private var watchedEpisodes: Set<Pair<Int, Int>> = emptySet()
+    // Cinematic's page: its picture, and how far each episode was watched (0-100).
+    private var cine: com.iptvapp.ui.cinematic.CineDetail? = null
+    private var episodePercent: Map<Pair<Int, Int>, Int> = emptyMap()
     // Finished here (>= 95% played, as getRecentlyCompletedEpisodes counts it) or marked watched:
     // Play on TV skips these to send the next episode.
     private var finishedEpisodes: Set<Pair<Int, Int>> = emptySet()
@@ -95,6 +98,11 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
             // Grow the row's height by the inset (rather than just padding within its fixed
             // 48dp), so the tabs themselves keep their full tappable height below the
             // status bar instead of being squeezed into whatever's left over.
+            if (binding.cineDetailBackdrop != null) {
+                // Cinematic's tabs are half way down the page: the page itself keeps clear of the bars.
+                (binding.seriesInfoPanel.parent as View).updatePadding(top = resources.getDimensionPixelSize(com.iptvapp.R.dimen.cine_detail_top) + bars.top, bottom = bars.bottom, left = bars.left, right = bars.right)
+                return@setOnApplyWindowInsetsListener insets
+            }
             binding.tabSeasons.updatePadding(top = bars.top)
             binding.tabSeasons.updateLayoutParams<ViewGroup.LayoutParams> {
                 height = (48 * resources.displayMetrics.density).toInt() + bars.top
@@ -117,9 +125,10 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
         binding.tvSeriesRating.text = if (!seriesRating.isNullOrBlank()) "★ $seriesRating" else ""
         binding.tvSeriesPlot.text = seriesPlot ?: ""
         Glide.with(binding.ivSeriesCover).load(seriesCover)
-            .placeholder(android.R.drawable.ic_menu_gallery)
+            .placeholder(com.iptvapp.R.drawable.ph_poster)
             .into(binding.ivSeriesCover)
 
+        cine = com.iptvapp.ui.cinematic.CineDetail.of(binding.cineDetailBackdrop, binding.cineDetailScrim, prefs, seriesCover)
         binding.btnBack.setOnClickListener { finish() }
         binding.btnPlayOnTv.setOnClickListener {
             lifecycleScope.launch {
@@ -203,6 +212,8 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
                     .associateBy { it.season to it.episode }
                 watchedEpisodes = episodeProgress.filterValues { it.watchedAt > 0 }.keys
                 finishedEpisodes = finishedEpisodesOf(episodeProgress.values)
+                episodePercent = episodeProgress.filterValues { it.durationMs > 0 && it.watchedMs > 0 }
+                    .mapValues { (_, e) -> ((e.watchedMs * 100) / e.durationMs).toInt().coerceIn(1, 100) }
             }
             val result = if (serverIndex == null) repository.fetchSeriesInfo(seriesId)
                 else repository.fetchMergedSeriesInfo(serverIndex, seriesId)
@@ -213,6 +224,7 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
                     allEpisodes = info.episodes ?: emptyMap()
 
                     info.info?.let { detail ->
+                        cine?.picture(detail.backdrops().firstOrNull { it.startsWith("http") })
                         if (!detail.plot.isNullOrBlank()) binding.tvSeriesPlot.text = detail.plot
                         if (!detail.genre.isNullOrBlank()) binding.tvSeriesGenre.text = detail.genre
                         if (!detail.rating.isNullOrBlank()) binding.tvSeriesRating.text = "★ ${detail.rating}"
@@ -242,7 +254,7 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
                     binding.tabSeasons.removeAllTabs()
                     seasons.forEach { season ->
                         binding.tabSeasons.addTab(
-                            binding.tabSeasons.newTab().setText("S$season")
+                            binding.tabSeasons.newTab().setText(if (cine != null) "Season $season" else "S$season")
                         )
                     }
 
@@ -280,7 +292,11 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
                             if (valid) currentSeasonEpisodes.firstOrNull { it.episodeNum == focusEpisode }?.let { launchEpisode(it) }
                         }
                     } else {
-                        showSeason(seasons.first())
+                        // Cinematic opens on the season being watched, with that episode on its main button.
+                        val on = offerResume(seriesId, serverIndex)
+                        val at = seasons.indexOfFirst { it.toIntOrNull() == on?.season }.coerceAtLeast(0)
+                        if (at > 0) binding.tabSeasons.getTabAt(at)?.select()
+                        showSeason(seasons[at])
                     }
 
                     binding.tabSeasons.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -335,7 +351,31 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
-    fun launchEpisode(episode: Episode) {
+    /**
+     * Cinematic's main button: the episode being watched, else the first one not finished. Returns
+     * it (null on Classic's page, which has no such button, and for a series with no episodes).
+     */
+    private suspend fun offerResume(seriesId: Int, serverIndex: Int?): Episode? {
+        val button = binding.btnSeriesResume ?: return null
+        val all = allEpisodes.values.flatten().sortedWith(compareBy({ it.season }, { it.episodeNum }))
+        val watching = if (serverIndex != null) null else db.seriesDao().getInProgressSeriesLimited(200, 0.95)
+            .firstOrNull { it.series.seriesId == seriesId }
+            ?.let { row -> all.firstOrNull { it.season == row.lastSeason && it.episodeNum == row.lastEpisode } }
+        val next = watching ?: all.firstOrNull { (it.season to it.episodeNum) !in finishedEpisodes } ?: all.firstOrNull() ?: return null
+        button.text = getString(if (watching != null) com.iptvapp.R.string.cine_resume_episode else com.iptvapp.R.string.cine_play_episode, next.season, next.episodeNum)
+        com.iptvapp.util.RackAccent.paintFillButton(button, com.iptvapp.util.RackAccent.now(prefs))
+        button.visibility = View.VISIBLE
+        button.setOnClickListener {
+            // Up Next follows the season it is in, whichever one is showing.
+            currentSeasonEpisodes = allEpisodes[next.season.toString()].orEmpty().sortedBy { it.episodeNum }.ifEmpty { currentSeasonEpisodes }
+            // The button said Resume: the player doesn't ask again.
+            launchEpisode(next, resumeChosen = watching != null)
+        }
+        if (currentFocus == null || currentFocus === binding.btnBack) button.requestFocus()
+        return next
+    }
+
+    fun launchEpisode(episode: Episode, resumeChosen: Boolean = false) {
         binding.cardRecap.visibility = View.GONE
         val episodes = currentSeasonEpisodes.ifEmpty { return }
         val index = episodes.indexOfFirst { it.id == episode.id }.takeIf { it >= 0 } ?: return
@@ -362,6 +402,7 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
                 putExtra("episode_num", episode.episodeNum)
                 putExtra("ep_index", index)
                 putExtra("resume_ms", resumeMs)
+                if (resumeChosen) putExtra(com.iptvapp.ui.player.EXTRA_RESUME_CHOSEN, true)
                 putStringArrayListExtra("ep_ids",      ArrayList(episodes.map { it.id }))
                 // Which provider this episode is from, for its saved audio/subtitle sync.
                 putExtra("sync_server_index", serverIndex ?: -1)
@@ -396,6 +437,18 @@ class SeriesDetailActivity : com.iptvapp.ui.MktvActivity() {
             holder.binding.tvEpisodeTitle.text = if (watched) "✓ ${ep.title}" else ep.title
             holder.binding.tvEpisodeAdded.text = ep.added ?: ""
             holder.binding.root.alpha = if (watched) 0.6f else 1f
+            holder.binding.ivEpisodeImage?.let { image ->
+                // Cinematic: what it is about instead of when it was added, its picture, and how far in.
+                ep.info?.plot?.trim()?.takeIf { it.isNotEmpty() }?.let { holder.binding.tvEpisodeAdded.text = it }
+                if (ep.info?.picture == null) Glide.with(image).clear(image)
+                else Glide.with(image).load(ep.info.picture).format(com.bumptech.glide.load.DecodeFormat.PREFER_RGB_565).into(image)
+                holder.binding.progressEpisode?.let { bar ->
+                    val percent = episodePercent[ep.season to ep.episodeNum]
+                    bar.visibility = if (percent == null) View.GONE else View.VISIBLE
+                    bar.progress = percent ?: 0
+                    com.iptvapp.util.RackAccent.paintProgress(bar, com.iptvapp.util.RackAccent.now(prefs))
+                }
+            }
             holder.binding.root.setOnClickListener { onEpisodeClick(ep) }
             holder.binding.root.setOnLongClickListener {
                 showEpisodeActionsDialog(ep)

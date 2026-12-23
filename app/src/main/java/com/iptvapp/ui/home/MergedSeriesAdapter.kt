@@ -101,8 +101,8 @@ class MergedSeriesAdapter(
             binding.tvServerNickname.text = item.serverNickname
             Glide.with(binding.ivSeriesCover)
                 .load(item.cover)
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(binding.ivSeriesCover)
             binding.ivSeriesFavorite.setImageResource(
                 if (item.isFavorite) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off

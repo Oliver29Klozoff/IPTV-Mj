@@ -49,7 +49,7 @@
             android:contentDescription="Saved layouts"
             android:text="Layouts"
             android:textAllCaps="false"
-            android:textColor="#008CFF"
+            android:textColor="@color/brand_blue"
             android:textSize="13sp" />
 
         <Button android:minWidth="0dp" android:paddingHorizontal="8dp"
@@ -58,7 +58,7 @@
             android:layout_height="35dp"
             android:background="@android:color/transparent"
             android:text="1×2"
-            android:textColor="#008CFF"
+            android:textColor="@color/brand_blue"
             android:textSize="13sp" />
 
         <Button android:minWidth="0dp" android:paddingHorizontal="8dp"

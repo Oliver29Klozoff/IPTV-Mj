@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic's guide (layout-mcc862/activity_epg_timeline): short screens (a phone on its side). -->
+<resources>
+    <dimen name="cine_guide_top">164dp</dimen>
+    <dimen name="cine_guide_art_height">214dp</dimen>
+    <dimen name="cine_guide_preview_height">144dp</dimen>
+    <dimen name="cine_guide_preview_top">10dp</dimen>
+    <dimen name="cine_guide_side">16dp</dimen>
+    <dimen name="cine_guide_bar_side">6dp</dimen>
+    <dimen name="cine_guide_bar_height">38dp</dimen>
+    <dimen name="cine_guide_title">19sp</dimen>
+    <dimen name="cine_guide_small">13sp</dimen>
+    <dimen name="cine_guide_buttons_gap">6dp</dimen>
+    <dimen name="cine_guide_row_start">8dp</dimen>
+    <dimen name="guide_channel_col">150dp</dimen>
+    <dimen name="guide_row_height">56dp</dimen>
+    <dimen name="cine_guide_button">36dp</dimen>
+    <integer name="cine_guide_lines">1</integer>
+</resources>

@@ -54,7 +54,7 @@
             android:layout_width="48dp"
             android:layout_height="48dp"
             android:layout_gravity="center"
-            android:indeterminateTint="#008CFF"
+            android:indeterminateTint="@color/brand_blue"
             android:visibility="gone" />
     </FrameLayout>
 
@@ -88,7 +88,7 @@
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:layout_gravity="center"
-            android:indeterminateTint="#008CFF"
+            android:indeterminateTint="@color/brand_blue"
             android:visibility="gone" />
 
         <TextView
@@ -217,7 +217,7 @@
             android:layout_height="40dp"
             android:background="@android:color/transparent"
             android:text="Audio: Left"
-            android:textColor="#008CFF"
+            android:textColor="@color/brand_blue"
             android:textSize="15sp" />
     </LinearLayout>
 

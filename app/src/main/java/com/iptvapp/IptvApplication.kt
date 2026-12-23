@@ -70,6 +70,8 @@ class IptvApplication : Application(), Configuration.Provider {
         com.iptvapp.support.FixMyMktvRunner.install(this)
         // The base theme (Settings → Appearance) on every screen as it comes forward.
         com.iptvapp.util.ThemeEngine.install(this, prefs)
+        // Cinematic's finish on screens built as Cinematic (Classic's aren't looked at).
+        com.iptvapp.ui.cinematic.CineSkin.install(this)
         // Settings → Accessibility (text size, bold focus, touch targets) on every screen.
         com.iptvapp.util.AccessibilityEngine.install(this, prefs)
         // A profile switch the app was stopped in the middle of: finished before Home reads it.

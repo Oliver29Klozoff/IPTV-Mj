@@ -344,7 +344,7 @@ class ConciergeActivity : com.iptvapp.ui.MktvActivity() {
         val art = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         val wide = card.hit is SearchHit.Program || card.hit is SearchHit.Channel
         row.addView(art, LinearLayout.LayoutParams(dp(if (wide) 96 else 64), dp(if (wide) 54 else 96)).apply { marginEnd = dp(14) })
-        Glide.with(art).load(SearchHitUi.imageOf(card.hit)).placeholder(android.R.drawable.ic_menu_gallery).error(android.R.drawable.ic_menu_gallery).into(art)
+        Glide.with(art).load(SearchHitUi.imageOf(card.hit)).placeholder(com.iptvapp.R.drawable.ph_poster).error(com.iptvapp.R.drawable.ph_poster).into(art)
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(text(card.title, 18f, Color.WHITE, bold = true).apply { maxLines = 2 })
         val detail = if (card.searchStyle || card.hit is SearchHit.Program) {

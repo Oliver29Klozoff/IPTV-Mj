@@ -185,8 +185,8 @@ class LiveChannelAdapter(
 
             Glide.with(binding.ivChannelLogo)
                 .load(item.streamIcon)
-                .placeholder(android.R.drawable.ic_media_play)
-                .error(android.R.drawable.ic_media_play)
+                .placeholder(com.iptvapp.R.drawable.ph_channel)
+                .error(com.iptvapp.R.drawable.ph_channel)
                 .into(binding.ivChannelLogo)
 
             binding.ivFavorite.setImageResource(
@@ -194,7 +194,7 @@ class LiveChannelAdapter(
                 else android.R.drawable.btn_star_big_off
             )
             binding.ivFavorite.setColorFilter(
-                if (item.isFavorite) android.graphics.Color.parseColor(FavoriteStarColors.forServerIndex(item.serverIndex))
+                if (item.isFavorite) FavoriteStarColors.colorFor(binding.root.context, item.serverIndex)
                 else android.graphics.Color.parseColor("#444444")
             )
 

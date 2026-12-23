@@ -325,7 +325,7 @@
                         android:layout_gravity="center"
                         android:layout_marginTop="16dp"
                         android:importantForAccessibility="no"
-                        android:indeterminateTint="#008CFF" />
+                        android:indeterminateTint="@color/brand_blue" />
 
                     <TextView
                         android:id="@+id/tvProgressNote"

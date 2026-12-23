@@ -52,11 +52,7 @@ class AutoBackupWorker @AssistedInject constructor(
                 put("showProviders", prefs.showProviders.first())
                 // Same display/playback/misc toggles buildBackupJson (SettingsActivity.kt) now
                 // includes — previously missing here too.
-                put("accentColor", prefs.accentColor.first())
-                put("accentColorEnd", prefs.accentColorEnd.first())
-                put("baseTheme", prefs.baseTheme.first().id)
-                // Older builds read only this: on for OLED Pure Black, the closest they have.
-                put("amoledBlack", prefs.baseTheme.first() == com.iptvapp.data.theme.AppBaseTheme.OLED_BLACK)
+                prefs.putLook(this)
                 put("cardDensity", prefs.cardDensity.first().id)
                 prefs.accessibility.first().let { a ->
                     put("seniorMode", a.seniorMode)

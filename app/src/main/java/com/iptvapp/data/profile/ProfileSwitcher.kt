@@ -145,7 +145,7 @@ class ProfileSwitcher @Inject constructor(
     private val profileKeys = setOf(
         "favorite_live_category_ids", "favorite_merged_category_ids",
         "last_played_server_index", "last_played_stream_id", "recent_channels",
-        "accent_color", "accent_color_end", "amoled_black", "app_base_theme",
+        "accent_color", "accent_color_end", "amoled_black", "app_base_theme", "interface_mode",
         "home_layout_tv", "home_layout_phone", "tv_sidebar_config", "home_persona_tv", "home_persona_phone",
         "home_card_density", "tv_home_mini_player_mode",
         "home_smart_row_limit", "home_auto_collapse_empty_rows", "home_continue_watching_hide_completed",

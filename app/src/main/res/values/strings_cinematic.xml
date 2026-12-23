@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="interface_heading">Interface</string>
+    <string name="interface_classic">Classic</string>
+    <string name="interface_classic_desc">MKTV as you know it: the menu on the left and a live picture on Home.</string>
+    <string name="interface_cinematic">Cinematic</string>
+    <string name="interface_cinematic_desc">Big artwork, a menu along the top, and Resume ready when you open MKTV.</string>
+    <string name="interface_note">For this profile only. Your rows, favorites, theme and hidden items stay the same in both.</string>
+    <string name="theme_graphite">Graphite</string>
+    <string name="theme_graphite_desc">Soft dark grey, made for Cinematic.</string>
+    <string name="cine_continue">Continue watching</string>
+    <string name="cine_on_now">On now</string>
+    <string name="cine_resume">Resume</string>
+    <string name="cine_watch">Watch live</string>
+    <string name="cine_guide">TV Guide</string>
+    <string name="cine_opening">Opening…</string>
+    <string name="cine_welcome">What’s on?</string>
+    <string name="cine_welcome_detail">Pick a channel in the guide. Anything you start watching shows up here.</string>
+    <string name="cine_favorites_live">Favorite channels • Live now</string>
+    <string name="cine_more">More</string>
+    <string name="cine_customize">Customize Home</string>
+    <string name="cine_no_info">No program information</string>
+    <string name="cine_profiles">Profiles</string>
+    <string name="cine_settings">Settings</string>
+    <string name="cine_guide_back">←  Guide</string>
+    <string name="cine_channels">Channels</string>
+    <string name="cine_back_to_channel">Back to the channel</string>
+    <string name="cine_place_open">%1$s, open</string>
+    <string name="cine_watch_full">Watch live</string>
+    <string name="cine_close">Close</string>
+    <string name="cine_resume_episode">▶  Resume S%1$d E%2$d</string>
+    <string name="cine_play_episode">▶  Play S%1$d E%2$d</string>
+</resources>

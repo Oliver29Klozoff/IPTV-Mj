@@ -221,6 +221,21 @@
                 <TextView
                     style="@style/StudioHeading"
                     android:layout_marginTop="6dp"
+                    android:text="@string/interface_heading" />
+
+                <!-- Classic / Cinematic (InterfaceMode), filled by HomeCustomizeActivity. -->
+                <LinearLayout
+                    android:id="@+id/studioInterface"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <TextView
+                    style="@style/StudioHelp"
+                    android:text="@string/interface_note" />
+
+                <TextView
+                    style="@style/StudioHeading"
                     android:text="@string/studio_preview_heading" />
 
                 <!-- The sample card, painted in the chosen theme, accent and card size as they change. -->

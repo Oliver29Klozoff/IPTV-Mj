@@ -1,5 +1,16 @@
 # IPTV App - Changelog
 
+## v8.62
+
+A second look for MKTV: Cinematic. Classic stays exactly as it was, and stays the default.
+
+- **Turn it on in Personalize MKTV > Look & Feel > Interface.** It's saved for each profile, and you can switch back any time. Your rows, favorites, theme, hidden items and start screen are the same in both.
+- **A new TV Home.** Big artwork with what you were watching, and Resume already selected: one press carries on where you left off. Your favorite channels and what's on them are right below. Nothing plays by itself. Everything from the menu is along the top, or under More.
+- **The guide keeps your channel on.** Open the full guide while watching live TV and the channel keeps playing in the corner. Back returns to it full screen, without tuning it again. Opened from Home, the guide shows artwork for the show you're on when your provider has some.
+- **Movies and Series** show the title you're on across the top, with its story and artwork. Their pages have a Resume button, and episodes show pictures and how far you got.
+- **The same look everywhere:** Live TV, recordings, search, settings, menus and player controls, on TVs, phones and car boxes.
+- **Fixed:** on Android 11 and newer, the player could close as it opened when a larger text size (High-Visibility) was on.
+
 ## v8.61
 
 Continue Watching now remembers what you chose, on every linked device.

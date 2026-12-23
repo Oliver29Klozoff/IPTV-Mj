@@ -415,6 +415,8 @@ class PreferencesManager @Inject constructor(
         val CARD_DENSITY = stringPreferencesKey("home_card_density")
         // App base theme (AppBaseTheme id): oled_black, midnight_navy or charcoal_dark. Absent = oled_black.
         val BASE_THEME = stringPreferencesKey("app_base_theme")
+        // Personalize MKTV → Interface (InterfaceMode). Absent = Classic. Belongs to the profile.
+        val INTERFACE_MODE = stringPreferencesKey("interface_mode")
         // Settings → Accessibility (AccessibilitySettings). Each absent value follows SENIOR_MODE
         // (absent = off); the card size Senior Mode replaced is kept to put back when it goes off.
         val SENIOR_MODE = booleanPreferencesKey("accessibility_senior_mode_enabled")
@@ -820,11 +822,58 @@ class PreferencesManager @Inject constructor(
      */
     val baseTheme: Flow<com.iptvapp.data.theme.AppBaseTheme> = context.dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
-        .map { com.iptvapp.data.theme.AppBaseTheme.fromId(it[Keys.BASE_THEME]) }
+        .map { readBaseTheme(it) }
         .distinctUntilChanged()
     /** [baseTheme] now, so a screen opens already in its theme. */
-    fun baseThemeNow(): com.iptvapp.data.theme.AppBaseTheme =
-        com.iptvapp.data.theme.AppBaseTheme.fromId(PrefsSnapshot.read(context) { it[Keys.BASE_THEME] })
+    fun baseThemeNow(): com.iptvapp.data.theme.AppBaseTheme = PrefsSnapshot.read(context) { readBaseTheme(it) }
+    private fun readBaseTheme(p: Preferences) = com.iptvapp.data.theme.AppBaseTheme.shown(p[Keys.BASE_THEME], readInterfaceMode(p))
+
+    private fun readInterfaceMode(p: Preferences) = com.iptvapp.data.theme.InterfaceMode.fromId(p[Keys.INTERFACE_MODE])
+    /** Classic or Cinematic, for the profile in now. Classic until someone changes it. */
+    val interfaceMode: Flow<com.iptvapp.data.theme.InterfaceMode> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { readInterfaceMode(it) }
+        .distinctUntilChanged()
+    fun interfaceModeNow(): com.iptvapp.data.theme.InterfaceMode = PrefsSnapshot.read(context) { readInterfaceMode(it) }
+    /** How screens are built with [settings] now: open ones built differently rebuild when they come back. */
+    fun screenSignature(settings: com.iptvapp.data.accessibility.AccessibilitySettings): String =
+        settings.screenSignature + ":" + interfaceModeNow().id
+    suspend fun setInterfaceMode(mode: com.iptvapp.data.theme.InterfaceMode) = context.dataStore.edit { it[Keys.INTERFACE_MODE] = mode.id }
+
+    /**
+     * The look, for a backup. The theme and accent of a profile that never chose any follow the
+     * interface: those are saved as Classic's (what older builds read) and marked as not chosen, so a
+     * restore doesn't turn Cinematic's own colours into a choice.
+     */
+    suspend fun putLook(json: org.json.JSONObject) {
+        val p = context.dataStore.data.first()
+        val theme = com.iptvapp.data.theme.AppBaseTheme.fromId(p[Keys.BASE_THEME])
+        val classicTheme = com.iptvapp.data.theme.AppBaseTheme.shown(p[Keys.BASE_THEME], com.iptvapp.data.theme.InterfaceMode.CLASSIC)
+        json.put("interfaceMode", readInterfaceMode(p).id)
+        json.put("accentColor", p[Keys.ACCENT_COLOR] ?: com.iptvapp.data.theme.InterfaceMode.CLASSIC.defaultAccent)
+        json.put("accentColorEnd", p[Keys.ACCENT_COLOR_END] ?: "")
+        json.put("baseTheme", theme.id)
+        if (p[Keys.ACCENT_COLOR] == null) json.put("accentNotChosen", true)
+        if (p[Keys.BASE_THEME] == null) json.put("themeNotChosen", true)
+        // Older builds read only this: on for OLED Pure Black, the closest they have.
+        json.put("amoledBlack", classicTheme == com.iptvapp.data.theme.AppBaseTheme.OLED_BLACK)
+    }
+
+    /** Puts back what [putLook] saved, from this build's backups and older ones. */
+    suspend fun restoreLook(json: org.json.JSONObject) = context.dataStore.edit { p ->
+        if (json.has("interfaceMode")) p[Keys.INTERFACE_MODE] = com.iptvapp.data.theme.InterfaceMode.fromId(json.optString("interfaceMode")).id
+        json.optString("accentColor", "").takeIf { it.isNotEmpty() }?.let {
+            if (json.optBoolean("accentNotChosen", false)) p.remove(Keys.ACCENT_COLOR) else p[Keys.ACCENT_COLOR] = it
+            p[Keys.ACCENT_COLOR_END] = json.optString("accentColorEnd", "")
+        }
+        when {
+            json.optBoolean("themeNotChosen", false) -> p.remove(Keys.BASE_THEME)
+            json.has("baseTheme") -> p[Keys.BASE_THEME] = com.iptvapp.data.theme.AppBaseTheme.fromId(json.optString("baseTheme")).id
+            // A backup from before base themes: AMOLED black on is OLED Pure Black. Off leaves the
+            // theme as it is (off was the plain default, which no longer exists as its own look).
+            json.optBoolean("amoledBlack", false) -> p[Keys.BASE_THEME] = com.iptvapp.data.theme.AppBaseTheme.OLED_BLACK.id
+        }
+    }
     suspend fun setBaseTheme(theme: com.iptvapp.data.theme.AppBaseTheme) = context.dataStore.edit {
         it[Keys.BASE_THEME] = theme.id
     }
@@ -1406,7 +1455,11 @@ class PreferencesManager @Inject constructor(
     val preWarmOnFocus: Flow<Boolean> = context.dataStore.data.map { it[Keys.PRE_WARM_ON_FOCUS] ?: true }
     suspend fun setPreWarmOnFocus(enabled: Boolean) { context.dataStore.edit { it[Keys.PRE_WARM_ON_FOCUS] = enabled } }
 
-    val accentColor: Flow<String> = context.dataStore.data.map { it[Keys.ACCENT_COLOR] ?: "#06B6D4" }
+    // Cinematic is mint until someone picks an accent of their own.
+    val accentColor: Flow<String> = context.dataStore.data.map { readAccent(it) }
+    private fun readAccent(p: Preferences) = p[Keys.ACCENT_COLOR] ?: readInterfaceMode(p).defaultAccent
+    /** The accent now: its colour, and the other end of a gradient ("" for a plain one). */
+    fun accentNow(): Pair<String, String> = PrefsSnapshot.read(context) { readAccent(it) to (it[Keys.ACCENT_COLOR_END] ?: "") }
     val accentColorEnd: Flow<String> = context.dataStore.data.map { it[Keys.ACCENT_COLOR_END] ?: "" }
     suspend fun setAccentColor(color: String) {
         // A plain solid pick (the existing preset swatches / custom hue picker) always clears

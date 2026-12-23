@@ -38,6 +38,7 @@ class VodDetailActivity : com.iptvapp.ui.MktvActivity() {
     private var vodName: String = ""
     private var containerExtension: String = "mp4"
     private var resumePositionMs: Long = 0L
+    private var cine: com.iptvapp.ui.cinematic.CineDetail? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,10 +61,11 @@ class VodDetailActivity : com.iptvapp.ui.MktvActivity() {
         binding.tvVodTitle.text = vodName
         binding.tvVodRating.text = if (!rating.isNullOrBlank()) "★ $rating" else ""
         Glide.with(binding.ivVodCover).load(cover)
-            .placeholder(android.R.drawable.ic_menu_gallery)
-            .error(android.R.drawable.ic_menu_gallery)
+            .placeholder(com.iptvapp.R.drawable.ph_poster)
+            .error(com.iptvapp.R.drawable.ph_poster)
             .into(binding.ivVodCover)
 
+        cine = com.iptvapp.ui.cinematic.CineDetail.of(binding.cineDetailBackdrop, binding.cineDetailScrim, prefs, cover, first = binding.btnPlay)
         binding.btnBack.setOnClickListener { finish() }
         binding.btnPlay.setOnClickListener { launchPlayer() }
         binding.btnPlayOnTv.setOnClickListener { flingMovieToTv() }
@@ -206,6 +208,8 @@ class VodDetailActivity : com.iptvapp.ui.MktvActivity() {
                 putExtra("stream_id", streamId)
                 putExtra("is_vod", true)
                 if (watchedMs > 0) putExtra("resume_ms", watchedMs)
+                // Cinematic's button says Resume, with Clear Progress beside it: the player doesn't ask again.
+                if (cine != null) putExtra(com.iptvapp.ui.player.EXTRA_RESUME_CHOSEN, true)
             })
         }
     }
@@ -218,6 +222,7 @@ class VodDetailActivity : com.iptvapp.ui.MktvActivity() {
                     binding.progressBar.visibility = View.GONE
                     val detail = result.data.info
                     if (detail != null) {
+                        cine?.picture(detail.backdropPath.orEmpty().firstOrNull { it.startsWith("http") })
                         if (!detail.plot.isNullOrBlank()) binding.tvVodPlot.text = detail.plot
                         if (!detail.genre.isNullOrBlank()) binding.tvVodGenre.text = detail.genre
                         if (!detail.rating.isNullOrBlank()) binding.tvVodRating.text = "★ ${detail.rating}"
@@ -228,7 +233,7 @@ class VodDetailActivity : com.iptvapp.ui.MktvActivity() {
                         val fullCover = detail.coverBig ?: detail.movieImage
                         if (!fullCover.isNullOrBlank()) {
                             Glide.with(binding.ivVodCover).load(fullCover)
-                                .placeholder(android.R.drawable.ic_menu_gallery)
+                                .placeholder(com.iptvapp.R.drawable.ph_poster)
                                 .into(binding.ivVodCover)
                         }
                         // Embedded in-app playback (android-youtube-player library) was tried

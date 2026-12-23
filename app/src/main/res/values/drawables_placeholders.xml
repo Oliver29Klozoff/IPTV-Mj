@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands in for a missing logo or poster. Classic's are Android's own pictures, as always;
+     Cinematic has quiet ones (drawable-mcc862). -->
+<resources>
+    <item name="ph_channel" type="drawable">@android:drawable/ic_media_play</item>
+    <item name="ph_poster" type="drawable">@android:drawable/ic_menu_gallery</item>
+</resources>

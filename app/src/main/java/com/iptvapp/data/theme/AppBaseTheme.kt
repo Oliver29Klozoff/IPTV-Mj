@@ -49,6 +49,18 @@ enum class AppBaseTheme(
         cardColor = 0xFF1E1E1E.toInt(),
         borderColor = 0xFF2C2C2C.toInt(),
         dividerColor = 0xFF242424.toInt(),
+    ),
+
+    /** Cinematic's own dark. Offered only there, and used there until another theme is chosen. */
+    GRAPHITE(
+        id = "graphite",
+        titleRes = R.string.theme_graphite,
+        descRes = R.string.theme_graphite_desc,
+        backgroundColor = 0xFF0F1214.toInt(),
+        surfaceColor = 0xFF171B1E.toInt(),
+        cardColor = 0xFF1D2226.toInt(),
+        borderColor = 0xFF2B3237.toInt(),
+        dividerColor = 0xFF20262A.toInt(),
     );
 
     /**
@@ -77,6 +89,18 @@ enum class AppBaseTheme(
     companion object {
         /** A new or updated install, and any unreadable saved value. */
         val DEFAULT = OLED_BLACK
+
+        /** The themes to choose from. Classic's are the ones it always had. */
+        fun offered(mode: InterfaceMode): List<AppBaseTheme> =
+            if (mode == InterfaceMode.CINEMATIC) listOf(GRAPHITE) + (entries - GRAPHITE) else entries - GRAPHITE
+
+        /**
+         * What the app is painted in. [chosenId] null: no theme was ever picked. Graphite outside
+         * Cinematic (chosen there, then switched back) is the default again.
+         */
+        fun shown(chosenId: String?, mode: InterfaceMode): AppBaseTheme =
+            if (mode == InterfaceMode.CINEMATIC && chosenId == null) GRAPHITE
+            else fromId(chosenId).let { if (it == GRAPHITE && mode != InterfaceMode.CINEMATIC) DEFAULT else it }
 
         private const val NEAR_BLACK_MAX = 0x28
         private const val NEUTRAL_SPREAD = 10

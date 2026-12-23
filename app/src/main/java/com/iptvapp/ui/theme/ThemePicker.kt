@@ -45,17 +45,63 @@ object ThemePicker {
         GradientDrawable().apply { cornerRadius = dp(context, cornerDp - 2).toFloat(); setColor(inner) },
     )).apply { val i = dp(context, 2); setLayerInset(1, i, i, i, i) }
 
+    /** Classic and Cinematic in [container] (cleared first), in InterfaceMode's order. */
+    fun buildInterface(
+        container: ViewGroup,
+        selected: com.iptvapp.data.theme.InterfaceMode,
+        accent: RackAccent.Accent,
+        onPick: (com.iptvapp.data.theme.InterfaceMode) -> Unit,
+    ) {
+        val ctx = container.context
+        container.removeAllViews()
+        for (mode in com.iptvapp.data.theme.InterfaceMode.entries) {
+            val chosen = mode == selected
+            val title = ctx.getString(mode.titleRes)
+            val desc = ctx.getString(mode.descRes)
+            container.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10))
+                background = if (chosen) chosenFrame(ctx, accent, ctx.getColor(R.color.rack_surface), 6) else GradientDrawable().apply {
+                    cornerRadius = dp(ctx, 6).toFloat()
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(ctx, 1), ctx.getColor(R.color.rack_control_edge))
+                }
+                foreground = focusRing(ctx, 6)
+                isFocusable = true
+                isClickable = true
+                isActivated = chosen
+                contentDescription = ctx.getString(if (chosen) R.string.theme_option_selected else R.string.theme_option, title, desc)
+                setOnClickListener { onPick(mode) }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { bottomMargin = dp(ctx, 6) }
+                addView(TextView(ctx).apply {
+                    text = if (chosen) "✓ $title" else title
+                    textSize = 16f
+                    typeface = font(ctx, R.font.barlow_medium)
+                    setTextColor(ctx.getColor(R.color.rack_text))
+                })
+                addView(TextView(ctx).apply {
+                    text = desc
+                    textSize = 13f
+                    typeface = font(ctx, R.font.barlow_medium)
+                    setTextColor(ctx.getColor(R.color.rack_text_secondary))
+                })
+            })
+        }
+    }
+
     /** One card per base theme in [container] (cleared first); [onPick] runs on a press. */
     fun buildBaseThemes(
         container: ViewGroup,
         selected: AppBaseTheme,
         accent: RackAccent.Accent,
+        themes: List<AppBaseTheme> = AppBaseTheme.offered(com.iptvapp.data.theme.InterfaceMode.CLASSIC),
         onPick: (AppBaseTheme) -> Unit,
     ) {
         val ctx = container.context
         container.removeAllViews()
         val surface = ctx.getColor(R.color.rack_surface)
-        AppBaseTheme.entries.forEach { theme ->
+        themes.forEach { theme ->
             val chosen = theme == selected
             val title = ctx.getString(theme.titleRes)
             val desc = ctx.getString(theme.descRes)

@@ -240,8 +240,8 @@ class SmartHomeAdapter(
             holder.b.pbHomeCard.visibility = if (progress == null) View.GONE else View.VISIBLE
             if (progress != null) holder.b.pbHomeCard.progress = progress
             Glide.with(holder.b.ivHomeCard).load(SearchHitUi.imageOf(hit))
-                .placeholder(android.R.drawable.ic_menu_gallery)
-                .error(android.R.drawable.ic_menu_gallery)
+                .placeholder(com.iptvapp.R.drawable.ph_poster)
+                .error(com.iptvapp.R.drawable.ph_poster)
                 .into(holder.b.ivHomeCard)
             holder.b.root.setOnClickListener { onClick(card) }
             holder.b.root.setOnLongClickListener { onLongClick(card); true }
@@ -265,7 +265,9 @@ class SmartHomeAdapter(
 
     private object CardDiff : DiffUtil.ItemCallback<HomeCard>() {
         override fun areItemsTheSame(a: HomeCard, b: HomeCard) = a.hit == b.hit
-        override fun areContentsTheSame(a: HomeCard, b: HomeCard) = a == b
+        // These cards don't show the Cinematic Home's numbers: a change in them redraws nothing here.
+        override fun areContentsTheSame(a: HomeCard, b: HomeCard) =
+            a.copy(remainingMs = null, airProgress = null) == b.copy(remainingMs = null, airProgress = null)
     }
 
     companion object {

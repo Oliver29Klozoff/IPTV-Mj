@@ -126,8 +126,16 @@ data class SeriesInfoDetail(
     @SerializedName("director") val director: String?,
     @SerializedName("genre") val genre: String?,
     @SerializedName("rating") val rating: String?,
-    @SerializedName("youtube_trailer") val youtubeTrailer: String?
-)
+    @SerializedName("youtube_trailer") val youtubeTrailer: String?,
+    // A list on most panels, one address or "" on others: read as it comes, so neither breaks the page.
+    @SerializedName("backdrop_path") val backdropPath: com.google.gson.JsonElement? = null
+) {
+    fun backdrops(): List<String> {
+        val e = backdropPath ?: return emptyList()
+        val all = if (e.isJsonArray) e.asJsonArray.toList() else listOf(e)
+        return all.mapNotNull { if (it.isJsonPrimitive) it.asString.trim().ifEmpty { null } else null }
+    }
+}
 
 data class Season(
     @SerializedName("id") val id: String?,
@@ -154,8 +162,12 @@ data class EpisodeInfo(
     @SerializedName("plot") val plot: String?,
     // The episode's running time, for Movie Channels' series marathons: seconds, or "00:45:00".
     @SerializedName("duration_secs") val durationSecs: String? = null,
-    @SerializedName("duration") val duration: String? = null
-)
+    @SerializedName("duration") val duration: String? = null,
+    // The episode's own picture; Cinematic's episode list shows it.
+    @SerializedName("movie_image") val image: com.google.gson.JsonElement? = null
+) {
+    val picture: String? get() = image?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.takeIf { it.startsWith("http") }
+}
 
 data class EpgResponse(
     @SerializedName("epg_listings") val epgListings: List<EpgEntry>

@@ -1186,6 +1186,10 @@
          ambiguity problem that container's own kdoc already called out for the Providers case.
          Phone's equivalent (activity_home.xml's syncProgressContainer) is already top-level and
          tab-independent for the same reason — this brings TV in line with that. -->
+    <include
+        android:id="@+id/cineHome"
+        layout="@layout/view_cine_home" />
+
     <LinearLayout
         android:id="@+id/tvGlobalSyncProgressContainer"
         android:layout_width="match_parent"
@@ -1530,5 +1534,10 @@
             android:paddingTop="8dp" />
 
     </LinearLayout>
+
+    <!-- Cinematic's bar, over Home and every section (gone in Classic). -->
+    <include
+        android:id="@+id/cineBar"
+        layout="@layout/view_cine_bar" />
 
 </FrameLayout>

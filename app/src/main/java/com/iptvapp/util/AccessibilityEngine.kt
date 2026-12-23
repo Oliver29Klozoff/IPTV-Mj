@@ -36,12 +36,13 @@ object AccessibilityEngine {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 val settings = prefs.accessibilityNow()
-                if (needsRebuild(activity, settings)) {
+                if (needsRebuild(activity, prefs.screenSignature(settings))) {
                     activity.recreate()
                     return
                 }
                 watchFocus(activity, prefs)
-                refreshFocus(activity, settings.highContrastFocus)
+                if (!isCinematic(activity)) refreshFocus(activity, settings.highContrastFocus)
+                else activity.currentFocus?.let { FocusRing.remove(it); ringFor(it, prefs) }
                 if (touch && settings.minTouchTargetDp > 0) {
                     val content = activity.findViewById<View>(android.R.id.content) ?: return
                     enlargeTouchTargets(content, (settings.minTouchTargetDp * activity.resources.displayMetrics.density).toInt())
@@ -56,18 +57,35 @@ object AccessibilityEngine {
         })
     }
 
-    /** The ring on, or off, what [activity] has focused now (the setting just changed). */
+    /** The ring on, or off, what [activity] has focused now (the setting just changed). Off, Cinematic still has its own. */
     fun refreshFocus(activity: Activity, enabled: Boolean) {
         val focused = activity.currentFocus ?: return
-        if (enabled && !focused.isInTouchMode) FocusRing.add(focused) else FocusRing.remove(focused)
+        FocusRing.remove(focused)
+        ringFor(focused, com.iptvapp.data.local.PreferencesManager(activity.applicationContext), enabled)
     }
 
     /** Built with other settings, and not playing in a corner where a rebuild would interrupt. */
-    internal fun needsRebuild(activity: Activity, settings: AccessibilitySettings): Boolean {
+    internal fun needsRebuild(activity: Activity, signature: String): Boolean {
         if (activity !is MktvActivity || !activity.rebuildsForTextSize) return false
         val built = activity.builtWith ?: return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity.isInPictureInPictureMode) return false
-        return built != settings.screenSignature
+        return built != signature
+    }
+
+    private fun isCinematic(activity: Activity) = AccessibilityContextWrapper.isCinematic(activity)
+
+    /**
+     * The ring for what the remote is on now: High-contrast focus's bold white one on either
+     * interface; otherwise, in Cinematic, one in the accent (its resources have no outline of their
+     * own). A view that draws its own (CineStyle) is left to it.
+     */
+    private fun ringFor(view: View, prefs: PreferencesManager, bold: Boolean = prefs.highContrastFocusNow()) {
+        if (view.isInTouchMode) return
+        when {
+            bold -> FocusRing.add(view)
+            AccessibilityContextWrapper.isCinematic(view.context) && view.getTag(R.id.cine_own_focus) == null ->
+                FocusRing.add(view, if (view.getTag(R.id.cine_filled) == null) RackAccent.now(prefs).start else Color.WHITE)
+        }
     }
 
     private fun watchFocus(activity: Activity, prefs: PreferencesManager) {
@@ -79,7 +97,7 @@ object AccessibilityEngine {
             if (!hasFocus && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) decor.post {
                 for (window in android.view.inspector.WindowInspector.getGlobalWindowViews()) {
                     if (window === decor || !watchWindow(window, prefs)) continue
-                    window.findFocus()?.let { if (!it.isInTouchMode && prefs.highContrastFocusNow()) FocusRing.add(it) }
+                    window.findFocus()?.let { ringFor(it, prefs) }
                 }
             }
         }
@@ -91,7 +109,10 @@ object AccessibilityEngine {
         decor.setTag(R.id.a11y_focus_watch, true)
         decor.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             old?.let { FocusRing.remove(it) }
-            if (new != null && !new.isInTouchMode && prefs.highContrastFocusNow()) FocusRing.add(new)
+            // Focus that leaves something being hidden is reported with no [old]: its ring would
+            // still be there when it shows again.
+            (decor.getTag(R.id.a11y_focus_ringed) as? View)?.takeIf { it !== new }?.let { FocusRing.remove(it) }
+            if (new != null) ringFor(new, prefs)
         }
         return true
     }
@@ -138,18 +159,21 @@ object AccessibilityEngine {
     internal object FocusRing {
         private const val EDGE_DP = 2f
         private const val RADIUS_DP = 8f
+        private const val CINE_RADIUS_DP = 6f
 
-        fun add(view: View) {
+        /** [accent]: Cinematic's ring in that colour; null for the bold white one. */
+        fun add(view: View, accent: Int? = null) {
             if (view.getTag(R.id.a11y_focus_ring) != null) return
             // Something filling the screen (the video itself) is not outlined.
             val root = view.rootView
             if (root != null && root.width > 0 && view.width >= root.width * 0.9f && view.height >= root.height * 0.9f) return
-            val ring = ring(view)
+            val ring = if (accent != null) accentRing(view, accent) else ring(view)
             ring.setBounds(0, 0, view.width, view.height)
             view.overlay.add(ring)
             val relayout = View.OnLayoutChangeListener { v, l, t, r, b, _, _, _, _ -> ring.setBounds(0, 0, r - l, b - t); v.invalidate() }
             view.addOnLayoutChangeListener(relayout)
             view.setTag(R.id.a11y_focus_ring, ring)
+            root?.setTag(R.id.a11y_focus_ringed, view)
             view.setTag(R.id.a11y_focus_ring_layout, relayout)
         }
 
@@ -161,6 +185,27 @@ object AccessibilityEngine {
         }
 
         fun isShowing(view: View): Boolean = view.getTag(R.id.a11y_focus_ring) != null
+
+        /** Follows the shape of what it goes around: a pill's ring is a pill. */
+        private fun accentRing(view: View, accent: Int): Drawable {
+            val d = view.resources.displayMetrics.density
+            var radius = 0f
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val outline = android.graphics.Outline()
+                view.background?.current?.getOutline(outline)
+                radius = outline.radius
+            }
+            if (radius <= 0f) radius = CINE_RADIUS_DP * d
+            val line = (3 * d).toInt().coerceAtLeast(2)
+            fun edge(r: Float, width: Int, color: Int) = GradientDrawable().apply {
+                cornerRadius = r.coerceAtLeast(0f)
+                setColor(Color.TRANSPARENT)
+                setStroke(width, color)
+            }
+            // A thin dark line inside, so it stands off a bright picture or a filled button.
+            return LayerDrawable(arrayOf(edge(radius - line, d.toInt().coerceAtLeast(1), 0x99000000.toInt()), edge(radius, line, accent)))
+                .apply { setLayerInset(0, line, line, line, line) }
+        }
 
         private fun ring(view: View): Drawable {
             val d = view.resources.displayMetrics.density

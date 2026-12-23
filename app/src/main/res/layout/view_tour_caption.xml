@@ -85,7 +85,7 @@
             android:id="@+id/btnTourNext"
             android:layout_width="wrap_content"
             android:layout_height="36dp"
-            android:backgroundTint="#008CFF"
+            android:backgroundTint="@color/brand_blue"
             android:minWidth="72dp"
             android:paddingHorizontal="16dp"
             android:text="Next"

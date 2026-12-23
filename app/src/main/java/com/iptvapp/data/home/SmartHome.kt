@@ -28,6 +28,9 @@ data class HomeCard(
     val progress: Int? = null,
     val nextTitle: String? = null,
     val nextStartMs: Long? = null,
+    /** Time left of something started, and how far a live channel's program is. Cinematic Home shows these. */
+    val remainingMs: Long? = null,
+    val airProgress: Int? = null,
 )
 
 /**
@@ -190,6 +193,11 @@ class SmartHome @Inject constructor(
         val nowByChannel = guide.filter { ms(it.startTimestamp) <= nowMs && ms(it.stopTimestamp) > nowMs }
             .associateBy { it.serverIndex to it.streamId }
         fun nowTitle(serverIndex: Int, streamId: Int) = nowByChannel[serverIndex to streamId]?.title
+        fun nowProgress(serverIndex: Int, streamId: Int): Int? = nowByChannel[serverIndex to streamId]?.let { e ->
+            val start = ms(e.startTimestamp)
+            val length = ms(e.stopTimestamp) - start
+            if (length <= 0) null else (((nowMs - start) * 100) / length).toInt().coerceIn(0, 100)
+        }
         // The first show after the one on now, per channel.
         val nextByChannel = if (top.isEmpty()) emptyMap() else guide
             .filter { e -> ms(e.startTimestamp) > nowMs && nowByChannel[e.serverIndex to e.streamId]?.let { ms(e.startTimestamp) >= ms(it.stopTimestamp) } != false }
@@ -221,9 +229,9 @@ class SmartHome @Inject constructor(
             .mapNotNull { program(it, SearchHit.Kind.UPCOMING) }.take(limit)
 
         fun channelCard(c: ChannelEntity?, m: MergedChannelEntity?): HomeCard = if (c != null) {
-            HomeCard(SearchHit.Channel(c, null, primaryLabel), line = nowTitle(-1, c.streamId))
+            HomeCard(SearchHit.Channel(c, null, primaryLabel), line = nowTitle(-1, c.streamId), airProgress = nowProgress(-1, c.streamId))
         } else {
-            HomeCard(SearchHit.Channel(null, m!!, m.serverNickname), line = nowTitle(m.serverIndex, m.streamId))
+            HomeCard(SearchHit.Channel(null, m!!, m.serverNickname), line = nowTitle(m.serverIndex, m.streamId), airProgress = nowProgress(m.serverIndex, m.streamId))
         }
         val favoriteCards = favorites.map { channelCard(it, null) } + otherFavorites.map { channelCard(null, it) }
         val topCards = top.map { (c, m) ->
@@ -384,7 +392,8 @@ class SmartHome @Inject constructor(
         val maxRatio = SmartRows.finishedRatio(hideCompleted)
         val movies = db.vodDao().getInProgressVodBelow(limit, maxRatio)
             .map { vod ->
-                vod.lastWatchedAt to HomeCard(SearchHit.Movie(vod, null, primaryLabel), progress = percent(vod.watchedMs, vod.durationMs))
+                vod.lastWatchedAt to HomeCard(SearchHit.Movie(vod, null, primaryLabel), progress = percent(vod.watchedMs, vod.durationMs),
+                    remainingMs = (vod.durationMs - vod.watchedMs).takeIf { it > 0 })
             }
         val series = db.seriesDao().getInProgressSeriesLimited(limit, maxRatio)
             .mapIndexed { i, row ->
@@ -392,7 +401,8 @@ class SmartHome @Inject constructor(
                 // Rows without a recorded time keep their query order (most recent first).
                 val at = row.series.lastWatchedAt.takeIf { it > 0 } ?: (Long.MAX_VALUE / 2 - i)
                 at to HomeCard(SearchHit.Episode(hit, row.lastSeason, row.lastEpisode, ""),
-                    line = "S${row.lastSeason}E${row.lastEpisode}", progress = percent(row.lastEpisodeWatchedMs, row.lastEpisodeDurationMs))
+                    line = "S${row.lastSeason}E${row.lastEpisode}", progress = percent(row.lastEpisodeWatchedMs, row.lastEpisodeDurationMs),
+                    remainingMs = (row.lastEpisodeDurationMs - row.lastEpisodeWatchedMs).takeIf { it > 0 })
             }
         return (movies + series).sortedByDescending { it.first }.map { it.second }.take(limit)
     }
