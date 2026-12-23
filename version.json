@@ -1,7 +1,7 @@
 {
-  "versionCode": 701,
-  "versionName": "8.63",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.63/MKTV.apk",
-  "apkSha256": "7edeace62eb6764877aa69e0a4b4d7a4e6789364934e1d541d75c4d2359c2e45",
-  "changelog": "New: Skip intro on series episodes. One press jumps past the opening, and Undo takes you back. When a file doesn't say where its intro is, MKTV learns the opening from the sound, so it usually starts working from the third episode of a season. Next episode is offered when the credits begin, with Keep watching beside it. It can't learn from Dolby or DTS sound sent straight to a receiver. Also fixed: the next episode of a series from an extra provider opened from the wrong provider."
+  "versionCode": 704,
+  "versionName": "8.66",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.66/MKTV.apk",
+  "apkSha256": "7e852a863ff561a038b6cc1c586ae0e3c230b38d2b1068b15e128d671b2a8b7e",
+  "changelog": "Stability: 22 problems fixed, and none of your settings change. 4K channels no longer use up all the memory on TV sticks and boxes. The guide refreshes by itself again on Android 12 and newer. Movies keep their place after Back from full screen, a connection problem or a switch of provider, and a paused movie stays paused. Scheduled recordings always start. MKTV no longer closes when you choose a file on Fire TV, leave Movie Channels while it loads, or cast without internet.\n\nAlso new since v8.63: Cinematic is made for phones, with one bar along the bottom, big artwork and every screen to match. Turn it on in Personalize MKTV > Look & Feel > Interface. TVs and car boxes keep the look they have."
 }
