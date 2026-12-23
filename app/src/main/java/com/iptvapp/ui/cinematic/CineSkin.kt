@@ -56,10 +56,15 @@ object CineSkin {
         // The spaced capitals are Classic's own labels. Names from a provider ("US| ESPN HD") aren't
         // styled that way, and stay as they come.
         val tab = v.parent is com.google.android.material.tabs.TabLayout.TabView
-        if (v.letterSpacing <= 0f && !v.isAllCaps && v.id !in HEADINGS && !tab) return
+        if (v.letterSpacing <= 0f && !capitals(v) && v.id !in HEADINGS && !tab) return
         v.letterSpacing = 0f
         v.transformationMethod = Words
     }
+
+    /** Android 9 and later say so; before that only the method doing it does (Android's or AppCompat's). */
+    private fun capitals(v: TextView): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 28) v.isAllCaps
+        else v.transformationMethod?.javaClass?.simpleName == "AllCapsTransformationMethod"
 
     /** Panel titles: plain text, but Classic writes its own in capitals. */
     private val HEADINGS = setOf(R.id.tvCatTitle, R.id.tvChanTitle)

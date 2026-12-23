@@ -24,8 +24,8 @@ object GuidePreview {
 
     /** A screen is playing under the guide. False after Android closed MKTV and brought back only the guide. */
     val playing: Boolean get() = host?.get() != null
-    /** The guide's, to open its space once a screen made again under it is ready to fill it. */
-    var onStart: (() -> Unit)? = null
+    /** The guide's: a screen under it is ready to fill the space, or has closed (a sleep timer) and left it empty. */
+    var onChange: (() -> Unit)? = null
 
     val channel: Pair<Int, Int>? get() = host?.get()?.previewChannel
 
@@ -33,7 +33,7 @@ object GuidePreview {
     fun start(h: Host) {
         host = WeakReference(h)
         bounds?.let { h.placePreview(it) }
-        onStart?.invoke()
+        onChange?.invoke()
     }
 
     /** The guide's space for the picture moved (laid out, keyboard), or it is closing (null). */
@@ -53,5 +53,13 @@ object GuidePreview {
         bounds = null
         host = null
         h.placePreview(null)
+        onChange?.invoke()
+    }
+
+    /** [h] is gone for good: the guide, if it is still open, closes the space it filled. */
+    fun closed(h: Host) {
+        if (host?.get() !== h) return
+        host = null
+        onChange?.invoke()
     }
 }

@@ -1532,6 +1532,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                     // A MaterialButton's own background can only take one tint color, so it
                     // gets a drawn one (fill, focus outline, disabled grey, ripple) instead.
                     background = rackFillBackground(fill, px(4).toFloat())
+                    setTag(R.id.cine_filled, true)
                     backgroundTintList = null
                     setTextColor(fillText); iconTint = fillText
                 }

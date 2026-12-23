@@ -304,6 +304,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private val guideLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val wasOver = guideOver
         endGuideOver()
+        // It never stopped: onResume, which comes next, has nothing to start again.
+        miniKeptPlaying = wasOver && miniPlayer?.playbackState.let { it != null && it != Player.STATE_IDLE }
         if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
         val data = result.data ?: return@registerForActivityResult
         val streamId = data.getIntExtra("stream_id", -1)
@@ -1043,6 +1045,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         com.iptvapp.service.AudioOnlyService.stop(this)
         // Back in front: guide loads onStop cut short carry on (the clock tick only covers channel lists).
         viewModel.refreshEpgDisplay()
+        // Back in MKTV with the guide still open over this screen: onStop stopped its picture, and
+        // onResume (which starts it again) only comes once the guide closes.
+        if (guideOver && currentMiniUrl.isNotEmpty() && miniPlayer?.playbackState == Player.STATE_IDLE) resumeMini()
         // Back from a movie or episode: its new position goes to the TV home screen's Watch Next row.
         publishWatchNext()
     }
@@ -1109,6 +1114,8 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         } else if (miniHiddenOnHome()) {
             // Home has the player off: the channel stays loaded but stopped until it's back.
             miniHeldForHome = true
+        } else if (miniKeptPlaying) {
+            // Back from the guide over this screen (Cinematic): the same stream, still running.
         } else if (!currentMiniIsVod && currentMiniUrl.isNotEmpty()) {
             // Re-prepare so ExoPlayer re-fetches the manifest and starts at the real live
             // edge, instead of resuming from whatever position was buffered before pausing.
@@ -1122,6 +1129,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             }
             miniPlayer?.play()
         }
+        miniKeptPlaying = false
         val clockFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
         clockJob = lifecycleScope.launch {
             while (true) {
@@ -1167,6 +1175,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     override fun onDestroy() {
         super.onDestroy()
+        com.iptvapp.ui.guide.GuidePreview.closed(this)
         com.iptvapp.remote.RemoteControlServer.stop()
         miniPlayer?.release()
         miniPlayer = null
@@ -2250,6 +2259,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     // ── The guide over a section: the channel keeps playing in a corner of it (GuidePreview) ──
 
     private var guideOver = false
+    private var miniKeptPlaying = false
 
     override val previewChannel: Pair<Int, Int>
         get() = currentMiniServerIndex to if (currentMiniServerIndex == -1) currentMiniStreamId else currentMiniMergedStreamId
@@ -2285,8 +2295,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         val shown = TvSidebarLayout.shown(binding.tvSidebarButtons)
         val ids = sidebarButtonsById.entries.filter { it.value in shown }.sortedBy { shown.indexOf(it.value) }.map { it.key }
         val extra = ArrayList<com.iptvapp.ui.cinematic.CineHomeModel.NavItem>()
-        if (binding.btnTvProfile.visibility == View.VISIBLE) extra += com.iptvapp.ui.cinematic.CineHomeModel.NavItem(CINE_PROFILE, getString(com.iptvapp.R.string.cine_profiles))
-        if (binding.btnTvSettings.visibility == View.VISIBLE) extra += com.iptvapp.ui.cinematic.CineHomeModel.NavItem(CINE_SETTINGS, getString(com.iptvapp.R.string.cine_settings))
+        // As the sidebar decides them, but from the settings: its own buttons may not be told yet.
+        val household = com.iptvapp.data.profile.ProfileStore.profilesNow(prefs).size
+        if (com.iptvapp.data.profile.ProfileStore.showsWhoIsWatching(household)) extra += com.iptvapp.ui.cinematic.CineHomeModel.NavItem(CINE_PROFILE, getString(com.iptvapp.R.string.cine_profiles))
+        if (!prefs.kidsSafeModeNow()) extra += com.iptvapp.ui.cinematic.CineHomeModel.NavItem(CINE_SETTINGS, getString(com.iptvapp.R.string.cine_settings))
         bar.places(ids, extra)
     }
 

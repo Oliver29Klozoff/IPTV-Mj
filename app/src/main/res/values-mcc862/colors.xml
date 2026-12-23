@@ -10,7 +10,7 @@
     <color name="oled_cyan_wash">#1A7CF0C6</color>
     <color name="brand_blue">#7CF0C6</color>
     <!-- Still "a panel" to ThemeEngine; this shade is for the few drawn in code. -->
-    <color name="rack_surface">#101415</color>
+    <color name="rack_surface">#0E1112</color>
     <color name="rack_border">#17FFFFFF</color>
     <color name="rack_divider">#0FFFFFFF</color>
     <color name="rack_text">#F3F6F7</color>

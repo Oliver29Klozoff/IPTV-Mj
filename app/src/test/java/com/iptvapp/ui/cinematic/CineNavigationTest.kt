@@ -162,6 +162,35 @@ class CineNavigationTest {
     }
 
     @Test
+    fun `the player closing under the guide (a sleep timer) closes its corner too`() = screens().run {
+        val host = object : GuidePreview.Host {
+            override fun placePreview(bounds: Rect?) {}
+            override val previewChannel = -1 to 102
+        }
+        GuidePreview.start(host)
+        val a = open(EpgTimelineOverActivity::class.java)
+        settle(40)
+        val back = a.findViewById<CineCutoutView>(R.id.cineGuideBack)
+        assertNotNull(back.opening)
+        GuidePreview.closed(host)
+        settle(5)
+        assertNull("nothing shows through to whatever is under it now", back.opening)
+        a.finish()
+    }
+
+    @Test
+    fun `large text in either interface opens the player (Android 11+ threw asking for its display)`() {
+        for (mode in InterfaceMode.entries) screens(mode).run {
+            largeText()
+            val a = open(PlayerActivity::class.java, Intent(app, PlayerActivity::class.java)
+                .putExtra("stream_url", provider.address + "/live/none").putExtra("stream_title", "Discovery North").putExtra("stream_id", 102))
+            assertNotNull(a.display)
+            assertTrue(a.resources.configuration.fontScale > 1.1f)
+            a.finish()
+        }
+    }
+
+    @Test
     fun `the player moves its own picture there and back, with nothing over it`() = screens().run {
         val a = open(PlayerActivity::class.java, Intent(app, PlayerActivity::class.java)
             .putExtra("stream_url", provider.address + "/live/none").putExtra("stream_title", "Discovery North").putExtra("stream_id", 102))

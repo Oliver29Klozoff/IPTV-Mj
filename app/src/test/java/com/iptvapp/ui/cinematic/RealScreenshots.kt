@@ -86,6 +86,28 @@ class RealScreenshots {
     @Test fun look() = page(com.iptvapp.ui.home.HomeCustomizeActivity::class.java, "tv-look", { it.putExtra(com.iptvapp.ui.home.HomeCustomizeActivity.EXTRA_INITIAL_TAB, 1) })
     @Test fun seriesGrid() = section(com.iptvapp.R.id.btnTvSeries, "tv-series")
     @Test fun otherSettings() = page(com.iptvapp.ui.settings.SettingsActivity::class.java, "tv-settings-playback", then = { a -> a.findViewById<android.view.View>(com.iptvapp.R.id.headerPlayback).performClick() })
+    @Test fun largeText() = both {
+        largeText()
+        val a = open(TvHomeActivity::class.java)
+        settle(60)
+        shoot(a, "tv-large-text-home")
+        shoot(open(EpgTimelineActivity::class.java).also { settle(60) }, "tv-large-text-guide")
+    }
+    @Test fun dialog() = both {
+        val a = open(com.iptvapp.ui.settings.SettingsActivity::class.java)
+        androidx.appcompat.app.AlertDialog.Builder(a).setTitle("Delete download?").setMessage("This removes the downloaded copy from this device.")
+            .setPositiveButton("Delete", null).setNegativeButton("Cancel", null).show()
+        shootDialog("tv-dialog")
+        androidx.appcompat.app.AlertDialog.Builder(a).setItems(arrayOf("Favorites", "Categories", "Sports", "Settings"), null).show()
+        shootDialog("tv-dialog-list")
+    }
+    @Test fun player() = both {
+        val a = open(com.iptvapp.ui.player.PlayerActivity::class.java, android.content.Intent(app, com.iptvapp.ui.player.PlayerActivity::class.java)
+            .putExtra("stream_url", provider.address + "/live/none").putExtra("stream_title", "Discovery North").putExtra("stream_id", 102))
+        settle(10)
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER)
+        shoot(a, "tv-player")
+    }
     @Test fun movieChannels() = page(com.iptvapp.ui.moviechannels.MovieChannelsActivity::class.java, "tv-movie-channels")
     @Test fun sports() = page(com.iptvapp.ui.guide.SportsActivity::class.java, "tv-sports")
     @Test fun concierge() = page(com.iptvapp.ui.concierge.ConciergeActivity::class.java, "tv-concierge")

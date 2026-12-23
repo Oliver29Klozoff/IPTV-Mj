@@ -122,13 +122,29 @@ class RealScreens(private val screens: ScreenRule, private val mode: InterfaceMo
         settle(4)
     }
 
+    /** The dialog on top, as it is drawn (it has a window of its own). */
+    fun shootDialog(name: String) {
+        settle(10)
+        draw(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView, name)
+    }
+
     fun shoot(a: Activity, name: String) {
         settle(10)
         val root = a.window.decorView
+        draw(root, name)
+        println("$name ${mode.id}: on ${describe(a)} | decor ${root.findFocus()} touch ${root.isInTouchMode} window ${root.hasWindowFocus()} resumed ${(a as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState} finishing ${a.isFinishing}")
+    }
+
+    private fun draw(root: android.view.View, name: String) {
         val bmp = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         root.draw(Canvas(bmp))
         File(out, "$name-${mode.id}.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        println("$name ${mode.id}: on ${describe(a)} | decor ${root.findFocus()} touch ${root.isInTouchMode} window ${root.hasWindowFocus()} resumed ${(a as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState} finishing ${a.isFinishing}")
+    }
+
+    /** High-Visibility: extra large text, bold focus. */
+    fun largeText() = runBlocking {
+        app.prefs.setAccessibility(com.iptvapp.data.accessibility.AccessibilitySettings.SENIOR)
+        kotlinx.coroutines.withTimeout(5_000) { while (!app.prefs.accessibilityNow().seniorMode) kotlinx.coroutines.delay(20) }
     }
 
     fun describe(a: Activity): String = a.currentFocus?.let { v ->

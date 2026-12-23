@@ -7904,11 +7904,14 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
      * light ring under remote focus; its icon black or white for contrast. */
     private fun paintPlayButton() {
         val d = resources.displayMetrics.density
+        // Cinematic's own ring goes around a box; a circle keeps the round one it draws here.
+        val cinematic = com.iptvapp.util.AccessibilityContextWrapper.isCinematic(this)
+        if (cinematic) binding.btnPlayPause.setTag(R.id.cine_own_focus, true)
         fun oval(ring: Boolean) = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, playerAccent.stops
         ).apply {
             shape = android.graphics.drawable.GradientDrawable.OVAL
-            if (ring) setStroke((3 * d).toInt(), getColor(R.color.rack_focus_ring))
+            if (ring) setStroke((3 * d).toInt(), if (cinematic) android.graphics.Color.WHITE else getColor(R.color.rack_focus_ring))
         }
         binding.btnPlayPause.background = android.graphics.drawable.StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), oval(true))
@@ -9440,6 +9443,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     }
 
     override fun onDestroy() {
+        com.iptvapp.ui.guide.GuidePreview.closed(this)
         com.iptvapp.perf.AdaptivePerformance.releasePlayerStream(this)
         com.iptvapp.util.ConnectionGate.removeListener(connectionListener)
         offlineWaiter.end()

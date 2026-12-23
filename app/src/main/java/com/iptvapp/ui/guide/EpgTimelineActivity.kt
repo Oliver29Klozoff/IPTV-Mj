@@ -225,12 +225,12 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         // Over a channel, the guide opens on that channel (it was the first one with something on).
         if (overPlaying) {
             openOn = GuidePreview.channel
-            GuidePreview.onStart = { cine?.place() }
+            GuidePreview.onChange = { if (!isFinishing) cine?.place() }
         }
     }
 
     override fun onDestroy() {
-        if (overPlaying && isFinishing) GuidePreview.onStart = null
+        if (overPlaying && isFinishing) GuidePreview.onChange = null
         super.onDestroy()
     }
 
