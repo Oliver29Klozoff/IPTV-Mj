@@ -661,16 +661,7 @@ class Stability866Test {
     @Test fun `The automatic guide refresh runs when Android won't let it be a foreground service`() = phone().run {
         provider.guide = guideNow()
         var refused = 0
-        val worker = androidx.work.testing.TestListenableWorkerBuilder.from(app, com.iptvapp.worker.EpgRefreshWorker::class.java)
-            .setInputData(androidx.work.workDataOf(com.iptvapp.worker.EpgRefreshWorker.KEY_USE_SAVED_SETTING to true))
-            .setForegroundUpdater { _, _, _ ->
-                refused++
-                com.google.common.util.concurrent.Futures.immediateFailedFuture(android.app.ForegroundServiceStartNotAllowedException("startForegroundService() not allowed due to mAllowStartForeground false"))
-            }
-            .setWorkerFactory(object : androidx.work.WorkerFactory() {
-                override fun createWorker(appContext: android.content.Context, workerClassName: String, workerParameters: androidx.work.WorkerParameters) =
-                    com.iptvapp.worker.EpgRefreshWorker(appContext, workerParameters, app.launcherRepository, app.db, app.prefs)
-            }).build() as com.iptvapp.worker.EpgRefreshWorker
+        val worker = guideWorker(automatic = true) { refused++ }
         val done = java.util.concurrent.atomic.AtomicReference<Any?>()
         val t = kotlin.concurrent.thread { done.set(runCatching { runBlocking { worker.doWork() } }.getOrElse { it }) }
         var n = 0
@@ -679,6 +670,35 @@ class Stability866Test {
         assertTrue("${done.get()}", done.get() is androidx.work.ListenableWorker.Result.Success)
         assertEquals("the guide was fetched", 1, provider.guides.get())
         assertEquals("no notification left behind", 0, shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).activeNotifications.count { it.id == 3001 })
+    }
+
+    private fun RealScreens.guideWorker(automatic: Boolean, refused: () -> Unit = {}) = androidx.work.testing.TestListenableWorkerBuilder.from(app, com.iptvapp.worker.EpgRefreshWorker::class.java)
+        .setInputData(androidx.work.workDataOf(com.iptvapp.worker.EpgRefreshWorker.KEY_USE_SAVED_SETTING to automatic))
+        .setForegroundUpdater { _, _, _ ->
+            refused()
+            com.google.common.util.concurrent.Futures.immediateFailedFuture(android.app.ForegroundServiceStartNotAllowedException("startForegroundService() not allowed due to mAllowStartForeground false"))
+        }
+        .setWorkerFactory(object : androidx.work.WorkerFactory() {
+            override fun createWorker(appContext: android.content.Context, workerClassName: String, workerParameters: androidx.work.WorkerParameters) =
+                com.iptvapp.worker.EpgRefreshWorker(appContext, workerParameters, app.launcherRepository, app.db, app.prefs)
+        }).build() as com.iptvapp.worker.EpgRefreshWorker
+
+    @Test fun `The automatic refresh waits for one started by hand, and does the work if that one doesn't`() = phone().run {
+        provider.guide = guideNow()
+        for (stopped in listOf(false, true)) {
+            provider.guides.set(0)
+            val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO)
+            fun until(what: String, ok: () -> Boolean) { var n = 0; while (!ok() && n++ < 2000) { idle(20); Thread.sleep(5) }; assertTrue(what, ok()) }
+            val byHand = scope.async { guideWorker(automatic = false).doWork() }
+            until("it is downloading") { provider.guides.get() == 1 }
+            val automatic = scope.async { guideWorker(automatic = true).doWork() }
+            repeat(5) { idle(20); Thread.sleep(10) }
+            assertFalse("it waits", automatic.isCompleted)
+            if (stopped) byHand.cancel()
+            until("it is done") { automatic.isCompleted }
+            assertTrue(runBlocking { automatic.await() } is androidx.work.ListenableWorker.Result.Success)
+            assertEquals(if (stopped) "it did the work itself" else "nothing to add", if (stopped) 2 else 1, provider.guides.get())
+        }
     }
 
     private fun guideNow(): String {

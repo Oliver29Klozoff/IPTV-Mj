@@ -18,6 +18,7 @@ import com.iptvapp.util.Resource
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import android.content.pm.ServiceInfo
 import androidx.work.ForegroundInfo
 import java.io.IOException
@@ -47,13 +48,18 @@ class EpgRefreshWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result {
-        // The automatic refresh has nothing to add to one that is already going.
-        if (inputData.getBoolean(KEY_USE_SAVED_SETTING, false) && going.get() > 0) return Result.success()
-        going.incrementAndGet()
+        // The automatic refresh lets one that is already going finish first. If that one did the
+        // work there is nothing to add; if it failed or was stopped, this one still does it.
+        if (inputData.getBoolean(KEY_USE_SAVED_SETTING, false) && going.value > 0) {
+            val before = finished.get()
+            going.first { it == 0 }
+            if (finished.get() != before) return Result.success()
+        }
+        going.update { it + 1 }
         try {
-            return refresh()
+            return refresh().also { if (it is Result.Success) finished.incrementAndGet() }
         } finally {
-            going.decrementAndGet()
+            going.update { it - 1 }
         }
     }
 
@@ -284,8 +290,9 @@ class EpgRefreshWorker @AssistedInject constructor(
             return favorites.filter { it.streamId !in have }
         }
 
-        /** Refreshes under way in this process. */
-        private val going = java.util.concurrent.atomic.AtomicInteger()
+        /** Refreshes under way in this process, and how many have got to their end. */
+        private val going = kotlinx.coroutines.flow.MutableStateFlow(0)
+        private val finished = java.util.concurrent.atomic.AtomicInteger()
 
         private const val CHANNEL_ID = "epg_refresh_channel"
         private const val NOTIFICATION_ID = 3001

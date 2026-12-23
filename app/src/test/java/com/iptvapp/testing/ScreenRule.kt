@@ -16,7 +16,13 @@ class ScreenRule : ExternalResource() {
 
     fun <T : Activity> track(c: ActivityController<T>): ActivityController<T> = c.also { open += it }
 
-    override fun after() = closeAll()
+    override fun after() {
+        closeAll()
+        // An error some service of Google's threw in the background (a test has none of them) is
+        // handed to whichever test uses runTest next, in any class, and fails that one instead.
+        // Asked for here, it is told and done with.
+        runCatching { kotlinx.coroutines.test.runTest { } }
+    }
 
     fun closeAll() {
         for (c in open.asReversed()) {
