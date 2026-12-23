@@ -142,7 +142,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         when (p) {
             CineNavBar.Place.HOME -> select(TAB_HOME)
             // Favorites first for someone who has any; after that, the one used last.
-            CineNavBar.Place.LIVE -> select(state.liveTab.takeIf { it >= 0 && it !in hidden } ?: if (vm.combinedFavorites.value.isNotEmpty()) TAB_FAVORITES else TAB_LIVE)
+            CineNavBar.Place.LIVE -> select(state.liveTab.takeIf { it >= 0 && it !in hidden } ?: if (hasFavorites) TAB_FAVORITES else TAB_LIVE)
             CineNavBar.Place.GUIDE -> host.guide()
             CineNavBar.Place.MOVIES -> select(state.libraryTab.takeIf { it !in hidden } ?: if (TAB_MOVIES !in hidden) TAB_MOVIES else TAB_SERIES)
             CineNavBar.Place.MORE -> openMore()
@@ -159,6 +159,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         else entered(t)
     }
 
+    private var hasFavorites = false
     private var hidden: Set<Int> = emptySet()
 
     /** Movies, Series, Continue watching and Providers as switched on or off in Settings. */
@@ -577,6 +578,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         b.rvChannels.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> shadeTop(); watchEmpty() }
         // Pulling down refreshes only Favorites, as in Classic; elsewhere it is just the end of the list.
         b.swipeRefreshChannels?.setProgressBackgroundColorSchemeColor(0xFF2A3135.toInt())
+        quietly { hasFavorites = vm.hasFavorites() }
         restyle()
     }
 

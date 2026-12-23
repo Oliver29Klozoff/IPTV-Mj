@@ -5407,7 +5407,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     private val cinematic by lazy { com.iptvapp.util.AccessibilityContextWrapper.isCinematic(this) }
     // … and on a phone in the hand its own frame around everything here (CinePhoneHome).
     private val cinePhone by lazy { com.iptvapp.ui.cinematic.CinePhone.on(this) }
-    private var phone: CinePhoneHome? = null
+    internal var phone: CinePhoneHome? = null
+        private set
     private val cineRows: com.iptvapp.ui.cinematic.CineRows by lazy {
         com.iptvapp.ui.cinematic.CineRows(this, cineHost, ownPicture = true) { binding.rvChannels.width }.also { styleCineRows(it) }
     }
@@ -5560,7 +5561,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     /** MKTV opened on Live TV because Personalize MKTV says so: that start is the viewer's own. */
     private var phoneStartsLive = false
     /** PlayerActivity.opened when this screen went away. */
-    private var leftForPlayer = 0
+    private var leftForPlayer = -1
 
     private fun phoneStarts(wanted: Int): Int {
         // Easy Mode's buttons and links open one place; Back leaves from there.
@@ -5609,7 +5610,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     /** This screen is in front again: a channel the viewer had on carries on, nothing else starts. */
     private fun resumePhone() {
         // Something was watched full screen meanwhile (a movie, another channel): the old one stays off.
-        if (com.iptvapp.ui.player.PlayerActivity.opened != leftForPlayer && leftForPlayer != 0) miniWanted = false
+        if (leftForPlayer >= 0 && com.iptvapp.ui.player.PlayerActivity.opened != leftForPlayer) miniWanted = false
         leftForPlayer = com.iptvapp.ui.player.PlayerActivity.opened
         val state = miniPlayer?.playbackState
         if (!miniWanted) { phone?.placePlayer(); return }
@@ -5639,7 +5640,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     override val previewChannel: Pair<Int, Int>
         get() = if (currentMiniServerIndex == -1) -1 to currentMiniStreamId else currentMiniServerIndex to currentMiniMergedStreamId
 
-    private val phoneHost: CinePhoneHome.Host = object : CinePhoneHome.Host {
+    internal val phoneHost: CinePhoneHome.Host = object : CinePhoneHome.Host {
         override val player get() = miniPlayer
         override val playing get() = miniWanted && currentMiniUrl.isNotEmpty() && !miniListening
         override val listening get() = miniListening

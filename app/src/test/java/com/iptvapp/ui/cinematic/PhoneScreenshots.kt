@@ -62,10 +62,11 @@ object PhoneTour {
         "car" to "w1024dp-h600dp-land-mdpi", "large-text" to "w411dp-h891dp-port-420dpi",
     )
 
+    fun turn(rotation: Int) = org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        .getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)).setRotation(rotation)
+
     /** A phone on its side is a tall screen, turned; the car box's is wide by nature (CinePhone.isPhone). */
     fun become(size: String) {
-        fun turn(rotation: Int) = org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
-            .getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)).setRotation(rotation)
         turn(android.view.Surface.ROTATION_0)
         RuntimeEnvironment.setQualifiers(SIZES.getValue(size))
         if (size.startsWith("side")) turn(android.view.Surface.ROTATION_90)

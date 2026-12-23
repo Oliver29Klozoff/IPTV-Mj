@@ -47,6 +47,11 @@ class CineDetail private constructor(private val image: ImageView, private val p
             fun fade(alpha: Int) = ColorUtils.setAlphaComponent(bg, alpha)
             scrim.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(fade(110), fade(10), fade(60), fade(190), fade(255)))
             val root = image.rootView.findViewById<View>(android.R.id.content) ?: image
+            // Less of a small screen, so what can be done with the title is in sight there too.
+            root.findViewById<View>(com.iptvapp.R.id.cineDetailHead)?.let { head ->
+                val most = (image.resources.displayMetrics.heightPixels * (if (image.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) 0.44f else 0.6f)).toInt()
+                if (head.layoutParams.height > most) head.layoutParams = head.layoutParams.apply { height = most }
+            }
             val back = root.findViewById<View>(com.iptvapp.R.id.btnBack)
             val page = root.findViewById<View>(com.iptvapp.R.id.cineDetailPage)
             if (back != null && page != null) androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(page) { v, insets ->

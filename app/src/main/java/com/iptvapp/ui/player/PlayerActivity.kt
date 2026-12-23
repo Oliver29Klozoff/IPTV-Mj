@@ -697,6 +697,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         setContentView(binding.root)
         // Easy Mode: the advanced buttons stay out of the way (they're all back in Full MKTV).
         if (com.iptvapp.data.easy.EasyMode.isOn(this)) com.iptvapp.ui.easy.EasyPlayerControls.apply(binding.root)
+        cineTop.arrange(resources.configuration)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Made again under a guide that is still open over it: still its picture.
         if (savedInstanceState?.getBoolean("guide_over") == true) {
@@ -9218,8 +9219,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        cineTop.arrange(newConfig)
         player?.let { binding.playerView.player = it }
     }
+
+    private val cineTop by lazy { com.iptvapp.ui.cinematic.CinePlayerTop(binding.osdTopBar) }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
