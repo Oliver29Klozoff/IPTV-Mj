@@ -135,6 +135,70 @@ class CineNavigationTest {
         assertEquals(0, a.resources.configuration.mcc)
     }
 
+    // ── What the run on Android TV showed (2026-12-22) ──
+
+    private fun ringed(v: View?) = v != null && com.iptvapp.util.AccessibilityEngine.FocusRing.isShowing(v)
+
+    @Test
+    fun `a category's channels get the remote, also when they are the ones already listed`() = screens().run {
+        val a = home()
+        pick(a, "Live TV")
+        repeat(2) {
+            a.currentFocus!!.performClick()
+            settle(40)
+            assertEquals(listOf("tvChanPanel"), a.shown)
+            assertTrue("on ${describe(a)}", a.v(R.id.tvRvContent).hasFocus())
+            press(a, KeyEvent.KEYCODE_BACK)
+            settle(20)
+            assertTrue("on ${describe(a)}", a.v(R.id.tvRvCategories).hasFocus())
+        }
+    }
+
+    @Test
+    fun `one ring, on what the remote is on, through settings changes and lists being put away`() = screens().run {
+        val a = home()
+        pick(a, "Live TV")
+        val row = a.currentFocus!!
+        assertTrue("on ${describe(a)}", ringed(row))
+        com.iptvapp.util.AccessibilityEngine.refreshFocus(a, false)
+        assertTrue("bold outline off leaves Cinematic's own", ringed(row))
+        a.v(R.id.tvCatPanel).visibility = View.GONE
+        settle(2)
+        assertFalse(row.isFocused)
+        assertFalse("still ringed when it shows again", ringed(row))
+    }
+
+    @Test
+    fun `under the guide the bar is out of sight, the picture can't take the remote, and its place is kept`() = screens().run {
+        val a = home()
+        pick(a, "Live TV")
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN)
+        val row = a.currentFocus!!
+        assertTrue(a.v(R.id.tvRvCategories).hasFocus())
+        a.placePreview(Rect(1172, 40, 1840, 416))
+        settle(5)
+        assertEquals(0f, a.v(R.id.cineBar).alpha, 0f)
+        assertFalse(a.v(R.id.tvMiniPlayerContainer).hasFocus())
+        a.placePreview(null)
+        settle(5)
+        assertEquals(1f, a.v(R.id.cineBar).alpha, 0f)
+        assertTrue("on ${describe(a)}", row.isFocused)
+        assertTrue(a.v(R.id.tvMiniPlayerContainer).isFocusable)
+        assertFalse(ringed(a.v(R.id.tvMiniPlayerContainer)))
+    }
+
+    @Test
+    fun `the picture says Watch live once a channel is on`() = screens().run {
+        val a = home()
+        pick(a, "Live TV")
+        val box = a.v(R.id.tvMiniPlayerContainer) as android.view.ViewGroup
+        fun label() = (0 until box.childCount).map { box.getChildAt(it) }.first { (it as? android.widget.TextView)?.text == a.getString(R.string.cine_watch_full) }
+        (TvHomeActivity::class.java.getDeclaredField("cineSections").apply { isAccessible = true }.get(a) as CineSections).playing(false)
+        assertEquals(View.GONE, label().visibility)
+        TvHomeActivity::class.java.getDeclaredMethod("startMini", String::class.java).apply { isAccessible = true }.invoke(a, provider.address + "/live/none")
+        assertEquals(View.VISIBLE, label().visibility)
+    }
+
     @Test
     fun `the guide over a channel leaves the picture its corner, opens on that channel, and gives it back`() = screens().run {
         val placed = ArrayList<Rect?>()

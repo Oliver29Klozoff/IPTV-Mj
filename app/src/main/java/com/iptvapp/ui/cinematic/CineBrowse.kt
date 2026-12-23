@@ -65,6 +65,10 @@ class CineBrowse(
         chips.background = null
         searchRow.background = null
         searchRow.setPadding(0, 0, px(40), 0)
+        // One-sign buttons of a set size: a button's usual room at the sides leaves none for the sign.
+        (searchRow as? ViewGroup)?.let { row ->
+            for (i in 0 until row.childCount) (row.getChildAt(i) as? android.widget.Button)?.takeIf { it.layoutParams.width > 0 }?.setPadding(0, 0, 0, 0)
+        }
         val tools = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

@@ -41,3 +41,13 @@ channel's logo; else a plain tint.
 
 `CINE_SHOTS=1 ./gradlew :app:testDebugUnitTest --tests '*ui.cinematic*'` opens the real screens on made-up data in
 both interfaces and saves pictures to app/build/cine-shots.
+
+Run once on an emulator (Android TV, Android 7.1, made-up provider with real video, 2026-12-22): switching
+from Personalize MKTV, Home, Live TV, the guide over a section and over the full-screen player, Movies,
+a movie page, playing, and Resume afterwards. No crashes. The provider's log showed the channel's segments
+in order through every guide visit, so nothing was tuned again and nothing opened a second stream.
+What it showed (a lost ring after switching, a second ring under the guide, "Watch live" missing, the
+remote left on the picture after picking a category, clipped signs in the Movies tools) is fixed and
+covered in CineNavigationTest, except the signs, which were checked by picture.
+
+Not run on real devices yet: Shield, Fire TV Stick, phone, car box.

@@ -2197,9 +2197,11 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             repeat(40) {
                 delay(100)
                 if (homeShowing) return@launch
-                // Already in there (Classic's own focusing got to it first).
+                // Already in there (Classic's own focusing got to it first). The picture and the
+                // panels' back buttons only have it because what had it was put away.
                 val now = currentFocus
-                if (now != null && cineBar?.hasFocus == false && now !== binding.tvMiniPlayerContainer) return@launch
+                if (now != null && cineBar?.hasFocus == false && now !== binding.tvMiniPlayerContainer &&
+                    now !== binding.tvBtnChanBack && now !== binding.tvBtnCatBack) return@launch
                 val list = openSectionList() ?: return@launch
                 if (list.childCount > 0) { focusOpenSection(); return@launch }
             }
@@ -2217,7 +2219,6 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         val bar = cineBar ?: return null
         if (homeShowing || !bar.hasFocus) return null
         val down = event.action == KeyEvent.ACTION_DOWN
-        if (down) sectionFocusJob?.cancel()
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> return true
             KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) focusOpenSection(); return true }
@@ -2271,10 +2272,23 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
         val at = IntArray(2)
         binding.root.getLocationOnScreen(at)
-        cineBar?.visible = bounds == null
+        val starting = bounds != null && !previewPlaced
+        previewPlaced = bounds != null
+        // The remote's place here is kept for when the guide closes. The bar is only made clear, so
+        // it keeps its focus; the picture can't take the focus of a list that is put away.
+        if (starting) previewFocus = currentFocus
+        binding.tvMiniPlayerContainer.isFocusable = bounds == null && !miniPlayerExpanded
+        binding.cineBar.root.alpha = if (bounds == null) 1f else 0f
         binding.tvLeftPanel.visibility = if (bounds != null || navState == NavState.SIDEBAR) View.GONE else View.VISIBLE
         cineSections?.preview(bounds?.let { android.graphics.Rect(it).apply { offset(-at[0], -at[1]) } })
+        if (bounds == null) {
+            previewFocus?.takeIf { it.isShown && !it.isFocused }?.requestFocus()
+            previewFocus = null
+        }
     }
+
+    private var previewPlaced = false
+    private var previewFocus: View? = null
 
     private fun openGuide() {
         guideOver = cinematic && !homeShowing && currentMiniUrl.isNotEmpty() && !currentMiniIsVod && miniPlayer?.playbackState.let { it != null && it != Player.STATE_IDLE } &&
@@ -2349,6 +2363,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
      */
     private fun startMini(url: String) {
         val player = miniPlayer ?: return
+        cineSections?.playing(true)
         if (miniHiddenOnHome() || fullScreenStartPending) {
             player.stop()
             player.setMediaItem(MediaItem.fromUri(url))
@@ -3115,6 +3130,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             currentSection == Section.MOVIES || currentSection == Section.SERIES -> binding.tvBtnChanSort.text = "⇅ Sort"
         }
         binding.tvBtnChanRefresh.visibility = if (title == "PROVIDERS") View.VISIBLE else View.GONE
+        // The list just picked from is put away, and one that already has these channels in it
+        // says nothing new for the focusing above to act on.
+        if (cinematic) focusSectionSoon()
     }
 
     private fun updateTvSortButtonLabel() {
@@ -3823,6 +3841,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             if (event.action == KeyEvent.ACTION_UP) startVoiceTune()
             return true
         }
+        if (event.action == KeyEvent.ACTION_DOWN) sectionFocusJob?.cancel()
         handleHomeKey(event)?.let { return it }
         handleCineBarKey(event)?.let { return it }
         // Movies full-screen browse (tvMoviesFullScreen) is a separate, simpler screen that

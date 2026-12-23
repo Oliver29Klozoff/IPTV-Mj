@@ -57,10 +57,11 @@ object AccessibilityEngine {
         })
     }
 
-    /** The ring on, or off, what [activity] has focused now (the setting just changed). */
+    /** The ring on, or off, what [activity] has focused now (the setting just changed). Off, Cinematic still has its own. */
     fun refreshFocus(activity: Activity, enabled: Boolean) {
         val focused = activity.currentFocus ?: return
-        if (enabled && !focused.isInTouchMode) FocusRing.add(focused) else FocusRing.remove(focused)
+        FocusRing.remove(focused)
+        ringFor(focused, com.iptvapp.data.local.PreferencesManager(activity.applicationContext), enabled)
     }
 
     /** Built with other settings, and not playing in a corner where a rebuild would interrupt. */
@@ -78,10 +79,10 @@ object AccessibilityEngine {
      * interface; otherwise, in Cinematic, one in the accent (its resources have no outline of their
      * own). A view that draws its own (CineStyle) is left to it.
      */
-    private fun ringFor(view: View, prefs: PreferencesManager) {
+    private fun ringFor(view: View, prefs: PreferencesManager, bold: Boolean = prefs.highContrastFocusNow()) {
         if (view.isInTouchMode) return
         when {
-            prefs.highContrastFocusNow() -> FocusRing.add(view)
+            bold -> FocusRing.add(view)
             AccessibilityContextWrapper.isCinematic(view.context) && view.getTag(R.id.cine_own_focus) == null ->
                 FocusRing.add(view, if (view.getTag(R.id.cine_filled) == null) RackAccent.now(prefs).start else Color.WHITE)
         }
@@ -108,6 +109,9 @@ object AccessibilityEngine {
         decor.setTag(R.id.a11y_focus_watch, true)
         decor.viewTreeObserver.addOnGlobalFocusChangeListener { old, new ->
             old?.let { FocusRing.remove(it) }
+            // Focus that leaves something being hidden is reported with no [old]: its ring would
+            // still be there when it shows again.
+            (decor.getTag(R.id.a11y_focus_ringed) as? View)?.takeIf { it !== new }?.let { FocusRing.remove(it) }
             if (new != null) ringFor(new, prefs)
         }
         return true
@@ -169,6 +173,7 @@ object AccessibilityEngine {
             val relayout = View.OnLayoutChangeListener { v, l, t, r, b, _, _, _, _ -> ring.setBounds(0, 0, r - l, b - t); v.invalidate() }
             view.addOnLayoutChangeListener(relayout)
             view.setTag(R.id.a11y_focus_ring, ring)
+            root?.setTag(R.id.a11y_focus_ringed, view)
             view.setTag(R.id.a11y_focus_ring_layout, relayout)
         }
 
