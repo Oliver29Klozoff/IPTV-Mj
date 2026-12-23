@@ -1,5 +1,9 @@
 # IPTV App - Changelog
 
+## v8.65
+
+- **Fixed:** with Cinematic turned on, v8.64 closed as soon as it opened on phones and car boxes. Nothing you saved was lost.
+
 ## v8.64
 
 Cinematic, made for phones.
