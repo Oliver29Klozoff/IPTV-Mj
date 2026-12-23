@@ -9,6 +9,7 @@ Baseline: v8.65 (`3359153`), which has the Cinematic startup fix. No new feature
 3. **Every screen, driven.** `EveryScreenTest` opens every screen in the manifest in both interfaces as a phone, a phone on its side, a car box and a TV: attached the way Android attaches it, put away and brought back, killed and rebuilt from its saved state, and closed at five moments of its loading.
 4. **`ClosedScreensTest`** closes every screen and looks for anything of MKTV's that still holds one.
 5. **A failing test for each defect**, then the fix, then the same test again. Those for 1, 8, 12 and 18 also have tests of the new parts on their own, and Media3's own player plays a real file through the memory guard.
+6. **Checked the other way round:** `Stability866Test` was run against v8.65's code. 24 of its 25 tests fail there. The other is a safeguard for the fix to number 12 and passes on both.
 
 ## What was found and fixed
 

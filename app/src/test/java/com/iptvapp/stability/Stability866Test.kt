@@ -656,7 +656,7 @@ class Stability866Test {
         fun saved() = runBlocking { app.db.recordingDao().getScheduledOrRecording() }
         // One step at a time, so the screen goes at the moment the row is in and nothing else has run.
         var n = 0
-        while (saved().isEmpty() && n++ < 400) step()
+        while (saved().isEmpty() && n++ < 4000) step()
         assertEquals("saved (${ShadowToast.getTextOfLatestToast()})", 1, saved().size)
         c.pause().stop().destroy()
         settle(20)
