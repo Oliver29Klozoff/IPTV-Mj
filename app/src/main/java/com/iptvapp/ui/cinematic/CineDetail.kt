@@ -14,7 +14,8 @@ class CineDetail private constructor(private val image: ImageView, private val p
     /** [url]: the provider's wide picture; without one, the poster fills in, dimmed. */
     fun picture(url: String?) {
         val use = url ?: poster?.takeIf { it.isNotBlank() }
-        image.alpha = if (url != null) 1f else 0.35f
+        // At the top of a phone's page the poster is the picture; behind a whole page it stays dim.
+        image.alpha = if (url != null) 1f else if (CinePhone.on(image.context)) 0.85f else 0.35f
         if (use == null) { Glide.with(image).clear(image); return }
         Glide.with(image).load(use).format(DecodeFormat.PREFER_RGB_565).override(960, 540).centerCrop().dontAnimate().into(image)
     }
@@ -25,6 +26,7 @@ class CineDetail private constructor(private val image: ImageView, private val p
             if (image == null || scrim == null) return null
             val bg = prefs.baseThemeNow().backgroundColor
             fun fade(alpha: Int) = ColorUtils.setAlphaComponent(bg, alpha)
+            if (CinePhone.on(image.context)) return phone(image, scrim, poster, bg)
             scrim.background = android.graphics.drawable.LayerDrawable(arrayOf(
                 GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(fade(240), fade(190), fade(70), fade(40))),
                 GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(fade(90), fade(60), fade(235))),
@@ -37,6 +39,23 @@ class CineDetail private constructor(private val image: ImageView, private val p
                 insets
             }
             first?.post { if (first.isShown) first.requestFocus() }
+            return CineDetail(image, poster).also { it.picture(null) }
+        }
+
+        /** A phone: the picture is the top of the page, under its bars, and fades out where the words start. */
+        private fun phone(image: ImageView, scrim: View, poster: String?, bg: Int): CineDetail {
+            fun fade(alpha: Int) = ColorUtils.setAlphaComponent(bg, alpha)
+            scrim.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(fade(110), fade(10), fade(60), fade(190), fade(255)))
+            val root = image.rootView.findViewById<View>(android.R.id.content) ?: image
+            val back = root.findViewById<View>(com.iptvapp.R.id.btnBack)
+            val page = root.findViewById<View>(com.iptvapp.R.id.cineDetailPage)
+            if (back != null && page != null) androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(page) { v, insets ->
+                val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+                back.translationY = bars.top.toFloat()
+                back.translationX = bars.left.toFloat()
+                v.setPadding(bars.left, 0, bars.right, bars.bottom)
+                insets
+            }
             return CineDetail(image, poster).also { it.picture(null) }
         }
     }

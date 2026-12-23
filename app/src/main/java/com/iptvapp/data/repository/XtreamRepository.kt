@@ -1011,6 +1011,10 @@ class XtreamRepository @Inject constructor(
 
     fun getVodByCategory(categoryId: String): Flow<List<VodEntity>> = db.vodDao().getVodByCategory(categoryId)
 
+    /** The newest [limit] movies of one category, for a row of posters (Kids-safe applies). */
+    suspend fun movieRow(categoryId: String, limit: Int): List<VodEntity> =
+        kotlinx.coroutines.flow.flow { emit(db.vodDao().getVodByCategoryLimited(categoryId, limit)) }.kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+
     // Movie Channels: one category's movies or series as a channel plays them (Kids-safe applies).
     suspend fun movieChannelMovies(categoryId: String): List<VodEntity> =
         db.vodDao().getVodByCategory(categoryId).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()

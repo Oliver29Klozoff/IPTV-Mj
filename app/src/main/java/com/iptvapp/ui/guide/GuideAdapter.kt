@@ -45,7 +45,11 @@ class GuideAdapter(
                 .filter { toMs(it.stopTimestamp) > nowMs }
                 .take(8)
 
-            if (visible.isEmpty()) {
+            if (com.iptvapp.ui.cinematic.CineListRows.onNow(binding, row, row.programs.filter { toMs(it.stopTimestamp) > nowMs }.take(8), nowMs, ::formatTime) { p, label ->
+                    makeProgramText(label, 0, onClick = { showTimerDialog(row, p) }, onLongClick = { showTimerDialog(row, p) }) }
+            ) {
+                // A phone in Cinematic: what is on leads the row, what follows is under it.
+            } else if (visible.isEmpty()) {
                 binding.programContainer.addView(makeProgramText("No upcoming guide data", binding.root.context.getColor(com.iptvapp.R.color.rack_text_muted), null))
             } else {
                 // "NOW" must mean the single program whose window actually contains the current

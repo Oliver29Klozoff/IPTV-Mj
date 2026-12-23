@@ -684,8 +684,15 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         override fun onSessionSuspended(session: CastSession, reason: Int) {}
     }
 
+    companion object {
+        /** How often a player was opened since MKTV started: Home on a phone in Cinematic tells by it that something else was watched. */
+        var opened = 0
+            private set
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) opened++
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // Easy Mode: the advanced buttons stay out of the way (they're all back in Full MKTV).

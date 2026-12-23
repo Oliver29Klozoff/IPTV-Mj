@@ -935,6 +935,7 @@ class RecordingSchedulerActivity : com.iptvapp.ui.MktvActivity() {
 
                 b.tvRecStatus.setBackgroundColor(bg)
                 b.tvRecStatus.setTextColor(fg)
+                if (b.ivCineRec != null) cineRow(b, rec)
                 b.btnDelete.setOnClickListener { onDelete(rec) }
                 b.root.setOnLongClickListener { onRename(rec); true }
 
@@ -964,6 +965,29 @@ class RecordingSchedulerActivity : com.iptvapp.ui.MktvActivity() {
                     b.btnRetry.visibility = View.GONE
                 }
             }
+        }
+    }
+
+    // A phone in Cinematic: the show's picture, else the channel's logo. Looked up once for each.
+    private val cinePictures = HashMap<Int, Pair<String?, String?>>()
+
+    private fun cineRow(b: ItemRecordingBinding, rec: RecordingEntity) {
+        val details = b.tvRecDetails.text.toString()
+        fun show(found: Pair<String?, String?>?) = com.iptvapp.ui.cinematic.CineListRows.recording(b, rec, details, found?.first, found?.second)
+        show(cinePictures[rec.id])
+        if (cinePictures.containsKey(rec.id)) return
+        b.root.tag = rec.id
+        lifecycleScope.launch {
+            val icon = if (rec.serverIndex == -1) repository.getChannelById(rec.streamId)?.streamIcon
+                else repository.getMergedChannelByIndexAndId(rec.serverIndex, rec.streamId)?.streamIcon
+            val art = rec.programTitle?.takeIf { it.isNotBlank() && !prefs.kidsSafeModeNow() }?.let { title ->
+                try { com.iptvapp.ui.cinematic.CineArt.forProgram(repository, database, title) } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    null
+                }
+            }
+            cinePictures[rec.id] = icon to (art?.wide ?: art?.poster)
+            if (b.root.tag == rec.id) show(cinePictures[rec.id])
         }
     }
 

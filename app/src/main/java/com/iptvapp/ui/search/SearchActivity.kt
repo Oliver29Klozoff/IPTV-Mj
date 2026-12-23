@@ -481,6 +481,7 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
         // The channel lists' colours, so a star means the same everywhere.
         star.setColorFilter(if (favorite) star.context.getColor(com.iptvapp.R.color.brand_blue) else android.graphics.Color.parseColor("#444444"))
         star.contentDescription = getString(favoriteLabel(hit, favorite))
+        com.iptvapp.ui.cinematic.CineListRows.star(star, favorite)
     }
 
     private fun favoriteLabel(hit: SearchHit, favorite: Boolean = isFavorite(hit)) = when {
@@ -567,6 +568,7 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
                 star.visibility = View.GONE
                 star.setOnClickListener(null)
             }
+            com.iptvapp.ui.cinematic.CineListRows.result(holder.b, hit)
         }
     }
 

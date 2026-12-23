@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone: a row of Home being arranged. Its name has the width to itself, the buttons are under it. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/cp_panel"
+    android:orientation="horizontal"
+    android:paddingVertical="8dp"
+    android:paddingStart="4dp"
+    android:paddingEnd="10dp">
+
+    <TextView
+        android:id="@+id/tvSectionHandle"
+        android:layout_width="44dp"
+        android:layout_height="match_parent"
+        android:contentDescription="Drag to move"
+        android:gravity="center"
+        android:text="≡"
+        android:textColor="@color/rack_text_secondary"
+        android:textSize="24sp" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvSectionTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
+            android:maxLines="1"
+            android:textColor="@color/rack_text"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/tvSectionDetail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_regular"
+            app:fontFamily="@font/barlow_regular"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnSectionUp"
+                style="@style/HomeEditChip"
+                android:layout_width="48dp"
+                android:layout_marginStart="0dp"
+                android:text="▲" />
+
+            <TextView
+                android:id="@+id/btnSectionDown"
+                style="@style/HomeEditChip"
+                android:layout_width="48dp"
+                android:text="▼" />
+
+            <TextView
+                android:id="@+id/btnSectionVisible"
+                style="@style/HomeEditChip"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:minWidth="86dp"
+                android:paddingHorizontal="10dp" />
+
+            <TextView
+                android:id="@+id/btnSectionEdit"
+                style="@style/HomeEditChip"
+                android:layout_width="wrap_content"
+                android:paddingHorizontal="16dp"
+                android:text="EDIT" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

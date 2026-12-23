@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone turned sideways: less height for everything. -->
+<resources>
+    <dimen name="cp_bar">48dp</dimen>
+    <dimen name="cp_nav">72dp</dimen>
+    <dimen name="cp_chip">34dp</dimen>
+    <dimen name="cp_info_top">8dp</dimen>
+    <dimen name="cp_info_gap">8dp</dimen>
+    <dimen name="cp_now_title">18sp</dimen>
+    <dimen name="cp_page_title">21sp</dimen>
+</resources>

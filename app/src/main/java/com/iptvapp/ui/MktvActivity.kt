@@ -31,7 +31,8 @@ abstract class MktvActivity : AppCompatActivity() {
         }
         builtWith = settings?.let { prefs.screenSignature(it) }
         val cinematic = settings != null && prefs.interfaceModeNow() == com.iptvapp.data.theme.InterfaceMode.CINEMATIC
-        super.attachBaseContext(AccessibilityContextWrapper.wrap(newBase, settings?.textSize?.scale ?: 1.0f, cinematic))
+        val phone = cinematic && com.iptvapp.ui.cinematic.CinePhone.isPhone(newBase)
+        super.attachBaseContext(AccessibilityContextWrapper.wrap(newBase, settings?.textSize?.scale ?: 1.0f, cinematic, phone))
     }
 
     /**

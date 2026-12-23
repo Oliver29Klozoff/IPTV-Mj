@@ -127,7 +127,7 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
                 if (!movingVertically) focusAnchorMs = GuideFocus.anchorAfterFocus(focusAnchorMs, shownFrom, shownTo, nowMs)
                 select(row, program)
             }
-        ).also { it.lcnMode = prefs.lcnModeNow(); it.cinematic = cinematic }
+        ).also { it.lcnMode = prefs.lcnModeNow(); it.cinematic = cinematic; it.keepNames = binding.cineNav != null }
 
         // Opening the guide shouldn't pop the keyboard up: on a touch screen the search box was the
         // first thing able to take focus. The screen takes it instead (on a remote, focus still
@@ -174,6 +174,7 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
                 }
             }
         }
+        if (binding.cineNav != null) binding.rvTimeline.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> binding.rvTimeline.post { updateNowIndicator() } }
         observeGuide()
         showEpgDiffAlerts()
         startClock()
@@ -222,10 +223,47 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
             }
         }
         binding.cineGuidePreview?.setOnClickListener { finish() }
+        setupPhone()
         // Over a channel, the guide opens on that channel (it was the first one with something on).
         if (overPlaying) {
             openOn = GuidePreview.channel
             GuidePreview.onChange = { if (!isFinishing) cine?.place() }
+        }
+    }
+
+    /** A phone in Cinematic: the bar Home has, and a search box that is there when asked for. */
+    private fun setupPhone() {
+        val nav = binding.cineNav ?: return
+        nav.current = com.iptvapp.ui.cinematic.CineNavBar.Place.GUIDE
+        // Opened from a channel full screen, the way out is back to it.
+        if (callingActivity?.className == com.iptvapp.ui.player.PlayerActivity::class.java.name) nav.visibility = View.GONE
+        if (!prefs.showMoviesNow() && !prefs.showSeriesNow()) nav.show(com.iptvapp.ui.cinematic.CineNavBar.Place.MOVIES, false)
+        else if (!prefs.showMoviesNow()) nav.show(com.iptvapp.ui.cinematic.CineNavBar.Place.MOVIES, true, R.string.cp_series, R.drawable.ic_cp_series)
+        nav.onPick = { place ->
+            if (place == com.iptvapp.ui.cinematic.CineNavBar.Place.GUIDE) binding.rvTimeline.smoothScrollToPosition(0)
+            else {
+                startActivity(Intent(this, com.iptvapp.ui.home.HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(com.iptvapp.ui.home.HomeActivity.EXTRA_PLACE, place.name))
+                finish()
+            }
+        }
+        val field = binding.etTimelineSearch
+        binding.btnGuideFind?.setOnClickListener {
+            val open = field.visibility != View.VISIBLE
+            field.visibility = if (open) View.VISIBLE else View.GONE
+            binding.btnTimelineBack.text = if (open) "" else getString(R.string.cp_guide)
+            binding.btnGuideFind?.setImageResource(if (open) R.drawable.ic_cp_close else R.drawable.ic_cp_search)
+            val keyboard = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            if (open) {
+                // The channels, not the picture, have the room the keyboard leaves.
+                binding.cineGuideBar?.setExpanded(false, true)
+                field.requestFocus()
+                keyboard?.showSoftInput(field, 0)
+            } else {
+                field.setText("")
+                keyboard?.hideSoftInputFromWindow(field.windowToken, 0)
+            }
         }
     }
 
@@ -613,7 +651,8 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     private fun scrollToNow() {
         val offsetMs = nowMs - startMs
         val offsetMin = offsetMs / 60_000f
-        val offsetPx = dpToPx(offsetMin * dpPerMin).toInt() - dpToPx(120f).toInt()
+        // A phone in Cinematic shows less of what has gone by: the names of what is on fit.
+        val offsetPx = dpToPx(offsetMin * dpPerMin).toInt() - dpToPx(if (binding.cineNav != null) 64f else 120f).toInt()
         binding.timeHeaderScroll.smoothScrollTo(offsetPx.coerceAtLeast(0), 0)
         adapter.scrollAllTo(offsetPx.coerceAtLeast(0))
     }
@@ -631,6 +670,12 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         needle.visibility = if (show) View.VISIBLE else View.GONE
         pill.visibility = if (show) View.VISIBLE else View.GONE
         if (!show) return
+        // On a phone in Cinematic the line ends with the last channel.
+        if (binding.cineNav != null) binding.rvTimeline.let { rv ->
+            val end = (0 until rv.childCount).maxOfOrNull { rv.getChildAt(it).bottom } ?: 0
+            val height = if (end in 1 until rv.height) end else ViewGroup.LayoutParams.MATCH_PARENT
+            if (needle.layoutParams.height != height) needle.layoutParams = needle.layoutParams.apply { this.height = height }
+        }
         needle.translationX = x - dpToPx(1f)
         pill.text = "NOW " + SimpleDateFormat("h:mm", Locale.US).format(Date(nowMs))
         pill.post {
@@ -1006,6 +1051,27 @@ class TimelineAdapter(
     /** Cinematic's blocks: see-through, rounded, and no outlines (the remote's ring is drawn in the accent). */
     var cinematic = false
 
+    /** A phone in Cinematic: what began before the hour on screen keeps its name in sight as the row is scrolled. */
+    var keepNames = false
+
+    private fun shiftNames(sv: HorizontalScrollView, x: Int) {
+        if (!keepNames) return
+        val row = sv.getChildAt(0) as? ViewGroup ?: return
+        for (i in 0 until row.childCount) {
+            val block = row.getChildAt(i) as? LinearLayout ?: continue
+            // Not past where a few letters still fit.
+            val by = (x - block.left).coerceIn(0, (block.width - (96 * block.resources.displayMetrics.density).toInt()).coerceAtLeast(0)).toFloat()
+            for (j in 0 until block.childCount) when (val line = block.getChildAt(j)) {
+                is TextView -> line.translationX = by
+                is LinearLayout -> {
+                    line.getChildAt(0)?.translationX = by
+                    // "12 min left" only while there is room for it beside the words that moved.
+                    if (line.childCount > 1) line.getChildAt(1).alpha = if (block.width - by < 128 * block.resources.displayMetrics.density) 0f else 1f
+                }
+            }
+        }
+    }
+
     /** Settings → Channel Numbers, read when the guide opens. */
     var lcnMode: com.iptvapp.data.channel.LcnMode = com.iptvapp.data.channel.LcnMode.CUSTOM_FIRST
 
@@ -1033,7 +1099,7 @@ class TimelineAdapter(
         if (isSyncing) return
         isSyncing = true
         sharedScrollX = x
-        scrollViews.forEach { sv -> if (sv !== sourceView) sv.scrollTo(x, 0) }
+        scrollViews.forEach { sv -> if (sv !== sourceView) sv.scrollTo(x, 0); shiftNames(sv, x) }
         onScrollChanged(x)
         isSyncing = false
     }
@@ -1132,6 +1198,13 @@ class TimelineAdapter(
             } else {
                 ivLogo.visibility = View.GONE
             }
+            if (keepNames) {
+                // Under its logo a name has one line; alone it has the room of two.
+                val alone = ivLogo.visibility == View.GONE
+                tvName.maxLines = if (alone) 2 else 1
+                tvName.textSize = if (alone) 14f else 12f
+                tvQuality.visibility = View.GONE
+            }
 
             // Off while rebuilding: clearing the row would report scroll 0 and pull every row back.
             scrollView.setOnScrollChangeListener(null)
@@ -1150,6 +1223,7 @@ class TimelineAdapter(
         init {
             scrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 if (scrollView.scrollX != sharedScrollX) scrollView.scrollTo(sharedScrollX, 0)
+                shiftNames(scrollView, sharedScrollX)
             }
         }
 

@@ -46,7 +46,20 @@ class CineRows(
         fun customize()
         /** A wide picture for [card] when the provider has one. Asked once per title shown. */
         fun backdrop(card: HomeCard, ready: (String) -> Unit)
+        /** Movies and Series on a phone: more about the title on top, asked once per title shown. */
+        fun details(card: HomeCard, ready: (CineArt.Details) -> Unit) {}
+        fun trailer(id: String) {}
+        /** The row's title opens all of it. */
+        fun opens(row: HomeRow): Boolean = false
+        fun openRow(row: HomeRow) {}
+        fun chip(id: String) {}
     }
+
+    /** A choice in the row of them under the top of Movies and Series. */
+    data class Chip(val id: String, val label: String)
+
+    private val phone = CinePhone.on(ctx)
+    private val upright get() = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
 
     private val pool = RecyclerView.RecycledViewPool()
     private var list: RecyclerView? = null
@@ -58,13 +71,19 @@ class CineRows(
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) { if (list === recyclerView) list = null }
 
     fun style(s: CineStyle, density: CardDensity) {
+        // Coming back to the screen asks again: with nothing new the cards, and the place in them, stay.
+        val same = style?.let { it.theme == s.theme && it.accent == s.accent } == true && this.density == density
         style = s
         this.density = density
-        redraw()
+        if (!same) redraw()
     }
 
     fun submit(home: CineHomeModel.Home, done: () -> Unit = {}) =
         submitList(listOf<Item>(Item.Top(home.hero)) + home.rows.map { Item.Line(it) }) { done() }
+
+    /** Movies or Series on a phone: the title on top, ways in, then its rows. */
+    fun submitLibrary(hero: CineHomeModel.Hero, chips: List<Chip>, rows: List<HomeRow>, done: () -> Unit = {}) =
+        submitList(listOf<Item>(Item.Top(hero), Item.Chips(chips)) + rows.map { Item.Line(CineHomeModel.Row(it)) }) { done() }
 
     /** New colours, sizes or screen width: every card is made again. */
     fun redraw() {
@@ -86,12 +105,13 @@ class CineRows(
 
     sealed class Item {
         data class Top(val hero: CineHomeModel.Hero) : Item()
+        data class Chips(val chips: List<Chip>) : Item()
         data class Line(val row: CineHomeModel.Row) : Item()
     }
 
     private object ItemDiff : DiffUtil.ItemCallback<Item>() {
         override fun areItemsTheSame(a: Item, b: Item) =
-            if (a is Item.Line && b is Item.Line) a.row.row.id == b.row.row.id else a is Item.Top && b is Item.Top
+            if (a is Item.Line && b is Item.Line) a.row.row.id == b.row.row.id else a is Item.Top && b is Item.Top || a is Item.Chips && b is Item.Chips
         override fun areContentsTheSame(a: Item, b: Item) = a == b
     }
 
@@ -101,6 +121,7 @@ class CineRows(
     }
 
     private class HeroHolder(val h: ItemCineHeroBinding) : RecyclerView.ViewHolder(h.root)
+    private class ChipsHolder(val scroll: android.widget.HorizontalScrollView, val line: android.widget.LinearLayout) : RecyclerView.ViewHolder(scroll)
 
     private inner class RowHolder(val r: ItemCineRowBinding) : RecyclerView.ViewHolder(r.root) {
         val cards = Cards()
@@ -113,23 +134,53 @@ class CineRows(
         }
     }
 
-    override fun getItemViewType(position: Int) = if (getItem(position) is Item.Top) TOP else LINE
+    override fun getItemViewType(position: Int) = when (getItem(position)) { is Item.Top -> TOP; is Item.Chips -> CHIPS; else -> LINE }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return if (viewType == TOP) HeroHolder(ItemCineHeroBinding.inflate(inflater, parent, false))
-        else RowHolder(ItemCineRowBinding.inflate(inflater, parent, false))
+        return when (viewType) {
+            TOP -> HeroHolder(ItemCineHeroBinding.inflate(inflater, parent, false))
+            CHIPS -> android.widget.LinearLayout(parent.context).let { line ->
+                val side = ctx.resources.getDimensionPixelSize(R.dimen.cine_home_side)
+                line.setPadding(side, side / 4, side, side / 4)
+                ChipsHolder(android.widget.HorizontalScrollView(parent.context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    addView(line)
+                }, line)
+            }
+            else -> RowHolder(ItemCineRowBinding.inflate(inflater, parent, false))
+        }
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val s = style ?: return
         when (val item = getItem(position)) {
             is Item.Top -> bindHero(s, (holder as HeroHolder).h, item.hero)
+            is Item.Chips -> bindChips(s, (holder as ChipsHolder).line, item.chips)
             is Item.Line -> bindRow(s, holder as RowHolder, item.row)
         }
     }
 
+    private fun bindChips(s: CineStyle, line: android.widget.LinearLayout, chips: List<Chip>) {
+        line.removeAllViews()
+        for (c in chips) line.addView(android.widget.TextView(line.context).apply {
+            text = c.label
+            textSize = 15f
+            typeface = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.barlow_medium)
+            gravity = android.view.Gravity.CENTER
+            maxLines = 1
+            setPadding(s.dp(16), 0, s.dp(16), 0)
+            isClickable = true
+            isFocusable = true
+            s.chip(this, chosen = false)
+            setOnClickListener { host.chip(c.id) }
+        }, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, s.dp(38)).apply { marginEnd = s.dp(8) })
+    }
+
     private fun bindHero(s: CineStyle, h: ItemCineHeroBinding, hero: CineHomeModel.Hero) {
+        // A phone: the picture is most of the screen, with the words at its foot.
+        if (phone) h.root.minimumHeight = (ctx.resources.displayMetrics.heightPixels * (if (upright) 0.54f else 0.66f)).toInt()
         if (ownPicture) heroPicture(s, h, hero)
         h.cineHeroKicker.setTextColor(s.accent.start)
         h.cineHeroTitle.setTextColor(s.text)
@@ -155,6 +206,13 @@ class CineRows(
                 detail = if (hero.detail.isBlank()) "" else hero.title
                 button = R.string.cine_watch
             }
+            CineHomeModel.HeroKind.FEATURED -> {
+                kicker = ctx.getString(R.string.cp_featured)
+                title = hero.title
+                detail = hero.detail.ifBlank { hero.card?.let { SearchHitUi.detailOf(ctx, it.hit) }.orEmpty() }
+                // A series opens its page: which episode to start with is chosen there.
+                button = if (hero.card?.hit is SearchHit.Series) R.string.cp_details else R.string.cp_play
+            }
             CineHomeModel.HeroKind.GUIDE -> {
                 kicker = ""
                 title = ctx.getString(R.string.cine_welcome)
@@ -176,30 +234,66 @@ class CineRows(
             val card = hero.card
             when {
                 card == null -> host.guide()
-                hero.kind == CineHomeModel.HeroKind.RESUME -> { h.btnCineMain.setText(R.string.cine_opening); host.resume(card) }
+                hero.kind == CineHomeModel.HeroKind.RESUME || hero.kind == CineHomeModel.HeroKind.FEATURED && card.hit is SearchHit.Movie -> {
+                    h.btnCineMain.setText(R.string.cine_opening)
+                    host.resume(card)
+                }
                 else -> host.open(card)
             }
         }
-        h.btnCineGuide.visibility = if (hero.kind == CineHomeModel.HeroKind.GUIDE) View.GONE else View.VISIBLE
-        h.btnCineGuide.setOnClickListener { host.guide() }
+        h.btnCineGuide.visibility = if (hero.kind == CineHomeModel.HeroKind.GUIDE || button == R.string.cp_details) View.GONE else View.VISIBLE
+        val card = hero.card
+        if (!hero.browse || card == null) {
+            h.btnCineGuide.setText(R.string.cine_guide)
+            h.btnCineGuide.setOnClickListener { host.guide() }
+            h.btnCineExtra?.visibility = View.GONE
+            return
+        }
+        h.btnCineGuide.setText(R.string.cp_details)
+        h.btnCineGuide.setOnClickListener { host.open(card) }
+        moreAbout(s, h, hero, card, detail)
+    }
+
+    /** The rest of a featured title's line, and its trailer, once the provider has answered. */
+    private fun moreAbout(s: CineStyle, h: ItemCineHeroBinding, hero: CineHomeModel.Hero, card: HomeCard, detail: String) {
+        val extra = h.btnCineExtra ?: return
+        val key = CineHomeModel.keyOf(card)
+        if (h.root.getTag(R.id.cine_details_of) != key) extra.visibility = View.GONE
+        h.root.setTag(R.id.cine_details_of, key)
+        host.details(card) { d ->
+            if (h.root.getTag(R.id.cine_details_of) != key) return@details
+            if (hero.kind == CineHomeModel.HeroKind.FEATURED && !d.line.isNullOrBlank()) {
+                h.cineHeroDetail.text = listOf(detail, d.line).filter { it.isNotBlank() }.joinToString("  ·  ")
+                h.cineHeroDetail.visibility = View.VISIBLE
+            }
+            val trailer = d.trailer ?: return@details
+            s.outline(extra)
+            extra.setText(R.string.cp_trailer)
+            extra.visibility = View.VISIBLE
+            extra.setOnClickListener { host.trailer(trailer) }
+        }
     }
 
     /** The picture behind the title itself, for a list with nothing behind it. */
     private fun heroPicture(s: CineStyle, h: ItemCineHeroBinding, hero: CineHomeModel.Hero) {
-        val back = h.root.background as? CineBackdrop ?: CineBackdrop(1f).also { h.root.background = it }
+        val back = h.root.background as? CineBackdrop ?: CineBackdrop(1f, tall = phone && upright).also { h.root.background = it }
         back.color = s.theme.backgroundColor
-        val card = hero.card?.takeIf { hero.kind == CineHomeModel.HeroKind.RESUME }
-        val key = card?.let(CineHomeModel::keyOf)
+        // On a phone a live channel leads with its program's picture too, when there is one.
+        val live = hero.kind == CineHomeModel.HeroKind.LIVE
+        val card = hero.card?.takeIf { !live || phone }
+        val key = card?.let { CineHomeModel.keyOf(it) + if (live) it.line.orEmpty() else "" } ?: "none"
+        if (phone) back.wash = androidx.core.graphics.ColorUtils.blendARGB(s.theme.cardColor, s.accent.start, 0.16f)
         if (h.root.getTag(R.id.cine_picture_of) == key) return
         h.root.setTag(R.id.cine_picture_of, key)
-        back.load(h.root, card?.let { SearchHitUi.imageOf(it.hit) })
+        back.load(h.root, card?.takeUnless { live }?.let { SearchHitUi.imageOf(it.hit) })
         if (card != null) host.backdrop(card) { url -> if (h.root.getTag(R.id.cine_picture_of) == key) back.load(h.root, url) }
     }
 
     /** Back here, or the title didn't open: the button says what it does again. */
     fun resumeReady() {
         ((list?.findViewHolderForAdapterPosition(0) as? HeroHolder)?.h?.btnCineMain)?.let {
-            if (it.text == ctx.getString(R.string.cine_opening)) it.setText(R.string.cine_resume)
+            if (it.text == ctx.getString(R.string.cine_opening)) it.setText(
+                if ((currentList.firstOrNull() as? Item.Top)?.hero?.kind == CineHomeModel.HeroKind.FEATURED) R.string.cp_play else R.string.cine_resume)
         }
     }
 
@@ -209,6 +303,14 @@ class CineRows(
         r.cineRowTitle.setTextColor(s.text)
         r.cineRowTitle.text = if (shown.live) ctx.getString(R.string.cine_favorites_live) else row.title
         r.cineRowTitle.visibility = if (row.customize) View.GONE else View.VISIBLE
+        if (phone) {
+            val opens = host.opens(row)
+            r.cineRowTitle.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (opens) R.drawable.ic_cp_chevron else 0, 0)
+            r.cineRowTitle.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(s.textMuted)
+            r.cineRowTitle.setOnClickListener(if (opens) View.OnClickListener { host.openRow(row) } else null)
+            r.cineRowTitle.isClickable = opens
+            r.cineRowTitle.contentDescription = if (opens) ctx.getString(R.string.cp_see_all, r.cineRowTitle.text) else null
+        }
         val hint = when {
             row.customize -> ctx.getString(R.string.cine_customize)
             row.cards.isEmpty() -> row.emptyText
@@ -328,5 +430,5 @@ class CineRows(
         }
     }
 
-    private companion object { const val TOP = 0; const val LINE = 1 }
+    private companion object { const val TOP = 0; const val LINE = 1; const val CHIPS = 2 }
 }

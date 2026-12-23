@@ -57,7 +57,7 @@ object RackAccent {
         button.setTag(R.id.cine_filled, true)
         val res = button.resources
         val density = res.displayMetrics.density
-        val radius = 4 * density
+        val radius = (if (com.iptvapp.ui.cinematic.CinePhone.on(button.context)) 10 else 4) * density
         fun shape(colors: IntArray?, solid: Int, stroke: Int?) = GradientDrawable().apply {
             cornerRadius = radius
             if (colors != null) {

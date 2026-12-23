@@ -140,8 +140,12 @@ class HomeViewModel @Inject constructor(
         // -1/-1 means "primary provider channel" (same sentinel convention as everywhere else
         // merged-channel identity is tracked) — a merged channel needs both to resolve back to
         // its folder after a rotation-triggered HomeActivity recreation.
-        val serverIndex: Int = -1, val mergedStreamId: Int = -1
+        val serverIndex: Int = -1, val mergedStreamId: Int = -1,
+        // False: only shown, not playing (a phone in Cinematic, where nothing starts by itself).
+        val wanted: Boolean = true
     )
+    /** Where the viewer is on a phone in Cinematic (CinePhoneHome). */
+    val phoneState = CinePhoneHome.State()
     var savedMiniPlayerState: MiniPlayerState? = null
     // Listen from the mini player (HomeActivity.startMiniListening) — kept here so a rotation
     // doesn't lose it and restart video under the audio.
@@ -1192,6 +1196,7 @@ class HomeViewModel @Inject constructor(
             val now = programs.firstOrNull { it.stopTimestamp > nowSecs }
             val next = programs.firstOrNull { it.startTimestamp > (now?.stopTimestamp ?: Long.MAX_VALUE) }
             if (now == null) return@mapNotNull null
+            airTimes[key] = now.startTimestamp..now.stopTimestamp
             val minutesLeft = ((now.stopTimestamp - nowSecs) / 60).coerceAtLeast(0)
             val timeStr = if (minutesLeft > 0) " (${minutesLeft}m)" else ""
             val text = if (next != null) "NOW: ${now.title}$timeStr  •  NEXT: ${next.title}" else "NOW: ${now.title}$timeStr"
@@ -2200,6 +2205,18 @@ class HomeViewModel @Inject constructor(
     /** Publishes now/next text, time left and progress for [channels] from the stored guide, and
      * returns how far ahead each channel's stored guide reaches (latest stop time, epoch seconds; 0
      * when nothing stored is on now). */
+    // When what is on started and ends (epoch seconds), by "primary:<id>" or "<provider>:<id>": how far
+    // it is, for the lists' progress bars.
+    private val airTimes = java.util.concurrent.ConcurrentHashMap<String, LongRange>()
+
+    /** 0 to 100, or null when nothing in the guide is on for that channel now. */
+    fun airProgress(key: String): Int? {
+        val t = airTimes[key] ?: return null
+        val now = System.currentTimeMillis() / 1000
+        if (now !in t || t.last <= t.first) return null
+        return ((now - t.first) * 100 / (t.last - t.first)).toInt()
+    }
+
     private suspend fun publishEpgDisplay(channels: List<ChannelEntity>): Map<Int, Long> {
         val ids = channels.map { it.streamId }
         // Chunked to stay well under SQLite's bound-parameter limit for large categories.
@@ -2220,6 +2237,7 @@ class HomeViewModel @Inject constructor(
                 ((elapsed * 100L) / total).coerceIn(0, 100).toInt()
             } else 0
             progressMap[channel.streamId] = prog
+            if (now != null) airTimes["primary:${channel.streamId}"] = now.startTimestamp..now.stopTimestamp
 
             // Time remaining suffix
             val minutesLeft = if (now != null) ((now.stopTimestamp - nowSecs) / 60).coerceAtLeast(0) else 0L

@@ -137,7 +137,7 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun showUsOnly() {
         val on = movieChannels.usOnly
-        binding.btnMovieChannelsUsOnly.text =
+        binding.btnMovieChannelsUsOnly.text = if (com.iptvapp.ui.cinematic.CinePhone.on(this)) getString(if (on) com.iptvapp.R.string.cp_us_on else com.iptvapp.R.string.cp_us_off) else
             if (resources.configuration.screenWidthDp < 480) (if (on) "US · ON" else "US · OFF") else if (on) "US ONLY · ON" else "US ONLY · OFF"
         binding.btnMovieChannelsUsOnly.contentDescription =
             if (on) "US only is on: just categories tagged US or English. Select to show every category."
@@ -358,7 +358,9 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                     else -> "MOVIES · "
                 }
                 val custom = channel.custom
-                b.tvMcChannel.text = label + (custom?.let { it.icon + " " } ?: "") + channel.name.uppercase()
+                b.tvMcChannel.text = if (com.iptvapp.ui.cinematic.CinePhone.on(b.root.context))
+                    label.lowercase().replaceFirstChar(Char::uppercase) + (custom?.let { it.icon + " " } ?: "") + channel.name
+                else label + (custom?.let { it.icon + " " } ?: "") + channel.name.uppercase()
                 // My Channels show their colour on the number; the others keep the theme's.
                 if (custom != null) b.tvMcNumber.setTextColor(custom.color)
                 else b.tvMcNumber.setTextColor(numberColor)

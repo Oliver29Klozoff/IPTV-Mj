@@ -63,11 +63,11 @@ class RealScreens(private val screens: ScreenRule, private val mode: InterfaceMo
         val now = System.currentTimeMillis()
         val db = app.db
         db.categoryDao().upsertCategories(listOf("News", "Sports", "Entertainment", "Movies", "Kids").mapIndexed { i, n -> CategoryEntity("${i + 1}", "US| $n", 0, "live") } +
-            listOf("Drama", "Comedy", "Action").mapIndexed { i, n -> CategoryEntity("v${i + 1}", n, 0, "vod") } +
+            listOf("US| Drama", "US| Comedy", "US| Action").mapIndexed { i, n -> CategoryEntity("v${i + 1}", n, 0, "vod") } +
             listOf("Series").mapIndexed { i, n -> CategoryEntity("s${i + 1}", n, 0, "series") })
         val names = listOf("City News 24", "Sports One", "Discovery North", "Kitchen TV", "Movie Classics", "Kids Club", "World Report", "Arena HD", "Cinema Gold", "Weather Now", "Music Box", "Travel Air")
         db.channelDao().upsertChannels(names.mapIndexed { i, n ->
-            ChannelEntity(100 + i, n, null, "${i % 5 + 1}", "epg$i", if (i % 3 == 0) 1 else 0, 3, i + 1, isFavorite = i < 5, favOrder = i, lastWatched = now - i * 60_000L)
+            ChannelEntity(100 + i, n, if (i % 4 == 3) null else provider.logo(n), "${i % 5 + 1}", "epg$i", if (i % 3 == 0) 1 else 0, 3, i + 1, isFavorite = i < 5, favOrder = i, lastWatched = now - i * 60_000L)
         })
         val shows = listOf("Morning Report", "Cup Night: Semifinal", "Rivers of Ice", "Sunday Table", "Harbor Lights", "Paper Moons", "The Long Tide", "Copper Canyon", "Field Notes")
         val half = 30 * 60_000L
@@ -88,12 +88,14 @@ class RealScreens(private val screens: ScreenRule, private val mode: InterfaceMo
                 watchedMs = if (i < 2) 50 * 60_000L else 0, durationMs = if (i < 2) 110 * 60_000L else 0, lastWatchedAt = if (i < 2) now - i * 3_600_000L else 0)
         })
         db.seriesDao().upsertSeries(listOf("Harbor Lights", "Field Notes", "Glasshouse", "Station Nine", "Old Town").mapIndexed { i, n ->
-            SeriesEntity(700 + i, n, provider.picture("series$i"), "Four neighbors keep one secret between them.", "Drama", "8.${i}", "s1")
+            SeriesEntity(700 + i, n, provider.picture("series$i"), "Four neighbors keep one secret between them.", listOf("Drama", "Comedy", "Drama, Mystery", "Action", "Documentary")[i], "8.${i}", "s1")
         })
         db.episodeWatchedDao().upsert(com.iptvapp.data.local.entities.EpisodeWatchedEntity(700, 2, 4, 0L, 26 * 60_000L, 44 * 60_000L))
         if (db.recordingDao().getAll().first().isEmpty()) {
-            db.recordingDao().insert(RecordingEntity(streamId = 101, channelName = "Sports One", scheduledStartMs = now - 86_400_000L, durationMs = 7_200_000L, outputPath = "/none/a.ts", status = "COMPLETED"))
-            db.recordingDao().insert(RecordingEntity(streamId = 102, channelName = "Discovery North", scheduledStartMs = now + 7_200_000L, durationMs = 3_600_000L, outputPath = "/none/b.ts", status = "SCHEDULED"))
+            db.recordingDao().insert(RecordingEntity(streamId = 101, channelName = "Sports One", scheduledStartMs = now - 86_400_000L, durationMs = 7_200_000L, outputPath = "/none/a.ts", status = "DONE", programTitle = "The Long Tide"))
+            db.recordingDao().insert(RecordingEntity(streamId = 102, channelName = "Discovery North", scheduledStartMs = now + 7_200_000L, durationMs = 3_600_000L, outputPath = "/none/b.ts", status = "SCHEDULED", programTitle = "Harbor Lights"))
+            db.recordingDao().insert(RecordingEntity(streamId = 100, channelName = "City News 24", scheduledStartMs = now - 1_500_000L, durationMs = 3_600_000L, outputPath = "/none/c.ts", status = "RECORDING"))
+            db.recordingDao().insert(RecordingEntity(streamId = 103, channelName = "Kitchen TV", scheduledStartMs = now - 90_000_000L, durationMs = 1_800_000L, outputPath = "/none/d.ts", status = "FAILED", failureReason = "Your provider allows one stream at a time", programTitle = "Sunday Table"))
         }
     }
 

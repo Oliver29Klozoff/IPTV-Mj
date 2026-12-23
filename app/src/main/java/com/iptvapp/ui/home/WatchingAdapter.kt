@@ -121,6 +121,7 @@ class WatchingAdapter(
             )
             binding.ivFavorite.setOnClickListener { onChannelFavoriteClick(item) }
             binding.root.setOnClickListener { onChannelClick(item) }
+            com.iptvapp.ui.cinematic.CineChannelRow.show(binding, item.name, item.streamIcon, null, null, item.isFavorite, hasGuide = false)
         }
     }
 

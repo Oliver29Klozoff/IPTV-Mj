@@ -70,6 +70,7 @@ class CategoryAdapter(
             } else {
                 binding.cbCategoryBulkSelect?.visibility = android.view.View.GONE
             }
+            com.iptvapp.ui.cinematic.CineChannelRow.chip(binding, isSelected)
 
             binding.root.setOnClickListener {
                 if (bulkSelectMode) {

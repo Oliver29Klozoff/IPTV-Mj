@@ -62,6 +62,25 @@ class SampleProvider {
         return "$address/art/$name.png"
     }
 
+    /** A made-up channel's logo: its initials on nothing, as most real ones are. */
+    fun logo(channel: String): String {
+        val name = "logo" + channel.filter(Char::isLetterOrDigit)
+        pictures.getOrPut("$name.png") {
+            val bmp = Bitmap.createBitmap(240, 120, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            val hue = ((channel.hashCode() * 7919) and 0x7FFFFFFF) % 360f
+            p.color = Color.HSVToColor(floatArrayOf(hue, 0.6f, 0.95f))
+            c.drawRoundRect(6f, 26f, 74f, 94f, 18f, 18f, p)
+            p.color = Color.WHITE
+            p.textSize = 62f
+            p.isFakeBoldText = true
+            c.drawText(channel.split(' ').take(2).joinToString("") { it.take(1) }.uppercase(), 88f, 82f, p)
+            java.io.ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+        return "$address/art/$name.png"
+    }
+
     private fun draw(name: String, w: Int, h: Int): ByteArray {
         val hue = ((name.hashCode() * 7919) and 0x7FFFFFFF) % 360f
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

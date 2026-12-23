@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone: a title in a list, with its poster and how far it was watched. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="8dp"
+    android:background="@drawable/channel_row_bg"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <CheckBox
+        android:id="@+id/cbSeriesBulkSelect"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:layout_width="58dp"
+        android:layout_height="86dp"
+        android:layout_marginEnd="14dp"
+        android:background="@drawable/cine_poster_bg"
+        android:tag="cine_clip">
+
+        <ImageView
+            android:id="@+id/ivSeriesCover"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvSeriesName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
+            android:maxLines="2"
+            android:textColor="@color/rack_text"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/tvSeriesGenre"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_regular"
+            app:fontFamily="@font/barlow_regular"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="14sp" />
+
+        <ProgressBar
+            android:id="@+id/progressSeries"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="8dp"
+            android:progressTint="@color/oled_cyan_primary"
+            android:importantForAccessibility="no"
+            android:max="100" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/ivSeriesFavorite"
+        android:layout_width="44dp"
+        android:layout_height="48dp"
+        android:background="@drawable/home_tab_bg"
+        android:paddingHorizontal="11dp"
+        android:paddingVertical="13dp" />
+</LinearLayout>

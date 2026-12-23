@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone: a search result. A poster stands, a channel's logo lies on a tile (CineResultRow). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="8dp"
+    android:background="@drawable/channel_row_bg"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:orientation="horizontal"
+    android:paddingVertical="7dp"
+    android:paddingStart="8dp">
+
+    <FrameLayout
+        android:id="@+id/cineResultTile"
+        android:layout_width="84dp"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp">
+
+        <FrameLayout
+            android:id="@+id/cineResultFrame"
+            android:layout_width="84dp"
+            android:layout_height="50dp"
+            android:layout_gravity="center"
+            android:background="@drawable/cp_tile"
+            android:tag="cine_clip">
+
+            <TextView
+                android:id="@+id/tvCineResultWords"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:ellipsize="end"
+                android:fontFamily="@font/barlow_semibold"
+                app:fontFamily="@font/barlow_semibold"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:maxLines="3"
+                android:padding="4dp"
+                android:textColor="@color/rack_text_secondary"
+                android:textSize="12sp" />
+
+            <ImageView
+                android:id="@+id/ivResultImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvResultKind"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
+            android:textColor="@color/oled_cyan_primary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tvResultTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_semibold"
+            app:fontFamily="@font/barlow_semibold"
+            android:maxLines="2"
+            android:textColor="@color/rack_text"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/tvResultDetail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/barlow_regular"
+            app:fontFamily="@font/barlow_regular"
+            android:maxLines="1"
+            android:textColor="@color/rack_text_muted"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/btnResultFavorite"
+        android:layout_width="44dp"
+        android:layout_height="48dp"
+        android:background="@drawable/home_tab_bg"
+        android:clickable="true"
+        android:contentDescription="@string/search_favorite_add"
+        android:focusable="true"
+        android:paddingHorizontal="11dp"
+        android:paddingVertical="13dp" />
+</LinearLayout>

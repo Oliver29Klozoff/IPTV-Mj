@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cinematic on a phone (CinePhone, layout-mcc862-mnc862). cp_bar: the title bar. cp_nav: the bar with
+     Home, Live TV, Guide, Movies and More (its width on a phone turned sideways). -->
+<resources>
+    <dimen name="cp_side">16dp</dimen>
+    <dimen name="cp_bar">56dp</dimen>
+    <dimen name="cp_nav">62dp</dimen>
+    <dimen name="cp_chip">36dp</dimen>
+    <dimen name="cp_info_top">10dp</dimen>
+    <dimen name="cp_info_gap">10dp</dimen>
+    <dimen name="cp_now_title">21sp</dimen>
+    <dimen name="cp_page_title">24sp</dimen>
+</resources>
