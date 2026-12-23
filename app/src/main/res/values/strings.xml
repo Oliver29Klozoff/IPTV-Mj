@@ -150,6 +150,14 @@
     <string name="a11y_banner_desc">How long the channel banner (after a channel change) and the player controls stay up.</string>
     <string name="a11y_banner_standard">Standard 2.5 s / 5 s</string>
     <string name="a11y_banner_extended">Extended 6.5 s / 12 s</string>
+    <!-- Skip intro and credits (series episodes) -->
+    <string name="episode_skip_intro">Skip intro</string>
+    <string name="episode_skip_intro_hide">Hide Skip intro</string>
+    <string name="episode_undo_skip">Intro skipped. Undo</string>
+    <string name="episode_next">Next episode</string>
+    <string name="episode_keep_watching">Keep watching</string>
+    <string name="episode_play_now">Play now</string>
+    <string name="episode_cancel">Cancel</string>
     <string name="a11y_focus_title">Bold focus outline</string>
     <string name="a11y_focus_desc">A thick white outline with a dark edge around whatever the remote is on, easy to follow from across the room.</string>
     <!-- Settings → Channel Numbers (LcnMode, ChannelNumbering) -->

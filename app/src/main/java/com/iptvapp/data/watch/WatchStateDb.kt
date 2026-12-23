@@ -67,6 +67,8 @@ interface WatchStateDao {
     // The rows the app reads. Written only by WatchStore.
     @Query("SELECT watchedMs, durationMs, 0 AS watchedAt, dismissedFromContinueWatching AS hidden FROM vod_streams WHERE streamId = :id")
     suspend fun movieRow(id: Int): ProgressRow?
+    @Query("SELECT lastWatchedAt FROM vod_streams WHERE streamId = :id")
+    suspend fun movieSeenAt(id: Int): Long?
     @Query("SELECT watchedMs, durationMs, 0 AS watchedAt, 0 AS hidden FROM merged_vod WHERE serverIndex = :server AND streamId = :id")
     suspend fun extraMovieRow(server: Int, id: Int): ProgressRow?
     @Query("SELECT watchedMs, durationMs, watchedAt, 0 AS hidden FROM episode_watched WHERE seriesId = :id AND season = :season AND episode = :episode")

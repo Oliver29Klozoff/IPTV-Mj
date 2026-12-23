@@ -364,6 +364,29 @@ class LinkedDevicesTest {
         assertEquals(50L, tv.minutes(1))
     }
 
+    @Test fun whatChangedWhileAnotherProfileWasInShowsWhenItIsBack() = runBlocking {
+        val tv = Device("tv"); val phone = Device("phone")
+        tv.watch(episode(1, 2), 20); tv.watch(movie(1), 30); tv.watch(movie(2), 40)
+        tv.clock += 60_000; tv.store.removeFromRow(movie(1))
+        sync(tv, phone)
+        phone.clock = tv.clock + 3_600_000
+        phone.store.clear(episode(1, 2))
+        phone.watch(movie(1), 30) // the same place again, and back in the row
+        // The profile was switched in the middle of a sync: it lands for Primary, whose rows are put away.
+        val changed = phone.db.watchStateDao().forProfile(Profile.PRIMARY_ID).mapNotNull { r -> r.key()?.let { it to r.state() } }
+        tv.profile = "sam"
+        tv.store.mergeAll(Profile.PRIMARY_ID, changed)
+        assertEquals("Sam's screen is untouched", 20 * MIN, tv.episode(1, 1, 2)!!.watchedMs)
+        assertFalse(1 in tv.row())
+        tv.profile = Profile.PRIMARY_ID
+        // The automatic clean-up put this one away, with no viewing since: it stays away.
+        tv.db.vodDao().dismissStaleContinueWatching(tv.clock + 1)
+        tv.store.showWaiting()
+        assertNull("cleared on the phone", tv.episode(1, 1, 2))
+        assertTrue("watched again on the phone", 1 in tv.row())
+        assertFalse(2 in tv.row())
+    }
+
     @Test fun anotherProfilesHistoryStaysOnTheDevice() = runBlocking {
         val tv = Device("tv"); val phone = Device("phone")
         tv.profile = "kid"

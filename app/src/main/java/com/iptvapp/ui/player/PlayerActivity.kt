@@ -438,7 +438,38 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private var epTitles: List<String> = emptyList()
     private var epExts: List<String> = emptyList()
     private var epIndex: Int = -1
-    private var upNextJob: kotlinx.coroutines.Job? = null
+
+    // Skip intro, the end-credits card, the last-minute button and the Up Next countdown.
+    private val soundTap = com.iptvapp.episode.SoundTap()
+    private val episodeSkip by lazy {
+        EpisodeSkip(binding, lifecycleScope, soundTap, com.iptvapp.episode.SeasonSoundStore(java.io.File(noBackupFilesDir, "season_sound")), episodeSkipHost)
+    }
+    private val episodeSkipHost = object : EpisodeSkip.Host {
+        override val player get() = this@PlayerActivity.player
+        override val controlsShown get() = isOverlayVisible
+        override val hold get() = seekBarDragging || seekSession.active || isInPictureInPictureMode || pausedByHandoff ||
+            audioOnly || castSession != null || offlineWaiter.waiting
+        override val ownEpisode get() = playsEpisode() && !isCatchup && !isRecordingPlayback && movieChannelKey == null &&
+            partyCode.isEmpty() && castSession == null && !audioOnly
+        override suspend fun autoplay() = prefs.autoplayNextEpisodeEnabled.first()
+        override suspend fun next() = resolveNextEpisodeAction()?.let { EpisodeSkip.Next(it.title, it.advance) }
+        override suspend fun soundKey(): Pair<String, Long>? {
+            if (handoffSeriesId < 0 || traktSeason < 0 || traktEpisode < 0) return null
+            val account = try { repository.watch.owner.accounts()[episodeSyncServer] }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null } ?: return null
+            return com.iptvapp.episode.SeasonSoundStore.key(account, handoffSeriesId, traktSeason) to
+                com.iptvapp.episode.SeasonSoundStore.episode("S$traktSeason E$traktEpisode")
+        }
+        override fun seekTo(positionMs: Long) { vodSeekTo(positionMs); updateSeekBar() }
+        override fun watchedToCredits() {
+            val p = this@PlayerActivity.player ?: return
+            if (p.duration > 0L) viewing.finishedAtCredits(p.duration, p.currentPosition, android.os.SystemClock.elapsedRealtime())
+        }
+        override fun focusPicture() { binding.playerView.requestFocus() }
+    }
+
+    /** An episode of a series, however it was opened. */
+    private fun playsEpisode() = isVod && (episodeSyncId != null || (episodeSeriesId != -1 && traktSeason >= 0 && traktEpisode >= 0))
 
     // AspectRatioFrameLayout's Fit/Zoom/Stretch only react to a mismatch between the video's
     // *reported* dimensions and the container's — when a channel's codec metadata already
@@ -627,17 +658,6 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         override fun run() {
             updateHealthBadge()
             healthHandler.postDelayed(this, 2000)
-        }
-    }
-
-    // Shows "Skip to Next Episode" once the player enters the last minute of a series episode
-    // (see skipToNextEpisode kdoc) — a minute is comfortably longer than most shows' end credits
-    // without being so early it interrupts the episode's actual final scene.
-    private val skipNextHandler = Handler(Looper.getMainLooper())
-    private val skipNextRunnable = object : Runnable {
-        override fun run() {
-            updateSkipToNextEpisodeVisibility()
-            skipNextHandler.postDelayed(this, 2000)
         }
     }
 
@@ -1258,59 +1278,26 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         return NextEpisodeAction(title) { playNextSeason(nextSeasonEpisodes) }
     }
 
-    private fun showUpNextIfAvailable() {
-        lifecycleScope.launch {
-            if (!prefs.autoplayNextEpisodeEnabled.first()) return@launch
-            val action = resolveNextEpisodeAction() ?: return@launch
-            showUpNextCard(action.title, action.advance)
-        }
-    }
-
-    // Lets you skip the trailing credits of an episode instead of waiting for STATE_ENDED —
-    // unlike the Up Next card, this jumps straight to the next episode with no countdown, since
-    // tapping it is already the explicit "I'm done, move on" action.
-    private fun skipToNextEpisode() {
-        binding.btnSkipToNextEpisode.visibility = View.GONE
-        lifecycleScope.launch {
-            resolveNextEpisodeAction()?.advance?.invoke()
-        }
-    }
-
-    private fun showUpNextCard(nextTitle: String, onAdvance: () -> Unit) {
-        // Playback moved to another device: no countdown starts the next episode here.
-        if (pausedByHandoff) return
-        binding.tvUpNextTitle.text = nextTitle
-        binding.upNextCard.visibility = View.VISIBLE
-
-        val totalMs = 10_000L
-        upNextJob = lifecycleScope.launch {
-            val start = System.currentTimeMillis()
-            while (true) {
-                val elapsed = System.currentTimeMillis() - start
-                val remaining = (totalMs - elapsed).coerceAtLeast(0L)
-                binding.upNextProgress.progress = ((remaining.toFloat() / totalMs) * 100).toInt()
-                if (remaining == 0L) { onAdvance(); break }
-                kotlinx.coroutines.delay(100)
-            }
-        }
-
-        binding.btnUpNextPlay.setOnClickListener {
-            upNextJob?.cancel()
-            onAdvance()
-        }
-        binding.btnUpNextCancel.setOnClickListener {
-            upNextJob?.cancel()
-            binding.upNextCard.visibility = View.GONE
-        }
+    /** Where to open the next episode: where it was left, or its beginning once it has been watched. */
+    private suspend fun nextEpisodeStart(season: Int, episode: Int): Long {
+        val (watched, length) = repository.getEpisodeProgress(episodeSeriesId, season, episode)
+        return if (length > 0L && watched >= length * 95 / 100) 0L else watched
     }
 
     private fun playNextEpisode(nextIndex: Int) {
         binding.upNextCard.visibility = View.GONE
         lifecycleScope.launch {
-            val url = repository.getSeriesEpisodeUrl(epIds[nextIndex], epExts[nextIndex])
+            // An extra provider's episode has its address (and login) from that provider.
+            val url = try {
+                if (episodeSyncServer == -1) repository.getSeriesEpisodeUrl(epIds[nextIndex], epExts.getOrElse(nextIndex) { "mp4" })
+                else repository.getMergedSeriesEpisodeUrl(episodeSyncServer, epIds[nextIndex], epExts.getOrElse(nextIndex) { "mp4" })
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {
+                Toast.makeText(this@PlayerActivity, "The next episode's provider isn't set up any more", Toast.LENGTH_LONG).show()
+                return@launch
+            }
             val nextSeasonEpisode = traktManager.parseSeasonEpisode(epTitles[nextIndex])
             val resumeMs = if (episodeSeriesId != -1 && nextSeasonEpisode != null)
-                repository.getEpisodeProgress(episodeSeriesId, nextSeasonEpisode.first, nextSeasonEpisode.second).first
+                nextEpisodeStart(nextSeasonEpisode.first, nextSeasonEpisode.second)
             else 0L
             val intent = Intent(this@PlayerActivity, PlayerActivity::class.java).apply {
                 putExtra("stream_url", url)
@@ -1345,7 +1332,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         lifecycleScope.launch {
             val first = nextSeasonEpisodes.first()
             val url = repository.getSeriesEpisodeUrl(first.id, first.containerExtension)
-            val resumeMs = repository.getEpisodeProgress(episodeSeriesId, first.season, first.episodeNum).first
+            val resumeMs = nextEpisodeStart(first.season, first.episodeNum)
             val intent = Intent(this@PlayerActivity, PlayerActivity::class.java).apply {
                 putExtra("stream_url", url)
                 putExtra("stream_title", "S${first.season}E${first.episodeNum} ${first.title}")
@@ -2863,27 +2850,6 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         binding.bufferHealthBadge.visibility = View.GONE
     }
 
-    private var skipNextPollerStarted = false
-
-    private fun startSkipNextPoller() {
-        if (skipNextPollerStarted) return
-        skipNextPollerStarted = true
-        binding.btnSkipToNextEpisode.setOnClickListener { skipToNextEpisode() }
-        skipNextHandler.postDelayed(skipNextRunnable, 2000)
-    }
-
-    private fun updateSkipToNextEpisodeVisibility() {
-        val p = player ?: return
-        val duration = p.duration
-        if (duration == androidx.media3.common.C.TIME_UNSET || duration <= 0L) return
-        val remaining = duration - p.currentPosition
-        val withinLastMinute = remaining in 0..60_000L
-        // Hidden once the Up Next card itself is already showing (STATE_ENDED fired) — at that
-        // point the countdown card is the relevant control, not this one.
-        val shouldShow = withinLastMinute && binding.upNextCard.visibility != View.VISIBLE
-        binding.btnSkipToNextEpisode.visibility = if (shouldShow) View.VISIBLE else View.GONE
-    }
-
     private fun showSleepTimerDialog() {
         val labels = arrayOf("Off", "15 min", "30 min", "60 min", "90 min", "120 min")
         val mins = intArrayOf(0, 15, 30, 60, 90, 120)
@@ -3164,10 +3130,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun applyHandoffPause() {
         run {
             pausedByHandoff = true
-            // An Up Next countdown already running would start the next episode here: stopped too.
-            upNextJob?.cancel()
-            upNextJob = null
-            binding.upNextCard.visibility = View.GONE
+            // An Up Next countdown already running would start the next episode here: held (see hold).
+            if (playsEpisode()) episodeSkip.hide()
             // Through the timeshift helper, so a live buffer still starting stays paused too.
             requestTimeshiftPlayback(false)
             updatePlayPauseButton()
@@ -3883,6 +3847,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             dolbyVisionBaseLayer = dolbyVisionBaseLayer,
             audioDelay = channelAudioDelay,
             subtitleDelay = subtitleDelay,
+            soundTap = soundTap.takeIf { playsEpisode() },
         )
 
         val subtitlesEnabled = prefs.subtitlesEnabledNow()
@@ -4032,6 +3997,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                             lastSeekAtMs = android.os.SystemClock.elapsedRealtime()
                             viewing.onSeek(oldPosition.positionMs, newPosition.positionMs, lastSeekAtMs)
+                            if (playsEpisode()) episodeSkip.onSeek(newPosition.positionMs)
                             com.iptvapp.perf.AdaptivePerformance.onSeek()
                         }
                     }
@@ -4084,7 +4050,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                                 reportFeed(feedTracker.onReady(readyAt))
                                 if (!exoPlayer.playWhenReady) feedTracker.onNotPlaying(readyAt)
                                 if (isVod) startSeekBarUpdater()
-                                if (isVod && epIds.isNotEmpty()) startSkipNextPoller()
+                                if (playsEpisode()) episodeSkip.start()
                                 startHealthBadge()
                                 // D-pad channel-change deliberately suppresses this so repeated
                                 // up/down keeps flipping channels instead of the first change
@@ -4165,7 +4131,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                                 else if (handleTimeshiftEnded()) Unit
                                 else if (movieChannelKey != null) carryOnMovieChannel()
                                 else if (!isVod) scheduleRetry()
-                                else showUpNextIfAvailable()
+                                else if (playsEpisode()) episodeSkip.onEnded()
                                 if (isVod) traktScrobble(::scrobbleStopCall, progressOverride = 100f)
                             }
                             else -> binding.progressBuffering.visibility = View.GONE
@@ -5638,6 +5604,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         }
         // Same URL is a reload (rotation, retry). A different one is a new programme.
         if (url != streamUrl) {
+            if (playsEpisode()) episodeSkip.anotherFile()
             subtitleGeneration += 1
             subtitleJob?.cancel()
             externalSubtitle = null
@@ -8530,6 +8497,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 else -> commitSeekPreview()
             }
         }
+        // The Next episode card: Left and Right choose between its answers instead of seeking.
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) && !seekSession.active && playsEpisode() &&
+            episodeSkip.onArrow(right = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) return true
         // Remote digits on live TV: the number entry card (OK / Back while typing: dispatchKeyEvent).
         com.iptvapp.data.channel.ChannelNumbering.digitOf(keyCode)?.let { digit ->
             if (digitTuneAvailable()) {
@@ -8552,6 +8522,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         hideRunnable.run()
                         true
                     }
+                    // An offer on screen goes first (Skip intro, or Keep watching at the credits).
+                    playsEpisode() && episodeSkip.onBack() -> true
                     else -> super.onKeyDown(keyCode, event)
                 }
             }
@@ -8881,6 +8853,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             cancelSeekPreview()
             binding.btnSkipBreak.visibility = View.GONE
             binding.btnUndoSkip.visibility = View.GONE
+            if (playsEpisode()) episodeSkip.hide()
             binding.liveProgramBar.visibility = View.GONE
             binding.osdTopBar.visibility = View.GONE
             binding.playerTopScrim.visibility = View.GONE
@@ -9395,7 +9368,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         reconnectWhenChecked = false
         seekRunnable?.let { seekHandler.removeCallbacks(it) }
         statsHandler.removeCallbacks(statsRunnable)
-        skipNextHandler.removeCallbacks(skipNextRunnable)
+        if (playsEpisode()) episodeSkip.stop()
         stopHealthBadge()
         if (!isChangingConfigurations) {
             // Best-effort — a stopped/backgrounded live session shouldn't keep dangling as a
@@ -9500,7 +9473,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             // await, but a plain DataStore write from a short-lived GlobalScope launch is safe.
             kotlinx.coroutines.GlobalScope.launch { prefs.clearLivePlaybackActive() }
         }
-        upNextJob?.cancel()
+        if (playsEpisode()) episodeSkip.release()
         stopCastWatch()
         castProxy?.stop()
         castProxy = null
