@@ -120,6 +120,7 @@ class MergedSeriesAdapter(
                 binding.cbSeriesBulkSelect?.visibility = android.view.View.GONE
                 binding.root.setBackgroundResource(com.iptvapp.R.drawable.focus_selector)
             }
+            com.iptvapp.ui.cinematic.CineListRows.star(binding.ivSeriesFavorite, item.isFavorite)
             binding.ivSeriesFavorite.setOnClickListener { onFavoriteClick(item) }
             binding.root.setOnClickListener { onItemClick(item) }
             binding.root.setOnLongClickListener { onItemLongClick(item); true }

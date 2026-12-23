@@ -261,7 +261,7 @@ class CinePhoneTest {
         assertEquals("only Series is left", listOf("Series"), a.titles)
         go(a, Place.MORE)
         assertNull(a.v(R.id.cineMoreList).text("Settings"))
-        assertNull(a.v(R.id.cineMoreList).text("Personalize MKTV"))
+        for (gone in listOf("Personalize MKTV", "Recordings", "Family Support")) assertNull(gone, a.v(R.id.cineMoreList).text(gone))
         runBlocking { app.prefs.setShowSeries(false) }
         settle(20)
         assertFalse(a.nav.shows(Place.MOVIES))
@@ -359,6 +359,29 @@ class CinePhoneTest {
         } finally {
             app.db.openHelper.writableDatabase.run { execSQL("DELETE FROM vod_streams WHERE streamId IN (990, 991)"); execSQL("DELETE FROM categories WHERE categoryId = 'v9'") }
         }
+    }
+
+    @Test fun `Another tab and back is the same place in the list`() = phone().run {
+        val a = home()
+        fun top() = (a.list.layoutManager as androidx.recyclerview.widget.LinearLayoutManager).findFirstVisibleItemPosition()
+        go(a, Place.MOVIES)
+        a.list.scrollBy(0, 1500)
+        settle(5)
+        val there = top()
+        assertTrue("$there", there > 1)
+        go(a, Place.HOME)
+        assertEquals(0, top())
+        a.list.scrollBy(0, 1300)
+        settle(5)
+        val home = top()
+        assertTrue("$home", home > 0)
+        go(a, Place.MOVIES)
+        assertEquals(there, top())
+        go(a, Place.HOME)
+        assertEquals(home, top())
+        go(a, Place.HOME)
+        settle(20)
+        assertEquals("a second tap is the top", 0, top())
     }
 
     // ── A turned phone ──

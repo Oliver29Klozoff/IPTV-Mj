@@ -139,6 +139,7 @@ class WatchingAdapter(
             binding.ivVodFavorite.setColorFilter(
                 if (item.isFavorite) Color.parseColor("#FFC107") else Color.parseColor("#555555")
             )
+            com.iptvapp.ui.cinematic.CineListRows.star(binding.ivVodFavorite, item.isFavorite)
             if (item.durationMs > 0) {
                 val pct = ((item.watchedMs * 100) / item.durationMs).coerceIn(0, 100).toInt()
                 binding.tvVodRating.text = "$pct% watched"
@@ -181,6 +182,7 @@ class WatchingAdapter(
             binding.ivSeriesFavorite.setColorFilter(
                 if (series.isFavorite) Color.parseColor("#FFC107") else Color.parseColor("#555555")
             )
+            com.iptvapp.ui.cinematic.CineListRows.star(binding.ivSeriesFavorite, series.isFavorite)
             if (row.lastEpisodeDurationMs > 0) {
                 val pct = ((row.lastEpisodeWatchedMs * 100) / row.lastEpisodeDurationMs).coerceIn(0, 100).toInt()
                 binding.progressSeries.progress = pct

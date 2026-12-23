@@ -70,7 +70,8 @@ object CineListRows {
         if (CinePhone.on(ctx)) {
             val said = view.contentDescription
             CineChannelRow.star(view, on, CinePhone.style(ctx))
-            view.contentDescription = said
+            // Search says which: "favorite this channel", not the program.
+            if (!said.isNullOrEmpty()) view.contentDescription = said
         }
     }
 

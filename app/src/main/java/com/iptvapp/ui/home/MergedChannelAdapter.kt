@@ -27,6 +27,9 @@ class MergedChannelAdapter(
     // the star itself was never made focusable/wired into the row's focus chain.
     var isTvMode: Boolean = false
 
+    /** How far a channel's program is, by "provider:id": shown on a phone in Cinematic. */
+    var airProgressFor: ((String) -> Int?)? = null
+
     private var epgTextByKey: Map<String, String> = emptyMap()
     private var healthByKey: Map<String, Boolean?> = emptyMap()
     // Highlights whichever row is currently loaded in the mini player — ChannelAdapter (Live
@@ -180,6 +183,7 @@ class MergedChannelAdapter(
                 }
             }
             binding.root.setOnLongClickListener { onChannelLongClick(item); true }
+            com.iptvapp.ui.cinematic.CineChannelRow.show(binding, item.name, item.streamIcon, epg, airProgressFor?.invoke(key), item.isFavorite)
         }
     }
 

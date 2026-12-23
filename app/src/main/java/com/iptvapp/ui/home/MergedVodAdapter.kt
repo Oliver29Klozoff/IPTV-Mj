@@ -124,6 +124,7 @@ class MergedVodAdapter(
                 binding.cbVodBulkSelect?.visibility = android.view.View.GONE
                 binding.root.setBackgroundResource(com.iptvapp.R.drawable.focus_selector)
             }
+            com.iptvapp.ui.cinematic.CineListRows.star(binding.ivVodFavorite, item.isFavorite)
             binding.ivVodFavorite.setOnClickListener { onFavoriteClick(item) }
             binding.root.setOnClickListener { onItemClick(item) }
             binding.root.setOnLongClickListener { onItemLongClick(item); true }

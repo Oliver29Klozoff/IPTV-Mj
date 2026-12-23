@@ -42,39 +42,54 @@ object CineChannelRow {
         a.next?.let { context.getString(R.string.cp_next, it) },
     ).joinToString("  ·  ")
 
+    /** The parts a channel's row has, the main provider's or another's. */
+    private class Parts(val root: View, val name: TextView, val now: TextView, val next: TextView?, val provider: TextView?, val bar: android.widget.ProgressBar?,
+        val star: android.widget.ImageView, val tile: View?, val logo: android.widget.ImageView, val words: TextView?)
+
     /** [guide] null: not loaded yet; [hasGuide] false: this list never shows one (recently watched). */
     fun show(b: ItemChannelBinding, name: String, icon: String?, guide: String?, progress: Int?, favorite: Boolean, other: Boolean = false, hasGuide: Boolean = true) {
-        val ctx = b.root.context
-        if (!CinePhone.on(ctx)) return
+        if (!CinePhone.on(b.root.context)) return
+        fill(Parts(b.root, b.tvChannelName, b.tvEpgNow, b.tvEpgNext, b.tvServerNickname, b.epgProgressBar, b.ivFavorite, b.channelLogoOverlay, b.ivChannelLogo, b.tvCineLogoWords),
+            name, icon, guide, progress, favorite, other, hasGuide)
+    }
+
+    fun show(b: com.iptvapp.databinding.ItemMergedChannelBinding, name: String, icon: String?, guide: String?, progress: Int?, favorite: Boolean) {
+        if (!CinePhone.on(b.root.context)) return
+        fill(Parts(b.root, b.tvChannelName, b.tvEpgNow, b.tvEpgNext, b.tvServerNickname, b.epgProgressBar, b.ivFavorite, b.channelLogoOverlay, b.ivChannelLogo, b.tvCineLogoWords),
+            name, icon, guide, progress, favorite, other = true, hasGuide = true)
+    }
+
+    private fun fill(p: Parts, name: String, icon: String?, guide: String?, progress: Int?, favorite: Boolean, other: Boolean, hasGuide: Boolean) {
+        val ctx = p.root.context
         val s = CinePhone.style(ctx)
         val a = read(guide)
         // With nothing on to lead with, the channel's name does.
         val line = a.now ?: if (hasGuide && guide == null) ctx.getString(R.string.cp_loading) else ctx.getString(R.string.cine_no_info)
         if (hasGuide) {
-            b.tvEpgNow.visibility = View.VISIBLE
-            b.tvEpgNow.text = line
-            b.tvEpgNow.setTextColor(if (a.now != null) s.text else s.textMuted)
-            b.tvChannelName.textSize = 13f
-            b.tvChannelName.setTextColor(s.textSoft)
+            p.now.visibility = View.VISIBLE
+            p.now.text = line
+            p.now.setTextColor(if (a.now != null) s.text else s.textMuted)
+            p.name.textSize = 13f
+            p.name.setTextColor(s.textSoft)
         } else {
-            b.tvEpgNow.visibility = View.GONE
-            b.tvChannelName.textSize = 16f
-            b.tvChannelName.setTextColor(s.text)
+            p.now.visibility = View.GONE
+            p.name.textSize = 16f
+            p.name.setTextColor(s.text)
         }
         val under = under(ctx, a)
-        b.tvEpgNext?.text = under
-        b.tvEpgNext?.visibility = if (under.isEmpty()) View.GONE else View.VISIBLE
-        b.epgProgressBar?.let { bar ->
+        p.next?.text = under
+        p.next?.visibility = if (under.isEmpty()) View.GONE else View.VISIBLE
+        p.bar?.let { bar ->
             if (bar.getTag(R.id.cine_picture_of) != s.accent) { s.progress(bar); bar.setTag(R.id.cine_picture_of, s.accent) }
             bar.visibility = if (a.now != null && progress != null && progress > 0) View.VISIBLE else View.GONE
             bar.progress = progress ?: 0
         }
-        star(b.ivFavorite, favorite, s)
+        star(p.star, favorite, s)
         // Whose channel it is matters only for another provider's.
-        if (!other) b.tvServerNickname?.visibility = View.GONE
-        b.root.contentDescription = listOf(name, line, under).filter { it.isNotBlank() }.joinToString(", ")
-        logo(b, s, name, icon)
-        playing(b.root, s)
+        if (!other) p.provider?.visibility = View.GONE
+        p.root.contentDescription = listOf(name, if (hasGuide) line else "", under).filter { it.isNotBlank() }.joinToString(", ")
+        logo(p, s, name, icon)
+        playing(p.root, s)
     }
 
     fun star(view: android.widget.ImageView, on: Boolean, s: CineStyle) {
@@ -94,12 +109,12 @@ object CineChannelRow {
     }
 
     /** Its logo on a tile of its own colour; its name there when it has none, or it won't load. */
-    private fun logo(b: ItemChannelBinding, s: CineStyle, name: String, icon: String?) {
-        val words: TextView = b.tvCineLogoWords ?: return
-        b.channelLogoOverlay?.background = s.tint(name)
+    private fun logo(p: Parts, s: CineStyle, name: String, icon: String?) {
+        val words: TextView = p.words ?: return
+        p.tile?.background = s.tint(name)
         words.text = name
         words.visibility = View.VISIBLE
-        val image = b.ivChannelLogo
+        val image = p.logo
         image.background = null
         if (icon.isNullOrBlank()) { Glide.with(image).clear(image); image.setImageDrawable(null); return }
         Glide.with(image).load(icon).listener(object : RequestListener<Drawable> {

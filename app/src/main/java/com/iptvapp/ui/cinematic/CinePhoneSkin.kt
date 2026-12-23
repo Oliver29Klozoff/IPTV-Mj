@@ -84,6 +84,8 @@ internal object CinePhoneSkin {
         }
         if (v.getTag(R.id.cine_phone_seen) != null) return
         v.setTag(R.id.cine_phone_seen, true)
+        // A title in capitals of its own, the only one left on a phone.
+        if (v.text?.toString() == "MULTI-VIEW") v.text = v.context.getString(R.string.cp_multiview)
         val face = v.typeface
         if (SYSTEM_FACES.any { it == face }) v.typeface = ResourcesCompat.getFont(v.context,
             if (v is Button || face?.isBold == true) R.font.barlow_semibold else R.font.barlow_regular)

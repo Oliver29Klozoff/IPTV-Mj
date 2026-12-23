@@ -3,6 +3,7 @@ package com.iptvapp.ui.cinematic
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.os.Parcelable
+import android.util.SparseArray
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -74,12 +75,13 @@ class CinePhoneLibrary(
     /** What is open on each side, kept while MKTV runs, a turned phone included. */
     class State {
         val open = HashMap<Kind, CineRows.Chip>()
-        val scroll = HashMap<String, Parcelable>()
+        val scroll = HashMap<String, SparseArray<Parcelable>>()
     }
 
     var state = State()
     private var kind: Kind? = null
     private var job: Job? = null
+    private var rowsOf: Kind? = null
     private val wall = CinePosterAdapter(ctx, { host.open(it) }, { host.cardMenu(it) }) { list.width }
 
     val isOpen: Boolean get() = kind?.let { it in state.open } == true
@@ -120,8 +122,9 @@ class CinePhoneLibrary(
     fun style(s: CineStyle) = wall.style(s)
 
     private fun scrollKey() = "$kind:${kind?.let { state.open[it]?.id }}"
-    fun keepScroll() { if (kind != null) list.layoutManager?.onSaveInstanceState()?.let { state.scroll[scrollKey()] = it } }
-    private fun restoreScroll() { state.scroll[scrollKey()]?.let { list.layoutManager?.onRestoreInstanceState(it) } }
+    fun keepScroll() { if (kind != null && list.childCount > 0) state.scroll[scrollKey()] = SparseArray<Parcelable>().also(list::saveHierarchyState) }
+    /** The list's own way of it: the place waits until there is something in the list again. */
+    private fun restoreScroll() { state.scroll[scrollKey()]?.let(list::restoreHierarchyState) }
 
     private fun attach(adapter: RecyclerView.Adapter<*>, columns: Int) {
         if (list.adapter !== adapter) list.adapter = adapter
@@ -135,12 +138,13 @@ class CinePhoneLibrary(
 
     @OptIn(ExperimentalCoroutinesApi::class, kotlinx.coroutines.FlowPreview::class)
     private fun showRows(which: Kind) {
-        list.setPadding(0, 0, 0, list.paddingBottom)
-        rows.submitList(emptyList())
+        // Movies and Series share the rows: the other's go first. Its own stay until there are newer ones.
+        if (rowsOf != which) rows.submitList(emptyList())
+        rowsOf = which
         attach(rows, 1)
         job = scope.launch {
             if (which == Kind.MOVIES) {
-                combine(vm.vodCategories, vm.continueWatching, vm.watchHistoryVod, repository.getRecentlyAddedVod(), repository.getFavoriteVod()) { cats, going, seen, new, fav ->
+                combine(vm.vodCategories, vm.continueWatching, vm.watchHistoryVod, repository.getRecentlyAddedVod(), repository.favoriteMovies()) { cats, going, seen, new, fav ->
                     Movies(cats.map { it.categoryId to it.categoryName }, going, seen.isNotEmpty(), new, fav.take(ROW * 2))
                 }.collectLatest { m ->
                     // A catalog download writes in bursts: once it pauses, not on every one.
@@ -230,7 +234,7 @@ class CinePhoneLibrary(
     }
 
     private fun movies(id: String): Flow<List<VodEntity>> = when {
-        id == FAVORITES -> repository.getFavoriteVod()
+        id == FAVORITES -> repository.favoriteMovies()
         id == WATCHED -> vm.watchHistoryVod
         id == BECAUSE -> combine(vm.watchHistoryVod, repository.getAllVod()) { seen, all -> vm.computeBecauseYouWatchedVod(seen, all) }
         id == NEW -> repository.getRecentlyAddedVod()
@@ -238,7 +242,7 @@ class CinePhoneLibrary(
             val genre = id.removePrefix(GENRE)
             cats.filter { genre in GenreBuckets.bucketsFor(listOf(it.categoryName)) }.flatMap { repository.movieRow(it.categoryId, GENRE_MOST) }.distinctBy { it.streamId }
         }
-        id.startsWith(CATEGORY) -> repository.getVodByCategory(id.removePrefix(CATEGORY))
+        id.startsWith(CATEGORY) -> repository.moviesIn(id.removePrefix(CATEGORY))
         else -> flowOf(emptyList())
     }
 

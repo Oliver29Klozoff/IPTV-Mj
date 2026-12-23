@@ -5,6 +5,7 @@ import android.content.Intent
 import com.iptvapp.R
 import com.iptvapp.data.theme.InterfaceMode
 import com.iptvapp.testing.ScreenRule
+import androidx.recyclerview.widget.RecyclerView
 import com.iptvapp.ui.guide.EpgTimelineActivity
 import com.iptvapp.ui.home.HomeActivity
 import org.junit.Assume.assumeTrue
@@ -82,6 +83,16 @@ object PhoneTour {
 
     private var held: Any? = null
 
+    /** Another provider, with a few channels, movies and series of its own. */
+    private fun RealScreens.others() = kotlinx.coroutines.runBlocking {
+        app.prefs.setShowProviders(true)
+        app.db.mergedChannelDao().upsertAll(listOf("City News 24", "Harbor Sports HD", "Old Movies").mapIndexed { i, n ->
+            com.iptvapp.data.local.entities.MergedChannelEntity(serverIndex = 0, streamId = 900 + i, name = n, streamIcon = if (i == 1) null else provider.logo(n), num = i + 1, serverNickname = "Second", categoryId = "c1", categoryName = "Mixed", isFavorite = i == 0) })
+        app.db.mergedVodDao().upsertAll(listOf("Night Signal", "Paper Moons", "Low Orbit").mapIndexed { i, n ->
+            com.iptvapp.data.local.entities.MergedVodEntity(serverIndex = 0, streamId = 950 + i, name = n, streamIcon = provider.picture("movie${i + 1}"), serverNickname = "Second", categoryId = "m1", categoryName = "Films", rating = "7.$i", containerExtension = "mkv", added = null, isFavorite = i == 1) })
+        settle(10)
+    }
+
     /** Live TV with a channel started from its list. */
     private fun RealScreens.live(): HomeActivity = open(HomeActivity::class.java).also { a ->
         settle(50)
@@ -116,7 +127,15 @@ object PhoneTour {
         "series" to home(HomeActivity.TAB_SERIES),
         "onnow" to home(HomeActivity.TAB_GUIDE),
         "history" to home(HomeActivity.TAB_HISTORY),
-        "providers" to home(HomeActivity.TAB_PROVIDERS),
+        "providers" to { others(); home(HomeActivity.TAB_PROVIDERS)().also { a -> a.findViewById<RecyclerView>(R.id.rvCategories).getChildAt(1)?.performClick(); settle(20)
+            a.findViewById<RecyclerView>(R.id.rvCategories).getChildAt(0)?.performClick(); settle(30) } },
+        "providermovies" to { others(); home(HomeActivity.TAB_PROVIDERS)().also { a -> a.findViewById<android.view.View>(R.id.btnProvidersModeMovies).performClick(); settle(20)
+            a.findViewById<RecyclerView>(R.id.rvCategories).getChildAt(1)?.performClick(); settle(20); a.findViewById<RecyclerView>(R.id.rvCategories).getChildAt(0)?.performClick(); settle(30) } },
+        "nothing" to { app.db.openHelper.writableDatabase.run { listOf("channels", "vod_streams", "series", "epg_entries", "recordings", "episode_watched", "categories").forEach { execSQL("DELETE FROM $it") } }
+            open(HomeActivity::class.java).also { settle(50) } },
+        "noart" to { app.db.openHelper.writableDatabase.run { execSQL("UPDATE vod_streams SET streamIcon = NULL, watchedMs = 0"); execSQL("UPDATE series SET cover = NULL"); execSQL("UPDATE channels SET streamIcon = NULL"); execSQL("DELETE FROM episode_watched") }
+            provider.stop()
+            open(HomeActivity::class.java).also { settle(50) } },
         "guide" to page(EpgTimelineActivity::class.java),
         "playing" to { live().also { settle(20) } },
         "dock" to { live().also { a -> a.findViewById<CineNavBar>(R.id.cineNav)?.onPick?.invoke(CineNavBar.Place.MOVIES); settle(40) } },

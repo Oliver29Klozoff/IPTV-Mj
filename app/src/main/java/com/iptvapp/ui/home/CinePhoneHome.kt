@@ -24,6 +24,7 @@ import com.iptvapp.databinding.ActivityHomeBinding
 import com.iptvapp.ui.cinematic.CineArt
 import com.iptvapp.ui.cinematic.CineChannelRow
 import com.iptvapp.ui.cinematic.CineNavBar
+import com.iptvapp.ui.cinematic.CinePhone
 import com.iptvapp.ui.cinematic.CinePhoneLibrary
 import com.iptvapp.ui.cinematic.CinePhoneMore
 import com.iptvapp.ui.cinematic.CineRows
@@ -72,6 +73,9 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         fun cardMenu(card: HomeCard)
         fun pick(id: String)
         fun pickCategory(row: LiveCategoryRow)
+        /** Into a provider's categories or channels, which Back comes out of. */
+        val insideProvider: Boolean
+        fun outOfProvider()
         /** A picture for a program, null for a Kids profile or when there is none. */
         suspend fun art(title: String): CineArt.Art?
         fun moreItems(style: CineStyle): MoreItems
@@ -89,7 +93,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         var libraryTab = TAB_MOVIES
         var startTab = TAB_HOME
         val library = CinePhoneLibrary.State()
-        val scroll = HashMap<String, Parcelable>()
+        val scroll = HashMap<String, android.util.SparseArray<Parcelable>>()
     }
 
     private val state = vm.phoneState
@@ -155,7 +159,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         state.fromMore = fromMore
         if (b.tabLayout.selectedTabPosition != t) b.tabLayout.getTabAt(t)?.select()
         // Already here: back to the top of it, as a second tap on a tab does everywhere.
-        else if (!open) { if (!library.back()) b.rvChannels.smoothScrollToPosition(0) }
+        else if (!open) { if (t == TAB_PROVIDERS && host.insideProvider) host.outOfProvider() else if (!library.back()) b.rvChannels.smoothScrollToPosition(0) }
         else entered(t)
     }
 
@@ -178,8 +182,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
 
     /** Before HomeActivity fills the list for [t]. */
     fun leaving(t: Int) {
-        if (t == TAB_MOVIES || t == TAB_SERIES) library.leave()
-        else b.rvChannels.layoutManager?.onSaveInstanceState()?.let { state.scroll["tab$t"] = it }
+        if (t == TAB_MOVIES || t == TAB_SERIES) library.leave() else keep(t)
     }
 
     /** HomeActivity has put [t]'s list up. */
@@ -192,6 +195,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         b.btnCineCategories!!.visibility = if (t == TAB_LIVE) View.VISIBLE else View.GONE
         (b.rvCategories.layoutParams as ViewGroup.MarginLayoutParams).marginStart = if (t == TAB_LIVE) 0 else dp(16)
         if (t != TAB_FAVORITES) b.genreFilterScroll?.visibility = View.GONE
+        b.swipeRefreshChannels?.isEnabled = t == TAB_FAVORITES
         b.cineRowsBar!!.setExpanded(true, false)
         say(null)
         when (t) {
@@ -200,7 +204,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
             else -> {
                 if (b.rvChannels.layoutManager is androidx.recyclerview.widget.GridLayoutManager) b.rvChannels.layoutManager = LinearLayoutManager(a)
                 b.rvChannels.adapter?.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
-                state.scroll["tab$t"]?.let { b.rvChannels.layoutManager?.onRestoreInstanceState(it) }
+                state.scroll["tab$t"]?.let(b.rvChannels::restoreHierarchyState)
             }
         }
         titles()
@@ -211,14 +215,18 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
     }
 
     fun keepPlace() {
-        if (tab == TAB_MOVIES || tab == TAB_SERIES) library.keepScroll()
-        else b.rvChannels.layoutManager?.onSaveInstanceState()?.let { state.scroll["tab$tab"] = it }
+        if (tab == TAB_MOVIES || tab == TAB_SERIES) library.keepScroll() else keep(tab)
+    }
+
+    private fun keep(t: Int) {
+        if (b.rvChannels.childCount > 0) state.scroll["tab$t"] = android.util.SparseArray<Parcelable>().also(b.rvChannels::saveHierarchyState)
     }
 
     /** True: Back was used here. False: it leaves Home. */
     fun back(): Boolean {
         if (state.more) { closeMore(); entered(tab); return true }
         if (library.back()) return true
+        if (tab == TAB_PROVIDERS && host.insideProvider) { host.outOfProvider(); return true }
         if (state.fromMore) { openMore(); return true }
         if (tab != state.startTab) { select(state.startTab); return true }
         return false
@@ -247,7 +255,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
                 contentDescription = text
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val back = !state.more && (open != null || tab == TAB_HISTORY || tab == TAB_GUIDE || state.fromMore)
+        val back = !state.more && (open != null || tab == TAB_HISTORY || tab == TAB_GUIDE || state.fromMore || tab == TAB_PROVIDERS && host.insideProvider)
         b.btnCineBack!!.visibility = if (back) View.VISIBLE else View.GONE
         row.setPaddingRelative(if (back) 0 else dp(16), 0, 0, 0)
         when {
@@ -369,7 +377,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
     }
 
     /** A new player was made (this screen came back). */
-    fun playerMade() { showing = null; placePlayer() }
+    fun playerMade() { showing = stage; placePlayer() }
 
     /** What is on [host]'s channel now, for the stage and the small player. */
     fun refreshAiring() {
@@ -527,8 +535,9 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
     /** A list that stays empty says so, and what to do about it. Movies and Series say it themselves. */
     private fun watchEmpty() {
         if (tab == TAB_HOME || tab == TAB_MOVIES || tab == TAB_SERIES) return
+        if (tab == TAB_PROVIDERS && host.insideProvider != (b.btnCineBack!!.visibility == View.VISIBLE) && !state.more && !state.fromMore) b.cineTitles!!.post { titles() }
         if (tab == TAB_CATEGORIES || tab == TAB_PROVIDERS) b.cineCategoryRow!!.let { row ->
-            val shown = if ((b.rvCategories.adapter?.itemCount ?: 0) > 0) View.VISIBLE else View.GONE
+            val shown = if ((b.rvCategories.adapter?.itemCount ?: 0) > 0 && b.rvCategories.visibility == View.VISIBLE) View.VISIBLE else View.GONE
             if (row.visibility != shown) row.post { row.visibility = shown }
         }
         val count = b.rvChannels.adapter?.itemCount ?: 0
@@ -576,6 +585,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = shadeTop()
         })
         b.rvChannels.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> shadeTop(); watchEmpty() }
+        CinePhone.keepClear(b.root)
         // Pulling down refreshes only Favorites, as in Classic; elsewhere it is just the end of the list.
         b.swipeRefreshChannels?.setProgressBackgroundColorSchemeColor(0xFF2A3135.toInt())
         quietly { hasFavorites = vm.hasFavorites() }

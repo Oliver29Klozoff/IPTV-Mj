@@ -31,6 +31,13 @@ object CinePhone {
     /** [context]'s screen was built for a phone in Cinematic. */
     fun on(context: Context): Boolean = AccessibilityContextWrapper.isCinePhone(context)
 
+    /** A turned phone's camera is at one side: [root]'s content starts beside it, on its own background. */
+    fun keepClear(root: android.view.View) = androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+        val cut = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+        if (v.paddingLeft != cut.left || v.paddingRight != cut.right) v.setPadding(cut.left, 0, cut.right, 0)
+        insets
+    }
+
     private var made: Pair<java.lang.ref.WeakReference<Context>, CineStyle>? = null
 
     /** The profile's colours for [context]'s screen; the same one again until they change (rows ask often). */

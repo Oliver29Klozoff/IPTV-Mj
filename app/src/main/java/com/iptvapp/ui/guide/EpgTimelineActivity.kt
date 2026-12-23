@@ -235,6 +235,7 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
     private fun setupPhone() {
         val nav = binding.cineNav ?: return
         nav.current = com.iptvapp.ui.cinematic.CineNavBar.Place.GUIDE
+        com.iptvapp.ui.cinematic.CinePhone.keepClear(binding.root)
         // Opened from a channel full screen, the way out is back to it.
         if (callingActivity?.className == com.iptvapp.ui.player.PlayerActivity::class.java.name) nav.visibility = View.GONE
         if (!prefs.showMoviesNow() && !prefs.showSeriesNow()) nav.show(com.iptvapp.ui.cinematic.CineNavBar.Place.MOVIES, false)

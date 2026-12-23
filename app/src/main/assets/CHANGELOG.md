@@ -1,5 +1,19 @@
 # IPTV App - Changelog
 
+## v8.64
+
+Cinematic, made for phones.
+
+On a phone, Cinematic used to be new colors around the old screen. Now every screen is laid out for it. Classic, TVs and car boxes stay as they are. Turn it on in Personalize MKTV > Look & Feel > Interface.
+
+- **One bar along the bottom:** Home, Live TV, Guide, Movies and More. Everything else MKTV has is under More. On its side, the phone has the bar down the left.
+- **Home** opens on what you were watching, with its picture across the top and one tap to resume. Your favorite channels are right under it. Nothing plays by itself.
+- **Live TV** has a large picture on top with what's on, what's next and Watch live, and your channels under it. Tap one to watch it there, twice for full screen. Look around MKTV and it follows you in a small player; the X stops it.
+- **Guide** shows the program's picture and details above the channels, and they move out of the way as you scroll. A channel you have on keeps playing on top.
+- **Movies and Series** start with a featured title and rows of posters. Tap a row's name or All categories to see everything in it. Movie and series pages open with their picture, and every button is in sight.
+- **Favorites, Recordings, Movie Channels, My Channels and Search** show channel logos, posters and how far along things are.
+- **Settings, help, dialogs and the player** match. Held upright, the player has its buttons on a line of their own.
+
 ## v8.63
 
 Skip the intro, and go on when the credits start.

@@ -2671,6 +2671,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 combinedFavoriteAdapter.setCurrentlyPlayingId(currentMiniCombinedFavoriteId)
             }
             val url = viewModel.getLiveStreamUrl(channel.streamId)
+            // MKTV may have found out meanwhile that it is to open on Live TV: then it plays.
+            val quiet = quiet && !phoneStartsLive
+            if (!quiet) miniWanted = true
             currentMiniUrl = url
             currentMiniTitle = channel.name
             currentMiniStreamId = channel.streamId
@@ -3137,6 +3140,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         binding.btnCollapsePip?.setOnClickListener { togglePipMode() }
         liveChannelAdapter.airProgressFor = viewModel::airProgress
         combinedFavoriteAdapter.airProgressFor = viewModel::airProgress
+        mergedChannelAdapter.airProgressFor = viewModel::airProgress
         binding.root.findViewById<android.widget.TextView?>(R.id.btnPipRestore)
             ?.setOnClickListener { togglePipMode() }
         setupPipCornerDragResize()
@@ -5005,6 +5009,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         miniPlayJob = lifecycleScope.launch {
             try {
                 val url = viewModel.getMergedLiveStreamUrl(channel.serverIndex, channel.streamId)
+                val quiet = quiet && !phoneStartsLive
+                if (!quiet) miniWanted = true
                 android.util.Log.d("MergedChannels", "playMergedChannel: serverIndex=${channel.serverIndex} streamId=${channel.streamId} resolvedUrl=${com.iptvapp.util.LogSanitizer.redactCredentials(url)}")
                 val title = "${channel.name} · ${channel.serverNickname}"
                 // streamId = -1: no DB-backed identity for this channel (it lives only in the
@@ -5595,7 +5601,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     /** Back from full screen: that channel carries on small, wherever the viewer was. */
     private fun backFromFullScreen(result: androidx.activity.result.ActivityResult) {
         val data = result.data
-        if (result.resultCode != Activity.RESULT_OK || data == null) return
+        if (!openedLive || result.resultCode != Activity.RESULT_OK || data == null) return
         val server = data.getIntExtra("server_index", -1)
         val merged = data.getIntExtra("merged_stream_id", -1)
         val id = data.getIntExtra("stream_id", -1)
@@ -5620,6 +5626,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         miniPlayer?.prepare()
         miniPlayer?.playWhenReady = true
     }
+
+    /** What openPlayer last opened was a live channel, not a replay. */
+    private var openedLive = false
 
     private var guideOver = false
 
@@ -5696,6 +5705,12 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 }
             }.show()
         }
+        override val insideProvider: Boolean get() = binding.rvCategories.visibility != View.VISIBLE || when (providersMode) {
+            ProvidersMode.LIVE -> viewModel.selectedMergedServerIndex != null
+            ProvidersMode.MOVIES -> viewModel.selectedMergedVodServerIndex != null
+            ProvidersMode.SERIES -> viewModel.selectedMergedSeriesServerIndex != null
+        }
+        override fun outOfProvider() = stepBackProvidersOneLevel()
         override fun pickCategory(row: LiveCategoryRow) {
             viewModel.selectCombinedCategory(row)
             liveCategoryAdapter.setSelectedId(row.id)
@@ -5722,7 +5737,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 watch = listOfNotNull(
                     tile("tab:$TAB_FAVORITES", R.string.cp_favorites, R.drawable.ic_cp_star),
                     if (p?.isHidden(TAB_SERIES) == true) null else tile("tab:$TAB_SERIES", R.string.cp_series, R.drawable.ic_cp_series),
-                    tile("recordings", R.string.cp_recordings, R.drawable.ic_cp_record),
+                    if (kids) null else tile("recordings", R.string.cp_recordings, R.drawable.ic_cp_record),
                     if (p?.isHidden(TAB_HISTORY) == true) null else tile("tab:$TAB_HISTORY", R.string.cp_history, R.drawable.ic_cp_history),
                     tile("moviechannels", R.string.cp_movie_channels, R.drawable.ic_cp_reel),
                     tile("mychannels", R.string.cp_my_channels, R.drawable.ic_cp_mychannels),
@@ -5738,7 +5753,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     if (household) line("profiles", R.string.cine_profiles, null, R.drawable.ic_cp_person) else null,
                     if (kids) null else line("personalize", R.string.cp_personalize, R.string.cp_personalize_detail, R.drawable.ic_cp_look),
                     if (kids) null else line("settings", R.string.cine_settings, R.string.cp_settings_detail, R.drawable.ic_cp_settings),
-                    line("help", R.string.cp_help, R.string.cp_help_detail, R.drawable.ic_settings_help)),
+                    if (kids) null else line("help", R.string.cp_help, R.string.cp_help_detail, R.drawable.ic_settings_help)),
                 status = {
                     val active = prefs.getExtraServersWithNick().getOrNull(prefs.activeServerIndex.first())
                     val name = active?.let { it.getOrElse(3) { "" }.ifEmpty { it.getOrElse(1) { "" } } } ?: prefs.serverNickname.first().ifEmpty { prefs.credentials.first().username }
@@ -5798,13 +5813,16 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             return
         }
         tabPositionBeforePlayer = binding.tabLayout.selectedTabPosition
+        openedLive = !isVod && catchupDurationMin == 0
+        // A phone in Cinematic often has nothing playing here: then there is no stream to let go of first.
+        val letGo = phone == null || miniPlayer?.playbackState.let { it != null && it != Player.STATE_IDLE }
         // Stop + clear the mini player so the server releases the stream slot
         // before PlayerActivity claims it — prevents concurrent-stream rejections.
         miniPlayer?.stop()
         miniPlayer?.clearMediaItems()
         openPlayerJob?.cancel()
         openPlayerJob = lifecycleScope.launch {
-            delay(1200)
+            if (letGo) delay(1200)
             playerLauncher.launch(Intent(this@HomeActivity, PlayerActivity::class.java).apply {
                 putExtra("stream_url", url)
                 putExtra("stream_title", title)

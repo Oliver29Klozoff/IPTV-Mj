@@ -62,6 +62,9 @@ class CineRows(
     private val upright get() = ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
 
     private val pool = RecyclerView.RecycledViewPool()
+
+    init { if (phone) stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY }
+
     private var list: RecyclerView? = null
     var style: CineStyle? = null
         private set
@@ -180,7 +183,11 @@ class CineRows(
 
     private fun bindHero(s: CineStyle, h: ItemCineHeroBinding, hero: CineHomeModel.Hero) {
         // A phone: the picture is most of the screen, with the words at its foot.
-        if (phone) h.root.minimumHeight = (ctx.resources.displayMetrics.heightPixels * (if (upright) 0.54f else 0.66f)).toInt()
+        // With none to show there is no empty space kept for it.
+        if (phone) {
+            val pictured = (hero.kind == CineHomeModel.HeroKind.RESUME || hero.kind == CineHomeModel.HeroKind.FEATURED) && hero.card?.let { SearchHitUi.imageOf(it.hit) }.isNullOrBlank().not()
+            h.root.minimumHeight = (ctx.resources.displayMetrics.heightPixels * (if (!upright) 0.66f else if (pictured) 0.54f else 0.38f)).toInt()
+        }
         if (ownPicture) heroPicture(s, h, hero)
         h.cineHeroKicker.setTextColor(s.accent.start)
         h.cineHeroTitle.setTextColor(s.text)
