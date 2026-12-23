@@ -241,8 +241,18 @@ class WatchStore(private val db: IptvDatabase, val owner: WatchOwner) {
                 }
                 val rows = rowsOf(key, accounts)
                 // An episode has no row until it is started; a movie without one isn't in the catalog.
-                val stale = if (key.kind == WatchKind.EPISODE) -1 in slotsOf(key, accounts) && !s.blank && rows.none { it.watchedMs == s.place && it.watchedAt == s.markedWatchedAt }
-                    else rows.any { it.watchedMs != s.place } || (s.hidden && -1 in slotsOf(key, accounts) && dao.movieRow(key.id)?.hidden == false)
+                val main = -1 in slotsOf(key, accounts)
+                val stale = when {
+                    // Cleared while another profile was in: the old place is still in the row.
+                    key.kind == WatchKind.EPISODE && s.blank -> rows.isNotEmpty()
+                    key.kind == WatchKind.EPISODE -> main && rows.none { it.watchedMs == s.place && it.watchedAt == s.markedWatchedAt }
+                    rows.any { it.watchedMs != s.place } -> true
+                    !main -> false
+                    s.hidden -> dao.movieRow(key.id)?.hidden == false
+                    // Watched again since the row was hidden. One the automatic clean-up put away has
+                    // no viewing after it, and stays away.
+                    else -> s.stamp > 0L && dao.movieRow(key.id)?.hidden == true && minOf(s.stamp, owner.now()) > (dao.movieSeenAt(key.id) ?: 0L)
+                }
                 if (stale) show(profile, key, s, accounts)
             }
         }
