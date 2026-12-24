@@ -72,7 +72,7 @@ object GameAlerts {
                 return
             }
             val preferred = SportsFinder.decodePreferred(prefs.sportsPreferredNetworks.first())
-            val games = SportsFinder.find(db, AHEAD_HOURS, preferred)
+            val games = SportsFinder.find(db, AHEAD_HOURS, preferred, profileId = prefs.activeProfileId.first())
             val now = System.currentTimeMillis()
             for (p in plan(games, teams, sent(app), now)) {
                 val request = OneTimeWorkRequestBuilder<com.iptvapp.worker.GameAlertWorker>()
@@ -98,7 +98,7 @@ object GameAlerts {
         if (!prefs.gameAlerts.first() || key in sent(app)) return
         if (!canNotify(app)) return
         val preferred = SportsFinder.decodePreferred(prefs.sportsPreferredNetworks.first())
-        val game = SportsFinder.find(db, AHEAD_HOURS, preferred).firstOrNull { keyOf(it) == key } ?: return
+        val game = SportsFinder.find(db, AHEAD_HOURS, preferred, profileId = prefs.activeProfileId.first()).firstOrNull { keyOf(it) == key } ?: return
         // A team removed since this was scheduled no longer gets alerts.
         val teams = SportsMode.parseTeams(prefs.favoriteTeams.first())
         if (teams.none { SportsMode.titleHasTeam(game.title, it) }) return

@@ -101,8 +101,10 @@ object SportsFinder {
         preferredNetworks: Map<String, String> = emptyMap(),
         /** League to today's team names (LiveScores.teams), for titles that only name the teams. */
         teams: Map<String, Set<String>> = emptyMap(),
+        /** Whose channels' records decide which copy of a game's channel is offered. */
+        profileId: String = com.iptvapp.data.profile.Profile.PRIMARY_ID,
     ): List<Game> = try {
-        findInternal(db, aheadHours, preferredNetworks, teams)
+        findInternal(db, aheadHours, preferredNetworks, teams, profileId)
     } catch (e: Exception) {
         android.util.Log.w("SportsFinder", "failed: ${e.message}")
         emptyList()
@@ -155,7 +157,7 @@ object SportsFinder {
         map.entries.filter { it.key.isNotBlank() && it.value.isNotBlank() }
             .joinToString("\n") { "${it.key.trim()}\t${it.value.trim()}" }
 
-    private suspend fun findInternal(db: IptvDatabase, aheadHours: Int, preferredNetworks: Map<String, String>, teams: Map<String, Set<String>>): List<Game> {
+    private suspend fun findInternal(db: IptvDatabase, aheadHours: Int, preferredNetworks: Map<String, String>, teams: Map<String, Set<String>>, profileId: String): List<Game> {
         val nowMs = System.currentTimeMillis()
         val untilMs = nowMs + aheadHours * 3_600_000L
         data class Airing(val league: String, val title: String, val startMs: Long, var stopMs: Long, val channels: MutableList<Channel>)
@@ -181,7 +183,7 @@ object SportsFinder {
             }
         }
         val order = LEAGUES.map { it.first }
-        val scores = feedScores(db, channelCache.values.filterNotNull(), nowMs)
+        val scores = feedScores(db, profileId, channelCache.values.filterNotNull(), nowMs)
         return airings.values.map { a ->
             val ranked = rankFeeds(a.league, a.channels.map { it.copy(score = scores[it.serverIndex to it.streamId]) }, preferredNetworks)
             Game(a.league, a.title, a.startMs, a.stopMs, ranked.first(), a.channels.size - 1, ranked)
@@ -216,11 +218,11 @@ object SportsFinder {
     }
 
     /** Feed scores for the channels carrying games, looked up a provider at a time. */
-    private suspend fun feedScores(db: IptvDatabase, channels: List<Channel>, nowMs: Long): Map<Pair<Int, Int>, Int> {
+    private suspend fun feedScores(db: IptvDatabase, profileId: String, channels: List<Channel>, nowMs: Long): Map<Pair<Int, Int>, Int> {
         val out = HashMap<Pair<Int, Int>, Int>()
         channels.groupBy { it.serverIndex }.forEach { (server, list) ->
             list.map { it.streamId }.distinct().chunked(500).forEach { ids ->
-                db.feedStatsDao().getForServer(server, ids).forEach { out[server to it.streamId] = FeedScore.score(it, nowMs) }
+                db.feedStatsDao().getForServer(profileId, server, ids).forEach { out[server to it.streamId] = FeedScore.score(it, nowMs) }
             }
         }
         return out

@@ -24,6 +24,9 @@ class SteadyPlay(private val steadyMs: Long = STEADY_MS) {
         sinceMs = -1L
     }
 
+    /** It has played steadily since it last broke: told while it isn't playing just now. */
+    fun wasSteady(): Boolean = playedMs >= steadyMs
+
     /** It broke. True when it had been playing steadily: new trouble, so its attempts start over. */
     fun onTrouble(nowMs: Long): Boolean {
         onNotReady(nowMs)

@@ -106,11 +106,11 @@ class SportsActivity : com.iptvapp.ui.MktvActivity() {
                     // scores (and any games only today's team names reveal).
                     val held = LiveScores.cached()
                     val heldTeams = LiveScores.teams(held)
-                    var games = withContext(Dispatchers.IO) { SportsFinder.find(db, preferredNetworks = preferred, teams = heldTeams) }
+                    var games = withContext(Dispatchers.IO) { SportsFinder.find(db, preferredNetworks = preferred, teams = heldTeams, profileId = prefs.activeProfileIdNow()) }
                     show(games, held, accent.start)
                     val fresh = withContext(Dispatchers.IO) { LiveScores.events() }
                     val freshTeams = LiveScores.teams(fresh)
-                    if (freshTeams != heldTeams) games = withContext(Dispatchers.IO) { SportsFinder.find(db, preferredNetworks = preferred, teams = freshTeams) }
+                    if (freshTeams != heldTeams) games = withContext(Dispatchers.IO) { SportsFinder.find(db, preferredNetworks = preferred, teams = freshTeams, profileId = prefs.activeProfileIdNow()) }
                     show(games, fresh, accent.start)
                 }
             }

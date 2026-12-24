@@ -44,6 +44,9 @@ abstract class OnFakeTv {
     }
 
     /** How far the device's clock has got away from the computer's: the measurements are off by that much. */
+    /** Set up before the player opens. */
+    protected open fun prepare(r: RealScreens) {}
+
     protected fun skewMs() = (at() - clockAt) - (System.nanoTime() - nanoAt) / 1_000_000
     private var clockAt = 0L
     private var nanoAt = 0L
@@ -90,8 +93,10 @@ abstract class OnFakeTv {
     protected fun start(name: String, minutes: Int, format: String, tv: (RealScreens) -> FakeTv): Started = start(name, minutes, format, InterfaceMode.CLASSIC, tv)
 
     protected fun start(name: String, minutes: Int, format: String, mode: InterfaceMode, tv: (RealScreens) -> FakeTv): Started {
+        real?.close()
         val r = real(mode, minutes, format)
         val show = tv(r)
+        prepare(r)
         val a = screens.track(Robolectric.buildActivity(PlayerActivity::class.java, Intent(r.app, PlayerActivity::class.java)
             .putExtra("stream_url", r.provider.address + "/live/someone/nothing/100.$format").putExtra("stream_title", "First").putExtra("stream_id", 100))).setup().visible().get()
         before = System.nanoTime()

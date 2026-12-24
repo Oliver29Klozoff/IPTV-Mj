@@ -192,6 +192,7 @@ object ChannelSourcesDialog {
                 Toast.makeText(activity, "Couldn't load this copy", Toast.LENGTH_SHORT).show()
                 return@launch
             }
+            ChosenSource.chosen(feed.serverIndex, feed.streamId)
             if (feed.serverIndex == -1) open.open(url, feed.name, feed.streamId, -1, -1)
             else open.open(
                 url,

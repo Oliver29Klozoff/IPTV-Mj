@@ -438,8 +438,9 @@ data class EpgTitleRow(
 // provider, 0..N-1 an extra one, and streamId is that provider's own id, so two panels reusing a
 // number never share a row (channel_reliability is keyed on the bare primary id and cannot tell
 // them apart). Fed from every live channel start, stall and failure, and read when a channel needs
-// a backup copy. See com.iptvapp.util.FeedScore for how a row becomes a score.
-@Entity(tableName = "feed_stats", primaryKeys = ["serverIndex", "streamId"])
+// a backup copy. See com.iptvapp.util.FeedScore for how a row becomes a score, and how it fades.
+// Each profile has its own (profileId, since v8.68). Only numbers: never an address or a login.
+@Entity(tableName = "feed_stats", primaryKeys = ["profileId", "serverIndex", "streamId"])
 data class FeedStatsEntity(
     val serverIndex: Int,
     val streamId: Int,
@@ -452,7 +453,8 @@ data class FeedStatsEntity(
     /** Minutes of watching behind stallsPerHour, capped so old history fades. */
     val watchedMinutes: Float = 0f,
     val lastFailureAt: Long = 0L,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val profileId: String = com.iptvapp.data.profile.Profile.PRIMARY_ID,
 )
 
 // Watch stats (v7.75): live viewing per local day and channel, for the Watch stats screen. Fed from

@@ -243,6 +243,8 @@ class TimeshiftLoop(
         fun onReady(playlist: java.io.File) {}
         fun onGrew() {}
         fun onNeedDirect() {}
+        /** The provider couldn't be read, [inARow] times by now. 0: it can again. Another try follows, or [onGiveUp]. */
+        fun onTrouble(inARow: Int) {}
         /** Just before [onNeedDirect]: the channel's list, which the player would otherwise ask for again. */
         fun onPlaylistSeen(url: String, finalUrl: String, text: String) {}
         fun onContinuityLost() {}
@@ -300,7 +302,7 @@ class TimeshiftLoop(
                                     else -> {
                                         if (step == Step.NeedDirect && text != null) listener.onPlaylistSeen(url, finalUrl, text)
                                         if (!dispatch(step)) return
-                                        if (hls.started) failures = 0
+                                        if (hls.started) { if (failures > 0) listener.onTrouble(0); failures = 0 }
                                         if (!closed) sleeper.sleep(POLL_MS)
                                     }
                                 }
@@ -395,6 +397,7 @@ class TimeshiftLoop(
                         }
                         continue
                     }
+                    if (failures > 0) listener.onTrouble(0)
                     failures = 0
                     lastGoodReadMs = cutterClock()
                     // A full disk or a deleted cache directory throws from the file write.
@@ -441,6 +444,7 @@ class TimeshiftLoop(
     /** @return false when the loop must stop. Increments nothing; the caller counts [failures]. */
     private fun failOnce(failures: Int): Boolean {
         val next = failures + 1
+        if (!closed) listener.onTrouble(next)
         if (next >= MAX_FAILURES) {
             listener.onGiveUp()
             return false

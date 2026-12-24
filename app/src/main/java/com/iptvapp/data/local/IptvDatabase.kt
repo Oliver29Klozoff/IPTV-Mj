@@ -44,7 +44,7 @@ import com.iptvapp.data.local.entities.*
         WatchLogEntity::class,
         com.iptvapp.data.watch.WatchStateEntity::class
     ],
-    version = 52,
+    version = 53,
     exportSchema = true
 )
 abstract class IptvDatabase : RoomDatabase() {
@@ -704,6 +704,18 @@ abstract class IptvDatabase : RoomDatabase() {
             }
         }
 
+        // Each profile's own feed scores. What there was goes to the first profile; the table is made
+        // again because a primary key can't be changed.
+        val MIGRATION_52_53 = object : Migration(52, 53) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `feed_stats_new` (`serverIndex` INTEGER NOT NULL, `streamId` INTEGER NOT NULL, `outcomes` TEXT NOT NULL, `tuneMs` INTEGER NOT NULL, `stallsPerHour` REAL NOT NULL, `watchedMinutes` REAL NOT NULL, `lastFailureAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `profileId` TEXT NOT NULL, PRIMARY KEY(`profileId`, `serverIndex`, `streamId`))")
+                db.execSQL("INSERT INTO feed_stats_new (serverIndex, streamId, outcomes, tuneMs, stallsPerHour, watchedMinutes, lastFailureAt, updatedAt, profileId) " +
+                    "SELECT serverIndex, streamId, outcomes, tuneMs, stallsPerHour, watchedMinutes, lastFailureAt, updatedAt, '${com.iptvapp.data.profile.Profile.PRIMARY_ID}' FROM feed_stats")
+                db.execSQL("DROP TABLE feed_stats")
+                db.execSQL("ALTER TABLE feed_stats_new RENAME TO feed_stats")
+            }
+        }
+
         // Watch progress that linked devices can agree on (data/watch). Only adds a table: progress
         // stays where it was and is read as "unstamped" until each title is next watched.
         val MIGRATION_51_52 = object : Migration(51, 52) {
@@ -746,7 +758,7 @@ abstract class IptvDatabase : RoomDatabase() {
             MIGRATION_46_47,
             MIGRATION_47_48,
             MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51,
-            MIGRATION_51_52
+            MIGRATION_51_52, MIGRATION_52_53
         )
     }
 }

@@ -1321,8 +1321,10 @@ class HomeViewModel @Inject constructor(
     private val _channelHealth = MutableStateFlow<Map<Int, Boolean?>>(emptyMap())
     val channelHealth: StateFlow<Map<Int, Boolean?>> = _channelHealth
 
-    suspend fun recordChannelOutcome(streamId: Int, success: Boolean) =
+    suspend fun recordChannelOutcome(streamId: Int, success: Boolean) {
         repository.recordChannelOutcome(streamId, success)
+        repository.recordFeedStart(-1, streamId, success, 0L, log = false)
+    }
 
     suspend fun getReliabilityLabel(streamId: Int): String? =
         repository.getReliabilityLabel(streamId)
@@ -2883,8 +2885,8 @@ class HomeViewModel @Inject constructor(
     suspend fun findMoreReliableCopy(streamId: Int) = repository.findMoreReliableCopy(streamId)
 
     // Live-playback failover — see XtreamRepository.findFailoverChannel kdoc.
-    suspend fun findFailoverChannel(name: String, excludeServerIndex: Int, protectRecordings: Boolean = false) =
-        repository.findFailoverChannel(name, excludeServerIndex, protectRecordings)
+    suspend fun findFailoverChannel(name: String, excludeServerIndex: Int, protectRecordings: Boolean = false, tried: Set<Pair<Int, Int>> = emptySet()) =
+        repository.findFailoverChannel(name, excludeServerIndex, protectRecordings, tried)
 
     suspend fun backupTargetAllowed(target: Int, from: Int) = repository.backupTargetAllowed(target, from, fresh = true)
 

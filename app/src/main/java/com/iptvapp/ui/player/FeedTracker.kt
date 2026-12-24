@@ -10,7 +10,10 @@ import com.iptvapp.util.StallMonitor
  * Plain state and timestamps only, so it can be tested without a player. PlayerActivity feeds
  * it player states and routes [Report]s to XtreamRepository.
  */
-class FeedTracker(private val monitor: StallMonitor = StallMonitor()) {
+class FeedTracker(
+    private val monitor: StallMonitor = StallMonitor(),
+    private val line: com.iptvapp.util.LineTrouble = com.iptvapp.util.LineTrouble(),
+) {
 
     /** serverIndex -1 is the primary provider. streamId is that provider's own id. */
     data class Key(val serverIndex: Int, val streamId: Int)
@@ -80,7 +83,31 @@ class FeedTracker(private val monitor: StallMonitor = StallMonitor()) {
         buffering = true
         pausePlaying(nowMs)
         if (!countable) return false
-        return monitor.onStall(nowMs)
+        return stalled(nowMs)
+    }
+
+    /**
+     * The picture stands still while the player says it is playing: a stall like any other, for the
+     * viewer and for this copy's record. The reconnect that follows isn't counted as another one.
+     */
+    fun onFrozen(nowMs: Long, countable: Boolean = true): Boolean {
+        if (key == null || !started || buffering) return false
+        buffering = true
+        pausePlaying(nowMs)
+        return countable && stalled(nowMs)
+    }
+
+    /** Where the last stall came from, going by the other channels (see LineTrouble). */
+    var lastStall = com.iptvapp.util.LineTrouble.Where.SOURCE
+        private set
+
+    private fun stalled(nowMs: Long): Boolean {
+        val k = key ?: return false
+        if (monitor.settling(nowMs)) return false
+        lastStall = line.stalled(k.serverIndex, k.streamId, nowMs)
+        val enough = monitor.onStall(nowMs, scored = lastStall == com.iptvapp.util.LineTrouble.Where.SOURCE)
+        // With the whole line stalling, another copy would only stall too.
+        return enough && lastStall != com.iptvapp.util.LineTrouble.Where.LINE
     }
 
     /** Paused, stopped or in the background: not watching, so not counted. */
@@ -115,6 +142,7 @@ class FeedTracker(private val monitor: StallMonitor = StallMonitor()) {
         if (running > 0L && !buffering) playingSince = nowMs
         val minutes = playedMs / 60_000f
         val stalls = monitor.drainStalls()
+        if (stalls == 0 && playedMs >= com.iptvapp.util.LineTrouble.WELL_MS) line.playsWell()
         playedMs = 0L
         if (minutes <= 0f && stalls == 0) return emptyList()
         return listOf(Report.Watched(k, minutes, stalls))

@@ -96,6 +96,7 @@ class ProfileSwitcher @Inject constructor(
         lock.withLock {
             snapshotFile(profileId).delete()
             repository.watch.forgetProfile(profileId)
+            repository.forgetFeedScores(profileId)
         }
     }
 

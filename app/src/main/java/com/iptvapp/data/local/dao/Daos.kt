@@ -1425,19 +1425,27 @@ interface EpgDiffAlertDao {
 }
 @Dao
 interface FeedStatsDao {
-    @Query("SELECT * FROM feed_stats WHERE serverIndex = :serverIndex AND streamId = :streamId")
-    suspend fun get(serverIndex: Int, streamId: Int): FeedStatsEntity?
+    @Query("SELECT * FROM feed_stats WHERE profileId = :profileId AND serverIndex = :serverIndex AND streamId = :streamId")
+    suspend fun get(profileId: String, serverIndex: Int, streamId: Int): FeedStatsEntity?
 
     // Callers pass a handful of failover candidates, never a whole catalog.
-    @Query("SELECT * FROM feed_stats WHERE serverIndex = :serverIndex AND streamId IN (:streamIds)")
-    suspend fun getForServer(serverIndex: Int, streamIds: List<Int>): List<FeedStatsEntity>
+    @Query("SELECT * FROM feed_stats WHERE profileId = :profileId AND serverIndex = :serverIndex AND streamId IN (:streamIds)")
+    suspend fun getForServer(profileId: String, serverIndex: Int, streamIds: List<Int>): List<FeedStatsEntity>
 
     @Upsert
     suspend fun upsert(entity: FeedStatsEntity)
 
     // Only channels actually watched have rows, so one provider's list stays small.
-    @Query("SELECT * FROM feed_stats WHERE serverIndex = :serverIndex")
-    suspend fun getAllForServer(serverIndex: Int): List<FeedStatsEntity>
+    @Query("SELECT * FROM feed_stats WHERE profileId = :profileId AND serverIndex = :serverIndex")
+    suspend fun getAllForServer(profileId: String, serverIndex: Int): List<FeedStatsEntity>
+
+    /** What is so old that it says nothing any more, and all but the [keep] newest of each profile. */
+    @Query("DELETE FROM feed_stats WHERE updatedAt < :before OR (profileId = :profileId AND rowid NOT IN " +
+        "(SELECT rowid FROM feed_stats WHERE profileId = :profileId ORDER BY updatedAt DESC LIMIT :keep))")
+    suspend fun prune(profileId: String, before: Long, keep: Int)
+
+    @Query("DELETE FROM feed_stats WHERE profileId = :profileId")
+    suspend fun deleteProfile(profileId: String)
 
     // Removing an extra provider: drop its rows and move later providers down one, through the same
     // two-pass offset as MergedChannelDao.decrementServerIndicesAfter, since stream ids repeat across
