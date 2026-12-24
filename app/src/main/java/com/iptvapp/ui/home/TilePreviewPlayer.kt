@@ -49,6 +49,7 @@ object TilePreviewPlayer {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
         }
+        com.iptvapp.ui.player.StreamSlot.watch(p)
         player = p
         return p
     }
@@ -150,7 +151,7 @@ object TilePreviewPlayer {
      * (releaseIfHolding covers that), available for a process-level cleanup if ever needed. */
     fun releaseAll() {
         stopActive()
-        player?.release()
+        com.iptvapp.ui.player.StreamSlot.release(player)
         player = null
     }
 }

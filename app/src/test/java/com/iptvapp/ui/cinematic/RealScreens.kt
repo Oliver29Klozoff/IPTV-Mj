@@ -40,6 +40,8 @@ class RealScreens(private val screens: ScreenRule, private val mode: InterfaceMo
             com.google.firebase.FirebaseApp.initializeApp(app, com.google.firebase.FirebaseOptions.Builder()
                 .setApplicationId("1:1:android:1").setProjectId("screens-test").setApiKey("test").build())
         }
+        // Home asks GitHub for the newest version, for real. Once that is this one, "What's new" would open over it.
+        app.getSharedPreferences("update_prefs", android.content.Context.MODE_PRIVATE).edit().putLong("last_seen_version_code", Long.MAX_VALUE).commit()
         runBlocking {
             app.dataStore.edit { it.clear() }
             app.prefs.saveCredentials(provider.address, "someone", "nothing")
@@ -53,10 +55,16 @@ class RealScreens(private val screens: ScreenRule, private val mode: InterfaceMo
     /** Leaves the next test in this process nothing of ours. */
     fun close() {
         provider.stop()
-        runBlocking {
-            app.dataStore.edit { it.clear() }
-            kotlinx.coroutines.withTimeout(5_000) { PrefsSnapshot.awaitForTest { it.asMap().isEmpty() } }
+        // Not on this thread: a screen's own last setting may be waiting for it to be saved first.
+        val clear = java.util.concurrent.FutureTask {
+            runBlocking {
+                app.dataStore.edit { it.clear() }
+                kotlinx.coroutines.withTimeout(5_000) { PrefsSnapshot.awaitForTest { it.asMap().isEmpty() } }
+            }
         }
+        kotlin.concurrent.thread(isDaemon = true) { clear.run() }
+        while (!clear.isDone) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(1) }
+        clear.get()
     }
 
     private fun seed() = runBlocking {

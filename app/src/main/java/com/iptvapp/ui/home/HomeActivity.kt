@@ -80,6 +80,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
     private var searchDebounceJob: kotlinx.coroutines.Job? = null
     private var openPlayerJob: kotlinx.coroutines.Job? = null
+    /** When the full screen player was opened for live TV; none on its way since this screen went out of sight. */
+    private var playerOpenedAtMs = -com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS
+    private var playerOpenedUrl = ""
     // Not private: FeatureTourDialog/SpotlightTourController reads real tab/button views from
     // this binding to point the spotlight tour at actual on-screen UI.
     lateinit var binding: ActivityHomeBinding
@@ -777,6 +780,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         )
     }
     private val playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        playerOpenedAtMs = -com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS
         if (phone != null) {
             backFromFullScreen(result)
             return@registerForActivityResult
@@ -2369,7 +2373,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 wanted = miniWanted
             )
         }
-        miniPlayer?.release()
+        com.iptvapp.ui.player.StreamSlot.release(miniPlayer)
         miniPlayer = null
     }
 
@@ -2378,6 +2382,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         com.iptvapp.support.SupportPlayer.unregister(supportMini)
         com.iptvapp.util.ConnectionGate.removeListener(miniConnectionListener)
         miniWaiter.end()
+        playerOpenedAtMs = -com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS
         // No Home refreshes while hidden; onResume starts them again on HOME.
         homeRefreshJob?.cancel()
         phone?.keepPlace()
@@ -2432,6 +2437,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             .setMediaSourceFactory(mediaSourceFactory)
             .setTrackSelector(miniTrackSelector)
             .build().also { player ->
+            com.iptvapp.ui.player.StreamSlot.watch(player)
             binding.miniPlayerView.player = player
             player.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
@@ -5843,8 +5849,15 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             launchExternalPlayer(url, title, externalPlayerChoice, isVod)
             return
         }
+        // Pressed again before the player is on screen: it is on its way. Another channel: that one instead.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val live = !isVod && catchupDurationMin == 0
+        if (live && now - playerOpenedAtMs < com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS) {
+            if (url == playerOpenedUrl) return
+            PlayerActivity.overtake(playerOpenedAtMs)
+        }
         tabPositionBeforePlayer = binding.tabLayout.selectedTabPosition
-        openedLive = !isVod && catchupDurationMin == 0
+        openedLive = live
         // A phone in Cinematic often has nothing playing here: then there is no stream to let go of first.
         val letGo = phone == null || miniPlayer?.playbackState.let { it != null && it != Player.STATE_IDLE }
         // Stop + clear the mini player so the server releases the stream slot
@@ -5853,8 +5866,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         miniPlayer?.clearMediaItems()
         openPlayerJob?.cancel()
         openPlayerJob = lifecycleScope.launch {
-            if (letGo) delay(1200)
+            // Live TV opens now, and waits there for the small player's stream to be gone (StreamSlot).
+            if (live) { playerOpenedAtMs = now; playerOpenedUrl = url } else if (letGo) delay(1200)
             playerLauncher.launch(Intent(this@HomeActivity, PlayerActivity::class.java).apply {
+                if (live) putExtra(com.iptvapp.ui.player.EXTRA_PRESSED_AT, now)
                 putExtra("stream_url", url)
                 putExtra("stream_title", title)
                 putExtra("stream_id", streamId)

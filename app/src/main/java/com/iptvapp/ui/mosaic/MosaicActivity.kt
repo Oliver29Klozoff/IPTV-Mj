@@ -127,7 +127,7 @@ class MosaicActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         healers.forEach { it.release() }
         healers.clear()
         cells.forEach { it.playerView.player = null }
-        players.forEach { it.release() }
+        players.forEach(com.iptvapp.ui.player.StreamSlot::release)
         players.clear()
         cells.clear()
         focusedCell = -1
@@ -155,6 +155,7 @@ class MosaicActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                     .setTargetBufferBytes(8 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).build())
                 .build().apply {
                     volume = 0f
+                    com.iptvapp.ui.player.StreamSlot.watch(this)
                 }
             players.add(player)
             val cell = buildCell(index, player, cols)
@@ -670,7 +671,7 @@ class MosaicActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         pickerDialog?.dismiss()
         healers.forEach { it.release() }
         cells.forEach { it.playerView.player = null }
-        players.forEach { it.release() }
+        players.forEach(com.iptvapp.ui.player.StreamSlot::release)
         healers.clear(); players.clear(); cells.clear(); tileOrder.clear()
         binding.mosaicGrid.removeAllViews()
         connections.clear()
@@ -730,7 +731,7 @@ class MosaicActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             val last = players.lastIndex
             healers.removeAt(last).release()
             cells.removeAt(last).let { it.playerView.player = null; binding.mosaicGrid.removeView(it.root) }
-            players.removeAt(last).release()
+            com.iptvapp.ui.player.StreamSlot.release(players.removeAt(last))
             connections.release(last)
         }
         tileOrder.removeAll { it >= tileLimit }

@@ -198,6 +198,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var epgRefreshJob: kotlinx.coroutines.Job? = null
     private var searchDebounceJob: kotlinx.coroutines.Job? = null
     private var openPlayerJob: kotlinx.coroutines.Job? = null
+    /** When the full screen player was opened for live TV; none on its way since this screen went out of sight. */
+    private var playerOpenedAtMs = -com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS
+    private var playerOpenedUrl = ""
     private var clockJob: kotlinx.coroutines.Job? = null
     private var autoPreviewJob: kotlinx.coroutines.Job? = null
     private var externalPlayerChoice = "internal"
@@ -374,6 +377,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
     private var miniMoviePaused = false
 
     private val playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        playerOpenedAtMs = -com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS
         if (result.resultCode == Activity.RESULT_OK) {
             val sid = result.data?.getIntExtra("stream_id", -1) ?: -1
             val url = result.data?.getStringExtra("stream_url") ?: return@registerForActivityResult
@@ -1176,6 +1180,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         com.iptvapp.support.SupportPlayer.unregister(supportMini)
         com.iptvapp.util.ConnectionGate.removeListener(miniConnectionListener)
         miniWaiter.end()
+        playerOpenedAtMs = -com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS
         // A Full-Screen Live TV start: the player is over this screen now, so it can show again.
         if (binding.root.alpha < 1f) endStartCover()
         // No Home refreshes while hidden; onResume starts them again while Home shows.
@@ -1199,7 +1204,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         super.onDestroy()
         com.iptvapp.ui.guide.GuidePreview.closed(this)
         com.iptvapp.remote.RemoteControlServer.stop()
-        miniPlayer?.release()
+        com.iptvapp.ui.player.StreamSlot.release(miniPlayer)
         miniPlayer = null
     }
 
@@ -1214,6 +1219,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this)
             .setDataSourceFactory(upstreamDataSourceFactory)
         miniPlayer = ExoPlayer.Builder(this).setMediaSourceFactory(mediaSourceFactory).build().also { player ->
+            com.iptvapp.ui.player.StreamSlot.watch(player)
             binding.tvMiniPlayerView.player = player
             player.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
@@ -5493,12 +5499,21 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             launchExternalPlayer(url, title, externalPlayerChoice)
             return
         }
+        // Pressed again before the player is on screen: it is on its way. Another channel: that one instead.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val live = !isVod && catchupDurationMin == 0
+        if (live && now - playerOpenedAtMs < com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS) {
+            if (url == playerOpenedUrl) return
+            PlayerActivity.overtake(playerOpenedAtMs)
+        }
         miniPlayer?.stop()
         miniPlayer?.clearMediaItems()
         openPlayerJob?.cancel()
         openPlayerJob = lifecycleScope.launch {
-            delay(1200)
+            // Live TV opens now, and waits there for the small player's stream to be gone (StreamSlot).
+            if (live) { playerOpenedAtMs = now; playerOpenedUrl = url } else delay(1200)
             playerLauncher.launch(Intent(this@TvHomeActivity, PlayerActivity::class.java).apply {
+                if (live) putExtra(com.iptvapp.ui.player.EXTRA_PRESSED_AT, now)
                 putExtra("stream_url", url)
                 putExtra("stream_title", title)
                 putExtra("stream_id", streamId)

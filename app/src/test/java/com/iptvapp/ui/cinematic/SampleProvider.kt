@@ -16,6 +16,13 @@ class SampleProvider {
     val asked: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
     /** Streams it says it has (nothing in them). */
     @Volatile var plays: Regex? = null
+    /** One request for a live stream: which channel, and when (the device's clock). */
+    class LiveRequest(val id: Int, val atMs: Long, @Volatile var closedAtMs: Long = 0L)
+    val live: MutableList<LiveRequest> = java.util.concurrent.CopyOnWriteArrayList()
+    /** Set to answer live streams: they open and say nothing until the player lets go. Or a refusal, by status. */
+    @Volatile var liveStatus: ((Int) -> Int)? = null
+    /** Answers what it wants to by itself (see FakeTv): true if it did. */
+    @Volatile var tv: ((String, java.net.Socket) -> Boolean)? = null
     /** Its whole guide (xmltv.php), if it has one, and how often that was downloaded. */
     @Volatile var guide: String? = null
     val guides = java.util.concurrent.atomic.AtomicInteger()
@@ -27,8 +34,20 @@ class SampleProvider {
         val reader = it.getInputStream().bufferedReader()
         val path = reader.readLine()?.split(' ')?.getOrNull(1) ?: return@use
         while (!reader.readLine().isNullOrEmpty()) Unit
+        if (tv?.invoke(path, it) == true) return@use
         val (type, body) = when {
             path.startsWith("/art/") -> "image/png" to pictures[path.removePrefix("/art/")]
+            liveStatus != null && LIVE.containsMatchIn(path) -> {
+                val request = LiveRequest(LIVE.find(path)!!.groupValues[1].toInt(), android.os.SystemClock.elapsedRealtime())
+                live += request
+                val status = liveStatus!!(request.id)
+                val out = it.getOutputStream()
+                out.write("HTTP/1.1 $status X\r\nContent-Type: video/mp2t\r\nConnection: close\r\n${if (status == 200) "" else "Content-Length: 0\r\n"}\r\n".toByteArray())
+                out.flush()
+                if (status == 200) runCatching { while (it.getInputStream().read() >= 0) Unit }
+                request.closedAtMs = android.os.SystemClock.elapsedRealtime()
+                return@use
+            }
             plays?.matches(path) == true -> "video/mp2t" to ByteArray(1)
             path.startsWith("/xmltv.php") && guide != null -> {
                 guides.incrementAndGet()
@@ -117,6 +136,7 @@ class SampleProvider {
     }
 
     private companion object {
+        val LIVE = Regex("^/live/.*/(\\d+)\\.(ts|m3u8)")
         const val PLOT = "When the last ferry leaves without its captain, four people on the island have until morning to work out why, and which of them already knew."
         const val MOVIE = """{"info":{"name":"The Long Tide","plot":"$PLOT","genre":"Drama, Mystery","releasedate":"2021-03-04","duration":"01:50:00","rating":"7.4","actors":"R. Ellery, S. Okafor, J. Lind","director":"M. Aster","youtube_trailer":"abc","backdrop_path":["HOST/art/wide0.png"]},"movie_data":null}"""
         val SERIES = """{"info":{"name":"Harbor Lights","plot":"$PLOT","genre":"Drama","rating":"8.0","youtube_trailer":"abc","backdrop_path":["HOST/art/wide1.png"]},"seasons":[],"episodes":{""" +

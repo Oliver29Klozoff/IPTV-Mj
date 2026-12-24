@@ -10,11 +10,28 @@ package com.iptvapp.ui.player.timeshift
 class HlsIngest(
     private val store: TimeshiftStore,
     private val stillRunning: () -> Boolean = { true },
-    private val fetchBytes: (String) -> ByteArray?,
+    /** How much of the provider's list to begin with: what the player wants in hand before it plays. */
+    private val startMs: Long = 0L,
+    /** The first bit is stored and more is coming: the player can open the list. */
+    private val onFirst: (java.io.File) -> Unit = {},
+    /** Hands over one of the provider's pieces as it arrives. False if it broke off. */
+    private val fetch: (String, (ByteArray, Int) -> Unit) -> Boolean,
 ) {
     var started: Boolean = false
         private set
     private var lastProviderSeq = -1L
+    private var storedMs = 0L
+    private var arriving: Arriving? = null
+
+    /** A piece that is being stored bit by bit, and how far that got if it broke off. */
+    private class Arriving(val segment: HlsSegment, startMs: Long) {
+        val cutter = TsCutter(startMs = startMs, clock = { 0L })
+        var bytes = 0L
+        var leftMs = segment.durationMs.coerceAtLeast(1L)
+        /** Sound on its own isn't always a transport stream: that is stored as it is, in one. */
+        var other: java.io.ByteArrayOutputStream? = null
+        var stored = false
+    }
 
     fun ingest(finalPlaylistUrl: String, text: String?): Step {
         if (text.isNullOrBlank()) return Step.Failed
@@ -39,7 +56,7 @@ class HlsIngest(
             return Step.ContinuityLost
         }
         val incoming = if (lastProviderSeq < 0L) {
-            listOf(probe.segments.last())
+            opening(probe.segments)
         } else {
             probe.segments.filter { it.sequence > lastProviderSeq }
         }
@@ -56,31 +73,95 @@ class HlsIngest(
         }
         var grew = false
         var discontinuity = lastProviderSeq >= 0L && incoming.first().sequence > lastProviderSeq + 1L
+        // The rest of a piece that broke off can't be had any more: what follows is not its continuation.
+        if (arriving?.let { it.stored && it.segment.sequence != incoming.first().sequence } == true) discontinuity = true
         for (segment in incoming) {
             // A channel change can land between two segments of the same playlist.
             // Do not open the next one.
             if (!stillRunning()) return Step.Failed
             val url = TimeshiftPlaylist.resolveUrl(finalPlaylistUrl, segment.uri)
-            val bytes = fetchBytes(url) ?: return Step.Failed
-            // A full disk throws from the file write. That is a storage stop, same as the
-            // TS path: keep segments already stored instead of retrying like a network drop.
-            val stored = try {
-                store.append(bytes, segment.durationMs.coerceAtLeast(1L), discontinuity || segment.discontinuity)
-            } catch (_: Exception) {
-                return Step.Storage
+            val step = store(url, segment, discontinuity || segment.discontinuity) {
+                if (!started) {
+                    started = true
+                    onFirst(store.playlistFile)
+                }
             }
-            when (stored) {
-                TimeshiftStore.Append.LOW_STORAGE -> return Step.Storage
-                TimeshiftStore.Append.SKIPPED -> Unit
-                TimeshiftStore.Append.STORED -> grew = true
+            when (step) {
+                Step.Grew -> grew = true
+                Step.Wait -> Unit
+                else -> {
+                    // Asked again, it goes on from this piece, not from what is newest by then.
+                    if (lastProviderSeq < 0L && arriving?.stored == true) lastProviderSeq = segment.sequence - 1L
+                    return step
+                }
             }
             discontinuity = false
             lastProviderSeq = segment.sequence
         }
-        if (!grew) return Step.Wait
-        val ready = !started
-        started = true
-        return if (ready) Step.Ready(store.playlistFile) else Step.Grew
+        return if (grew) Step.Grew else Step.Wait
+    }
+
+    /**
+     * One of the provider's pieces, stored a second or two at a time while it is still arriving:
+     * each bit can be played before the rest is there, and a long piece of a 4K channel isn't held
+     * in memory. One that broke off is asked for again, and carries on where the storing stopped.
+     */
+    private fun store(url: String, segment: HlsSegment, discontinuity: Boolean, first: () -> Unit): Step {
+        val a = arriving?.takeIf { it.segment.sequence == segment.sequence }
+            ?: Arriving(segment, if (storedMs < SHORT_FOR_MS) Long.MAX_VALUE else 0L).also { arriving = it }
+        var failure: Step? = null
+        fun keep(bytes: ByteArray, durationMs: Long) {
+            if (failure != null || bytes.isEmpty()) return
+            val ms = durationMs.coerceIn(1L, a.leftMs.coerceAtLeast(1L))
+            // A full disk throws from the file write. That is a storage stop, same as the
+            // TS path: keep segments already stored instead of retrying like a network drop.
+            val kept = try { store.append(bytes, ms, discontinuity && !a.stored) } catch (_: Exception) { TimeshiftStore.Append.LOW_STORAGE }
+            when (kept) {
+                TimeshiftStore.Append.LOW_STORAGE -> failure = Step.Storage
+                TimeshiftStore.Append.SKIPPED -> Unit
+                TimeshiftStore.Append.STORED -> {
+                    a.leftMs -= ms
+                    a.stored = true
+                    storedMs += ms
+                    first()
+                }
+            }
+        }
+        var skip = a.bytes
+        val whole = fetch(url) { data, length ->
+            if (failure == null) {
+                if (a.bytes == 0L && (data[0] != SYNC || length > TsCutter.PACKET && data[TsCutter.PACKET] != SYNC)) a.other = java.io.ByteArrayOutputStream()
+                val known = minOf(skip, length.toLong()).toInt()
+                skip -= known
+                if (length > known) {
+                    a.bytes += length - known
+                    val other = a.other
+                    if (other == null) a.cutter.feed(data, known, length - known).forEach { keep(it.bytes, it.durationMs) }
+                    else if (other.size() + length > MAX_SEGMENT_BYTES) failure = Step.Failed
+                    else other.write(data, known, length - known)
+                }
+            }
+        }
+        failure?.let { if (it == Step.Failed) arriving = null; return it }
+        if (!whole) return Step.Failed
+        keep(a.other?.toByteArray() ?: a.cutter.rest(), a.leftMs)
+        arriving = null
+        return failure ?: if (a.stored) Step.Grew else Step.Wait
+    }
+
+    /**
+     * The provider's newest pieces, enough of them for the player to start with. Only the very
+     * newest was taken, and then the player waited for the provider to make the next one or two.
+     */
+    private fun opening(segments: List<HlsSegment>): List<HlsSegment> {
+        var held = 0L
+        val from = segments.indices.reversed().firstOrNull { held += segments[it].durationMs; held >= startMs } ?: 0
+        return segments.subList(from, segments.size)
+    }
+
+    private companion object {
+        /** As long as the player is filling up, bits of a second; later longer ones that begin with a keyframe. */
+        const val SHORT_FOR_MS = 20_000L
     }
 }
 
@@ -141,6 +222,8 @@ class TimeshiftLoop(
     private val listener: Listener,
     private val maxSteps: Int = Int.MAX_VALUE,
     private val cutterClock: () -> Long = System::currentTimeMillis,
+    /** See [HlsIngest]. */
+    private val startMs: Long = 0L,
 ) {
     interface Fetcher {
         fun open(url: String): Opened
@@ -160,6 +243,8 @@ class TimeshiftLoop(
         fun onReady(playlist: java.io.File) {}
         fun onGrew() {}
         fun onNeedDirect() {}
+        /** Just before [onNeedDirect]: the channel's list, which the player would otherwise ask for again. */
+        fun onPlaylistSeen(url: String, finalUrl: String, text: String) {}
         fun onContinuityLost() {}
         fun onStorageDegraded() {}
         fun onGiveUp() {}
@@ -179,14 +264,7 @@ class TimeshiftLoop(
         var url = startUrl
         var failures = 0
         var steps = 0
-        val hls = HlsIngest(store, stillRunning = { !closed }) { segmentUrl ->
-            if (closed) return@HlsIngest null
-            try {
-                fetch.open(segmentUrl).useForBytes()
-            } catch (_: Exception) {
-                null
-            }
-        }
+        val hls = HlsIngest(store, stillRunning = { !closed }, startMs = startMs, onFirst = { listener.onReady(it) }, fetch = ::readPiece)
         var ts: TsIngest? = null
         var opened: Opened? = null
         // Wall time of the last read that returned bytes. A stalled socket only fails when
@@ -220,6 +298,7 @@ class TimeshiftLoop(
                                     is Step.Follow -> url = step.url
                                     Step.Failed -> if (!failOnce(failures)) return else failures++
                                     else -> {
+                                        if (step == Step.NeedDirect && text != null) listener.onPlaylistSeen(url, finalUrl, text)
                                         if (!dispatch(step)) return
                                         if (hls.started) failures = 0
                                         if (!closed) sleeper.sleep(POLL_MS)
@@ -335,6 +414,30 @@ class TimeshiftLoop(
         }
     }
 
+    private fun readPiece(url: String, onData: (ByteArray, Int) -> Unit): Boolean {
+        if (closed) return false
+        val source = try { fetch.open(url) } catch (_: Exception) { return false }
+        try {
+            if (source.sniff() == Kind.HLS) return false
+            val buffer = ByteArray(16 * 1024)
+            var total = 0L
+            while (!closed) {
+                val n = source.read(buffer)
+                if (n < 0) return total > 0L
+                total += n
+                // Not a piece but something endless.
+                if (total > MAX_PIECE_BYTES) return false
+                if (n > 0) onData(buffer, n)
+            }
+            return false
+        } catch (_: Exception) {
+            // A dropped piece is not a clean end.
+            return false
+        } finally {
+            source.close()
+        }
+    }
+
     /** @return false when the loop must stop. Increments nothing; the caller counts [failures]. */
     private fun failOnce(failures: Int): Boolean {
         val next = failures + 1
@@ -388,36 +491,6 @@ class TimeshiftLoop(
     }
 }
 
-private fun TimeshiftLoop.Opened.useForBytes(): ByteArray? {
-    try {
-        if (sniff() == TimeshiftLoop.Kind.HLS) return null
-        return try {
-            collectSegment({ read(it) }, MAX_SEGMENT_BYTES)
-        } catch (_: Exception) {
-            null
-        }
-    } finally {
-        close()
-    }
-}
-
-/** Reads one segment. A body larger than [cap] is rejected whole, not stored short. */
-internal fun collectSegment(read: (ByteArray) -> Int, cap: Int): ByteArray? {
-    if (cap <= 0) return null
-    val out = java.io.ByteArrayOutputStream()
-    val buffer = ByteArray(minOf(16 * 1024, cap))
-    var total = 0
-    while (total < cap) {
-        val n = read(buffer)
-        if (n < 0) break
-        if (n == 0) continue
-        val room = cap - total
-        if (n > room) return null
-        out.write(buffer, 0, n)
-        total += n
-    }
-    if (total >= cap && read(ByteArray(1)) > 0) return null
-    return if (total == 0) null else out.toByteArray()
-}
-
+private const val SYNC = 0x47.toByte()
 private const val MAX_SEGMENT_BYTES = 20 * 1024 * 1024
+private const val MAX_PIECE_BYTES = 200L * 1024 * 1024

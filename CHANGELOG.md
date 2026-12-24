@@ -1,5 +1,18 @@
 # IPTV App - Changelog
 
+## v8.67
+
+Live TV starts sooner when you change channel. Nothing to set up, and none of your settings change.
+
+- **Channels start sooner.** With the rewind buffer on (it is, unless you turned it off), MKTV had the new channel's first seconds and didn't notice for up to 8 seconds. Now it does. In our tests, on a computer, a channel that took 6 to 13 seconds to play takes 3 to 6. Your provider and your TV still add their own time.
+- **One press, no waiting.** A single press starts the channel at once. Go through several quickly and MKTV still opens the one you stop on.
+- **Home to full screen** opens right away, under the channel's name, instead of standing still for a second first.
+- **Recent Channels** plays your pick first and loads the rest of the list after.
+- **Going back from full screen** closes the channel at once, so its sound no longer runs into the small player's.
+- **Channels that send long pieces** stall less, and 4K ones need less memory.
+- **Fixed:** a channel that was slow to start could make the next one reconnect for no reason.
+- **Want to see for yourself?** Turn on Stats in the player and change channel. It shows how long each one took.
+
 ## v8.66
 
 Stability: 22 problems found and fixed. Nothing new to learn, and none of your settings change.

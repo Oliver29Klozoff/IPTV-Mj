@@ -6,8 +6,9 @@ Media3 remains 1.11.1. Release v7.69 uses version code 607; dependencies are unc
 ## Behavior
 
 - Off keeps the configured zap delay and original startup buffer. It opens no speculative feeds.
-- Automatic coalesces presses within 100 ms (or the user's longer delay), reuses the existing
-  player, and caps the ordinary direct-live initial buffer at 500 ms. Rebuffer thresholds,
+- Automatic starts a press on its own at once (since v8.67). Presses less than 600 ms apart are going
+  through channels: each waits 100 ms (or the user's longer delay) for the next one. It reuses the
+  existing player, and caps the ordinary direct-live initial buffer at 500 ms. Rebuffer thresholds,
   Extra Buffering, Sports Mode, VOD and Timeshift profiles remain unchanged.
 - Performance adds at most one of the two neighboring channels on the playing provider.
   It requires a fresh, known spare connection, HTTP(S) TS/HLS, adequate memory and direct live
@@ -26,6 +27,18 @@ These startup buffer values are configuration changes, **not measured tune-time 
 TS still needs PAT/PMT and a decodable keyframe. HLS still needs its manifest, segments and
 keyframe. A source returned by DefaultPreloadManager may not contain loaded samples yet.
 No prepared MediaItem is counted as first video or usable audio.
+
+## Measuring on a device
+
+The player's **Stats** (since v8.67) end with two lines: the last change of channel, and all of them
+since the player opened: first picture and playing, each with its median and what 95% stayed under,
+and how many failed. A channel only passed on the way counts for neither. For a measurement, open one
+channel, turn Stats on, change channel 30 times letting each start, and read the last line. The same
+timings are in the `TurboTune` log. v8.66 has no such line: there, use *tunes in* under a channel's
+All Sources or in Provider Health, which every version keeps up to date.
+
+A simulated provider is in the unit tests: `ZAP_PICTURE=1 ./gradlew :app:testDebugUnitTest --tests "*Zap*"`
+(see docs/faster-zap-867.md).
 
 ## Device measurements
 

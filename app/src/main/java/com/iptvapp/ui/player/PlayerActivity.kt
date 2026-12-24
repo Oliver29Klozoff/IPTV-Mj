@@ -101,6 +101,9 @@ private const val ONE_STREAM_STALL_MS = 8_000L
 /** True when Resume was the button pressed to open the player, so it doesn't ask "Resume or start over?" again. */
 const val EXTRA_RESUME_CHOSEN = "resume_chosen"
 
+/** Live TV opened from Home: when the press there was (elapsedRealtime). */
+const val EXTRA_PRESSED_AT = "pressed_at"
+
 @AndroidEntryPoint
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.ScreensaverGate.Never, com.iptvapp.remote.RemoteControlHooks.Tuner,
@@ -344,6 +347,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private var sportsLoadControlOn = false
     /** How far behind the newest local timeshift piece live plays. Fixed with the load control. */
     private var localLiveCushionMs = 0L
+    private val liveSpot = com.iptvapp.ui.player.timeshift.LiveSpot()
     private var sportsRebuildAfterReady = false
     private var appliedDisplayModeId = 0
     // Catch-up offer is per airing. Watch Live remembers the programme start and does not seek.
@@ -625,6 +629,14 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private var retryJob: Job? = null
     private var osdEpgJob: Job? = null
     private var channelSwitchJob: Job? = null
+    private val surfing = Surfing { android.os.SystemClock.elapsedRealtime() }
+    /** Opened from Home, which was playing a moment ago: the first stream waits for that one to be gone (see StreamSlot). */
+    private var awaitSlotUntilMs = 0L
+    /** The banner names the channel Home opened, and goes when the controls come. */
+    private var openingName = false
+    private var slotJob: Job? = null
+    /** The channel started playing while another was being chosen: nothing that goes with it was done. */
+    private var missedReady = false
     // Number entry (remote digits on live TV): the digits typed so far, the wait before tuning,
     // the name lookup for the card, and the key whose release must not reach the screen.
     private var channelNumberBuffer = ""
@@ -696,11 +708,29 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         /** How often a player was opened since MKTV started: Home on a phone in Cinematic tells by it that something else was watched. */
         var opened = 0
             private set
+
+        /** The live player Home opened last, by the time of the press, and presses overtaken before theirs was made. */
+        private var openedFor: Pair<Long, java.lang.ref.WeakReference<PlayerActivity>>? = null
+        private val overtaken = HashSet<Long>()
+
+        /** Another channel was chosen on Home while the player for the press at [pressedAtMs] was still opening: it makes way. */
+        fun overtake(pressedAtMs: Long) {
+            val it = openedFor?.takeIf { (press, _) -> press == pressedAtMs }?.second?.get()
+            if (it == null) overtaken += pressedAtMs else { it.gaveWay = true; it.finish() }
+        }
     }
+
+    /** See [overtake]: it closes without having played, and Home doesn't carry on with its channel. */
+    private var gaveWay = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) opened++
+        val pressedAt = if (savedInstanceState == null) intent.getLongExtra(EXTRA_PRESSED_AT, 0L) else 0L
+        if (pressedAt > 0L) {
+            gaveWay = overtaken.remove(pressedAt)
+            if (gaveWay) opened-- else openedFor = pressedAt to java.lang.ref.WeakReference(this)
+        }
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // Easy Mode: the advanced buttons stay out of the way (they're all back in Full MKTV).
@@ -866,9 +896,26 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         if (!isVod) {
             lifecycleScope.launch { prefs.setLivePlaybackActive(serverIndex) }
             lifecycleScope.launch { liveReconnectSpeed = prefs.liveReconnectSpeed.first() }
-            reportLiveChannelForHandoff()
-            // The channel the player opened with is the newest Recent Channel.
-            recentKey()?.let { (server, id) -> noteRecentChannelById(server, id) }
+            if (!gaveWay) {
+                reportLiveChannelForHandoff()
+                // The channel the player opened with is the newest Recent Channel.
+                recentKey()?.let { (server, id) -> noteRecentChannelById(server, id) }
+            }
+        }
+
+        // Opened by Home for live TV: from the press there to the picture here.
+        if (gaveWay) finish()
+        else if (pressedAt > 0L && !isVod) {
+            awaitSlotUntilMs = android.os.SystemClock.elapsedRealtime() + StreamSlot.LONGEST_MS
+            tuneTrace.select(prefs.turboTuneNow(), pressedAt)
+            // Its name, until the picture is there and the controls take over.
+            binding.tvOsdChannelName.text = streamTitle
+            binding.tvOsdEpg.text = ""
+            binding.osdEpgProgress.progress = 0
+            binding.channelOsd.visibility = View.VISIBLE
+            binding.progressBuffering.visibility = View.VISIBLE
+            osdHandler.postDelayed(hideOsdRunnable, prefs.accessibilityNow().tuneBannerMs)
+            openingName = true
         }
 
         val streamIds = intent.getIntArrayExtra("stream_ids")
@@ -889,9 +936,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             lifecycleScope.launch {
                 channels = if (streamIds != null && streamIds.isNotEmpty()) {
                     val all = repository.getAllChannels().first()
-                    val idSet = streamIds.toSet()
-                    val idOrder = streamIds.withIndex().associate { it.value to it.index }
-                    all.filter { it.streamId in idSet }.sortedBy { idOrder[it.streamId] }
+                    // Not on the main thread: it is thousands of channels, while the first one is being opened.
+                    withContext(Dispatchers.Default) {
+                        val idOrder = streamIds.withIndex().associate { it.value to it.index }
+                        all.filter { it.streamId in idOrder }.sortedBy { idOrder[it.streamId] }
+                    }
                 } else {
                     repository.getAllChannels().first()
                 }
@@ -2823,6 +2872,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             appendLine("AUDIO $aCodec")
             appendLine("BIT   $bitrate")
             append("BUF   ${bufSec}s  ($bufPct%)")
+            if (!isVod) tuneTrace.summary()?.let { append("\n").append(it) }
         }
     }
 
@@ -3752,6 +3802,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     /** The sources of the player there is now (see PlaybackMemory). */
     private var trimmedSources: TrimmedSourceFactory? = null
+    private val seenPlaylist = com.iptvapp.ui.player.timeshift.SeenPlaylist()
 
     private fun buildPlayer(): ExoPlayer {
         applyPlaybackSync()
@@ -3812,7 +3863,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         val upstreamDataSourceFactory = if (isRecordingPlayback) {
             androidx.media3.datasource.DefaultDataSource.Factory(this)
         } else {
-            androidx.media3.datasource.DefaultDataSource.Factory(this, httpDataSourceFactory)
+            androidx.media3.datasource.DefaultDataSource.Factory(this, seenPlaylist.over(httpDataSourceFactory))
         }
         // Live TV used to route through an on-disk cache (ManifestBypassCacheDataSource) to
         // power a DVR/rewind buffer beyond ExoPlayer's in-memory back buffer. Confirmed by
@@ -3921,6 +3972,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         // needs both on one playback thread. See ZapPreloader.buildPlayer.
         return zapPreloader.buildPlayer(mediaSourceFactory, renderersFactory, loadControl, trackSelectorFactory)
             .also { exoPlayer ->
+                StreamSlot.watch(exoPlayer)
                 exoPlayer.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
                     private fun id(event: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime): String? {
                         if (event.timeline.isEmpty) return null
@@ -4032,6 +4084,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         reason: Int,
                     ) {
                         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                            if (!timeshiftReturning) liveSpot.movedAway(fromNewestMs(oldPosition.positionMs))
                             lastSeekAtMs = android.os.SystemClock.elapsedRealtime()
                             viewing.onSeek(oldPosition.positionMs, newPosition.positionMs, lastSeekAtMs)
                             if (playsEpisode()) episodeSkip.onSeek(newPosition.positionMs)
@@ -4064,7 +4117,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         } else if (state != Player.STATE_BUFFERING) oneStreamStallJob?.cancel()
                         when (state) {
                             Player.STATE_READY -> {
-                                if (channelSwitchJob?.isActive == true) return
+                                if (channelSwitchJob?.isActive == true) { missedReady = true; return }
                                 steadyPlay.onReady(android.os.SystemClock.elapsedRealtime())
                                 offlineWaiter.end()
                                 showPendingSwitchReason()
@@ -5629,6 +5682,18 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     }
 
     private fun loadStream(url: String) {
+        slotJob?.cancel()
+        if (awaitSlotUntilMs > 0L && directLivePlayback()) {
+            val wait = minOf(StreamSlot.waitMs(player), awaitSlotUntilMs - android.os.SystemClock.elapsedRealtime())
+            if (wait > 0L) {
+                streamUrl = url
+                binding.progressBuffering.visibility = View.VISIBLE
+                slotJob = lifecycleScope.launch { delay(wait); slotJob = null; loadStream(url) }
+                return
+            }
+            awaitSlotUntilMs = 0L
+        }
+        missedReady = false
         applyPlaybackSync()
         if (::quickPeek.isInitialized) quickPeek.syncPlaying()
         // Another video (or a reload): a place being chosen in the old one no longer applies.
@@ -5679,6 +5744,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 playProviderUrl(url, playWhenReady = true)
             }
         }
+        // It is 20 s of the new channel's own waiting: started on the one before it, it ran on (nothing
+        // new happens when one channel's wait becomes the next one's) and reconnected this one early.
+        bufferWatchdog?.let { hideHandler.removeCallbacks(it); hideHandler.postDelayed(it, 20_000L) }
     }
 
     /** The live copy playing now, or null for anything feed scores do not cover. */
@@ -5961,7 +6029,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun requestTimeshiftPlayback(play: Boolean) {
         if (!isVod) {
             timeshiftAutoplay = play
-            if (!play) timeshiftReturning = false
+            if (!play) { timeshiftReturning = false; liveSpot.movedAway(fromNewestMs()) }
         }
         if (play) player?.play() else player?.pause()
     }
@@ -6467,6 +6535,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     private fun playLocalPlaylist(playlist: java.io.File, budgetMs: Long, startMs: Long? = null) {
         val item = MediaItem.Builder()
+            .setMediaId(currentLiveMediaId())
             .setUri(android.net.Uri.fromFile(playlist))
             .setMimeType(MimeTypes.APPLICATION_M3U8)
             .setLiveConfiguration(
@@ -6486,6 +6555,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             // HLS read behavior and PID track ids. Provider HLS still uses the player factory.
             val source = androidx.media3.exoplayer.hls.HlsMediaSource.Factory(dataSource)
                 .setExtractorFactory(com.iptvapp.ui.player.timeshift.TimeshiftHlsExtractorFactory())
+                .setPlaylistTrackerFactory(com.iptvapp.ui.player.timeshift.RewindPlaylist.TRACKER)
                 .createMediaSource(item)
                 .let { trimmedSources?.trimmed(it) ?: it }
             if (explicit != null) p.setMediaSource(source, explicit) else p.setMediaSource(source)
@@ -6527,10 +6597,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             }
         }
         val userAgent = "MKTV/${com.iptvapp.BuildConfig.VERSION_NAME} (Linux;Android ${Build.VERSION.RELEASE}) ExoPlayerLib/1.4.1"
-        val session = LiveTimeshiftSession(okHttpClient, store, userAgent, onNetworkBytes = { bytes ->
+        val session = LiveTimeshiftSession(okHttpClient, store, userAgent, startMs = localLiveCushionMs, onNetworkBytes = { bytes ->
             bandwidthTracker?.addNetworkBytes(bytes)
         })
         timeshiftSession = session
+        tuneTrace.commit(currentLiveMediaId())
         timeshiftWatchdog?.cancel()
         timeshiftWatchdog = lifecycleScope.launch {
             delay(12_000L)
@@ -6558,6 +6629,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             override fun onNeedDirect() {
                 runOnUiThread { settleTimeshiftDirect(generation) }
             }
+
+            override fun onPlaylistSeen(url: String, finalUrl: String, text: String) = seenPlaylist.put(url, finalUrl, text)
 
             override fun onContinuityLost() {
                 runOnUiThread {
@@ -6602,6 +6675,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     private fun stopTimeshift() {
         timeshiftGate.channelChanged()
+        liveSpot.tuned()
         timeshiftWatchdog?.cancel()
         timeshiftWatchdog = null
         val session = timeshiftSession
@@ -6700,6 +6774,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         return true
     }
 
+    /** From the newest there is in the player's window to [positionMs]. */
+    private fun fromNewestMs(positionMs: Long? = player?.currentPosition): Long? {
+        val end = player?.duration?.takeIf { it != C.TIME_UNSET } ?: return null
+        return positionMs?.let { (end - it).coerceAtLeast(0L) }
+    }
+
     private fun timeshiftReading(): com.iptvapp.ui.player.timeshift.TimeshiftReading? {
         val p = player ?: return null
         if (isVod) return null
@@ -6713,7 +6793,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             seeking = timeshiftSeeking,
             returningToLive = timeshiftReturning,
             // A frozen window has stopped growing. It is a finished recording, played to its end.
-            edgeHoldbackMs = if (timeshiftMode == TimeshiftSource.LOCAL && !timeshiftFrozen) localLiveCushionMs else 0L,
+            edgeHoldbackMs = if (timeshiftMode == TimeshiftSource.LOCAL && !timeshiftFrozen) {
+                liveSpot.holdbackMs(localLiveCushionMs, fromNewestMs().takeIf { p.playWhenReady })
+            } else 0L,
         )
     }
 
@@ -6763,6 +6845,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             if (timeshiftMode != TimeshiftSource.LOCAL && dur != C.TIME_UNSET && dur > 0L) p.seekTo(dur)
             else p.seekToDefaultPosition()
         }
+        liveSpot.backToLive()
         requestTimeshiftPlayback(true)
         refreshTimeshiftUi()
         resetHideTimer()
@@ -7734,6 +7817,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     private fun showOverlay() {
         isOverlayVisible = true
+        if (openingName) { openingName = false; hideOsdRunnable.run() }
         binding.tvChannelTitle.text = streamTitle
         // v6.93 OSD: the top bar (with the tool chips) and both scrims come and go with the controls;
         // the title line carries the name's quality tag and LIVE for live TV.
@@ -7982,8 +8066,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     /** Selection feedback must not wait for DataStore, provider resolution or EPG. */
     private fun showTuneSelection(name: String, icon: String?) {
+        openingName = false
         com.bumptech.glide.Glide.with(this).load(icon).onlyRetrieveFromCache(true).into(binding.ivTuneLogo)
         tuneTrace.select(prefs.turboTuneNow())
+        surfing.press()
         osdEpgJob?.cancel()
         scoreBug?.channelChanged()
         retryJob?.cancel()
@@ -8009,13 +8095,15 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         if (::recents.isInitialized) recents.close()
         channelSwitchJob = lifecycleScope.launch {
             try {
-                // Off preserves Channel Change Speed; Turbo Tune coalesces rapid presses. This
-                // setting waits here for that long — if another zap comes in before it elapses,
+                // One press starts at once. Pressed again and again (or with Turbo Tune off, always),
+                // it waits here first — if another zap comes in before that is over,
                 // channelSwitchJob?.cancel() above kills this job before it ever touches streamId/
                 // currentIndex or resolves a URL, so mashing D-pad up/down settles on one real
                 // network resolve + player reload instead of firing one per press.
-                val debounceMs = TurboTune.debounceMs(prefs.turboTuneNow(), prefs.channelZapDebounceMs.first())
-                if (debounceMs > 0) kotlinx.coroutines.delay(debounceMs.toLong())
+                val replayed = startedOverFromLive || isCatchup
+                val configuredMs = prefs.channelZapDebounceMs.first()
+                val waitMs = surfing.waitMs(prefs.turboTuneNow(), configuredMs)
+                if (waitMs > 0) kotlinx.coroutines.delay(waitMs)
                 // Again at commit: a Start Over tapped during the Channel Change Speed delay is overtaken.
                 exitStartOverState()
                 // Same as Home's mini players: a channel that keeps failing plays a more reliable copy of
@@ -8032,7 +8120,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 } else requested
                 val url = TurboTune.resolveLatest { repository.getLiveStreamUrl(channel.streamId) }
                 if (!isActive) return@launch
-                prefs.setLastPlayedChannel(-1, channel.streamId)
+                if (!replayed && serverIndex == -1 && streamId == channel.streamId && stillPlaying(url)) return@launch keepPlaying()
+                val passed = surfing.onlyPassed(prefs.turboTuneNow(), configuredMs)
+                surfing.open()
                 prefs.setLivePlaybackActive(-1)
                 if (!isActive) return@launch
                 // Snapshot the outgoing channel as the new recall target — after the guard below
@@ -8041,7 +8131,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 // The show cached for Start Over belongs to the channel being left.
                 clearLiveProgramme()
                 binding.btnStartOver.visibility = View.GONE
-                if (streamId != channel.streamId || serverIndex != -1) {
+                if (!passed && (streamId != channel.streamId || serverIndex != -1)) {
                     previousServerIndex = serverIndex
                     previousStreamId = if (serverIndex == -1) streamId else mergedStreamId
                     previousTitle = streamTitle
@@ -8063,13 +8153,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 val idx = channels.indexOfFirst { it.streamId == requested.streamId }
                 if (idx >= 0) currentIndex = idx
                 loadStream(url)
+                saveLastPlayed(-1, channel.streamId)
                 noteRecentChannel(com.iptvapp.util.RecentChannel(-1, channel.streamId, channel.name, channel.streamIcon))
                 notifyPartyChannelChange()
                 reportLiveChannelForHandoff()
-            } catch (error: Exception) {
+            } catch (_: Exception) {
                 if (!isActive) return@launch
-                binding.progressBuffering.visibility = View.GONE
-                Toast.makeText(this@PlayerActivity, "Couldn't load this channel", Toast.LENGTH_SHORT).show()
+                tuneFailed()
             }
         }
     }
@@ -8087,17 +8177,21 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         if (::recents.isInitialized) recents.close()
         channelSwitchJob = lifecycleScope.launch {
             try {
-                val debounceMs = TurboTune.debounceMs(prefs.turboTuneNow(), prefs.channelZapDebounceMs.first())
-                if (debounceMs > 0) kotlinx.coroutines.delay(debounceMs.toLong())
+                val replayed = startedOverFromLive || isCatchup
+                val configuredMs = prefs.channelZapDebounceMs.first()
+                val waitMs = surfing.waitMs(prefs.turboTuneNow(), configuredMs)
+                if (waitMs > 0) kotlinx.coroutines.delay(waitMs)
                 exitStartOverState()
-                clearLiveProgramme()
                 val url = TurboTune.resolveLatest { repository.getMergedLiveStreamUrl(channel.serverIndex, channel.streamId) }
                 if (!isActive) return@launch
-                prefs.setLastPlayedChannel(channel.serverIndex, channel.streamId)
+                if (!replayed && serverIndex == channel.serverIndex && mergedStreamId == channel.streamId && stillPlaying(url)) return@launch keepPlaying()
+                val passed = surfing.onlyPassed(prefs.turboTuneNow(), configuredMs)
+                surfing.open()
+                clearLiveProgramme()
                 prefs.setLivePlaybackActive(channel.serverIndex)
                 if (!isActive) return@launch
                 // Same recall-snapshot guard as playChannel — see its own kdoc.
-                if (serverIndex != channel.serverIndex || mergedStreamId != channel.streamId) {
+                if (!passed && (serverIndex != channel.serverIndex || mergedStreamId != channel.streamId)) {
                     previousServerIndex = serverIndex
                     previousStreamId = if (serverIndex == -1) streamId else mergedStreamId
                     previousTitle = streamTitle
@@ -8116,6 +8210,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 val idx = mergedChannels.indexOfFirst { it.streamId == channel.streamId && it.serverIndex == channel.serverIndex }
                 if (idx >= 0) mergedCurrentIndex = idx
                 loadStream(url)
+                saveLastPlayed(channel.serverIndex, channel.streamId)
                 // A main-provider channel found only in the Providers list (slot -1) is left out:
                 // the player's CH +/- and LAST can't follow it as a main-provider channel.
                 if (channel.serverIndex >= 0) {
@@ -8127,10 +8222,43 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 reportLiveChannelForHandoff()
             } catch (_: Exception) {
                 if (!isActive) return@launch
-                binding.progressBuffering.visibility = View.GONE
-                Toast.makeText(this@PlayerActivity, "Couldn't load this channel", Toast.LENGTH_SHORT).show()
+                tuneFailed()
             }
         }
+    }
+
+    /**
+     * Going up and down again came back to the channel that is on, and it is fine: opening it again
+     * would only stop it. Choosing the channel that is on by itself still opens it anew.
+     */
+    private fun stillPlaying(url: String): Boolean {
+        val p = player ?: return false
+        return surfing.chosen > 1 && url == streamUrl && directLivePlayback() && castSession == null && !connectionDown() &&
+            p.playerError == null && retryCount == 0 && !timeshiftFrozen && slotJob?.isActive != true && !missedReady &&
+            (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING || timeshiftStarting)
+    }
+
+    private fun keepPlaying() {
+        surfing.open()
+        tuneTrace.cancel()
+        currentZapStreamId.takeIf { serverIndex == -1 && it != -1 }?.let { zap -> channels.indexOfFirst { it.streamId == zap }.takeIf { it >= 0 }?.let { currentIndex = it } }
+        binding.tvChannelTitle.text = streamTitle
+        if (player?.playbackState == Player.STATE_READY) binding.progressBuffering.visibility = View.GONE
+    }
+
+    /** The chosen channel couldn't be looked up: the one that is on stays, under its own name. */
+    private fun tuneFailed() {
+        tuneTrace.cancel()
+        binding.progressBuffering.visibility = View.GONE
+        binding.tvChannelTitle.text = streamTitle
+        Toast.makeText(this, "Couldn't load this channel", Toast.LENGTH_SHORT).show()
+        // It started while the other was being looked up, and nothing that goes with that was done.
+        if (missedReady && streamUrl.isNotEmpty()) loadStream(streamUrl)
+    }
+
+    /** The channel a cold start opens. Saved once the new one is on its way: writing it took longer than finding it. */
+    private fun saveLastPlayed(server: Int, id: Int) {
+        lifecycleScope.launch { runCatching { prefs.setLastPlayedChannel(server, id) } }
     }
 
     /**
@@ -8149,13 +8277,15 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         val ch = castChannels[castIndex]
         streamTitle = ch.name
         binding.tvChannelTitle.text = ch.name
+        surfing.press()
         channelSwitchJob?.cancel()
         recentsZapJob?.cancel()
         if (::recents.isInitialized) recents.close()
         channelSwitchJob = lifecycleScope.launch {
-            // Same debounce as playChannel, so holding the button settles on one load.
-            val debounceMs = TurboTune.debounceMs(prefs.turboTuneNow(), prefs.channelZapDebounceMs.first())
-            if (debounceMs > 0) kotlinx.coroutines.delay(debounceMs.toLong())
+            // Same wait as playChannel, so holding the button settles on one load.
+            val waitMs = surfing.waitMs(prefs.turboTuneNow(), prefs.channelZapDebounceMs.first())
+            if (waitMs > 0) kotlinx.coroutines.delay(waitMs)
+            surfing.open()
             // Again at commit: a Start Over tapped during the Channel Change Speed delay is overtaken.
             exitStartOverState()
             loadStream(ch.url)
@@ -8207,6 +8337,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 Toast.makeText(this@PlayerActivity, "Couldn't load the previous channel", Toast.LENGTH_SHORT).show()
                 return@launch
             }
+            surfing.open()
             // Swap current <-> previous (rather than just overwriting previous with the OLD
             // current) so a second LAST press flips right back, matching a real remote's
             // toggle-between-two-channels behavior instead of only ever going back once.
@@ -8995,21 +9126,26 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 recentsZapJob?.cancel()
                 if (primary != null) {
                     if (channels.any { it.streamId == primary.streamId }) { playChannel(primary); return }
+                    // The channel first: the list CH +/- walks can be thousands of channels long, and follows.
+                    playChannel(primary, fromRecentsPick = true)
+                    val opening = channelSwitchJob
                     recentsZapJob = lifecycleScope.launch {
                         val all = try { repository.getAllChannels().first() } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
                             emptyList()
                         }
-                        if (all.any { it.streamId == primary.streamId }) {
-                            channels = all
-                            currentIndex = all.indexOfFirst { it.streamId == primary.streamId }
-                        }
-                        playChannel(primary, fromRecentsPick = true)
+                        opening?.join()
+                        // Another choice cancels this. The channel couldn't be opened: the old list still fits.
+                        if (serverIndex != -1 || currentZapStreamId != primary.streamId) return@launch
+                        val at = all.indexOfFirst { it.streamId == primary.streamId }
+                        if (at >= 0) { channels = all; currentIndex = at }
                     }
                 } else if (merged != null) {
                     if (mergedChannels.any { it.serverIndex == merged.serverIndex && it.streamId == merged.streamId }) {
                         playMergedChannel(merged); return
                     }
+                    playMergedChannel(merged, fromRecentsPick = true)
+                    val opening = channelSwitchJob
                     recentsZapJob = lifecycleScope.launch {
                         val list = try {
                             repository.getMergedChannelsByCategory(merged.serverIndex, merged.categoryId).first()
@@ -9017,11 +9153,10 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                             if (e is kotlinx.coroutines.CancellationException) throw e
                             emptyList()
                         }
-                        if (list.any { it.serverIndex == merged.serverIndex && it.streamId == merged.streamId }) {
-                            mergedChannels = list
-                            mergedCurrentIndex = list.indexOfFirst { it.streamId == merged.streamId }
-                        }
-                        playMergedChannel(merged, fromRecentsPick = true)
+                        opening?.join()
+                        if (serverIndex != merged.serverIndex || mergedStreamId != merged.streamId) return@launch
+                        val at = list.indexOfFirst { it.serverIndex == merged.serverIndex && it.streamId == merged.streamId }
+                        if (at >= 0) { mergedChannels = list; mergedCurrentIndex = at }
                     }
                 }
             }
@@ -9382,6 +9517,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         tuneTrace.cancel()
         osdEpgJob?.cancel()
         channelSwitchJob?.cancel()
+        slotJob?.cancel()
         recentsZapJob?.cancel()
         // A handoff player put away before its sender confirmed: the player is released here, so
         // the sender must hear it isn't playing (it keeps playing itself).
@@ -9437,6 +9573,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             stopTimeshiftTicker()
             seekHandler.removeCallbacks(catchupOfferRunnable)
             stopTimeshift()
+            player?.let { StreamSlot.letGo(it, readForIt = !isVod) }
             player?.release()
             player = null
             releasePlayerPreload()
@@ -9476,7 +9613,29 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             traktScrobbleStarted = false
             traktScrobble(::scrobbleStopCall)
         }
+        if (gaveWay) setResult(Activity.RESULT_CANCELED)
+        letGoOfLive()
         super.finish()
+    }
+
+    /**
+     * Leaving live TV: its stream closes now, with its last picture left standing. It went on until
+     * this screen was out of sight, by when Home's small player had asked the provider for a stream
+     * of its own: both sounded for a moment, and a one-stream account refused the second one.
+     */
+    private fun letGoOfLive() {
+        val p = player ?: return
+        if (!directLivePlayback() || castSession != null) return
+        channelSwitchJob?.cancel()
+        slotJob?.cancel()
+        retryJob?.cancel()
+        backupSwitchJob?.cancel()
+        offlineWaiter.end()
+        binding.playerView.setKeepContentOnPlayerReset(true)
+        feedTracker.onNotPlaying(android.os.SystemClock.elapsedRealtime())
+        stopTimeshift()
+        StreamSlot.letGo(p, readForIt = true)
+        p.stop()
     }
 
     override fun onDestroy() {

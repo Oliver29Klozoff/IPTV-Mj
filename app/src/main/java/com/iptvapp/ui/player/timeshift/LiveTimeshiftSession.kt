@@ -21,11 +21,13 @@ class LiveTimeshiftSession(
     sleeper: TimeshiftSleeper = DEFAULT_SLEEPER,
     maxSteps: Int = Int.MAX_VALUE,
     cutterClock: () -> Long = System::currentTimeMillis,
+    /** What the player wants in hand before it plays (see [HlsIngest]). */
+    startMs: Long = 0L,
     private val onNetworkBytes: (Long) -> Unit = {},
     initialListener: TimeshiftLoop.Listener = object : TimeshiftLoop.Listener {},
 ) {
     private val fetch = OkHttpTimeshiftFetch(client, userAgent, onNetworkBytes)
-    private val loop = TimeshiftLoop(store, fetch, sleeper, PumpListener(), maxSteps, cutterClock)
+    private val loop = TimeshiftLoop(store, fetch, sleeper, PumpListener(), maxSteps, cutterClock, startMs)
     private var worker: Thread? = null
     private val cleanups = java.util.Collections.synchronizedList(ArrayList<Thread>())
     @Volatile private var listener: TimeshiftLoop.Listener = initialListener
@@ -111,6 +113,7 @@ class LiveTimeshiftSession(
         override fun onReady(playlist: java.io.File) = listener.onReady(playlist)
         override fun onGrew() = listener.onGrew()
         override fun onNeedDirect() = listener.onNeedDirect()
+        override fun onPlaylistSeen(url: String, finalUrl: String, text: String) = listener.onPlaylistSeen(url, finalUrl, text)
         override fun onContinuityLost() = listener.onContinuityLost()
         override fun onStorageDegraded() = listener.onStorageDegraded()
         override fun onGiveUp() = listener.onGiveUp()

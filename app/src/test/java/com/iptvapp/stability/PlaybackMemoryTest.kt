@@ -42,6 +42,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class PlaybackMemoryTest {
+    /** What a Google service threw in the background, after the last test let go, isn't this one's (see ScreenRule). */
+    @org.junit.Before fun notOurs() { runCatching { kotlinx.coroutines.test.runTest { } } }
+
     private val mb = 1024L * 1024
 
     // ── Memory ──

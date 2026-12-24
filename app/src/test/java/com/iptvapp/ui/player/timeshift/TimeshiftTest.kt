@@ -1038,7 +1038,7 @@ class TimeshiftTest {
     @Test
     fun aStallOnAnUntimestampedPacketKeepsTheMediaDuration() {
         var now = 0L
-        val cutter = TsCutter(clock = { now })
+        val cutter = TsCutter(startMs = 0L, clock = { now })
         assertTrue(cutter.feed(tsPacket(randomAccess = false, pcr90k = 0L), 0, TsCutter.PACKET).isEmpty())
         now = 1_000L
         assertTrue(cutter.feed(tsPacket(randomAccess = false, pcr90k = 180_000L), 0, TsCutter.PACKET).isEmpty())
@@ -1307,14 +1307,20 @@ class TimeshiftTest {
 
     @Test
     fun anOversizedSegmentIsNotStoredShort() {
-        var calls = 0
-        val fits = collectSegment({
-            calls++
-            if (calls == 1) 4 else -1
-        }, cap = 4)
-        assertEquals(4, fits?.size)
-        val overflow = collectSegment({ buffer -> buffer.size }, cap = 4)
-        assertEquals(null, overflow)
+        val root = tempRoot()
+        try {
+            val kept = store(root, 60_000L, 100_000_000L)
+            val block = ByteArray(1024 * 1024) { 1 }
+            // Not a transport stream, so it can only be kept whole: more than 20 MB of it is refused.
+            val ingest = HlsIngest(kept) { _, onData -> repeat(21) { onData(block, block.size) }; true }
+            assertEquals(Step.Failed, ingest.ingest("http://provider.example/live.m3u8", shortLive(sequence = 1, segments = 1)))
+            assertFalse(kept.hasSegments())
+            val fits = HlsIngest(kept) { _, onData -> repeat(19) { onData(block, block.size) }; true }
+            assertEquals(Step.Grew, fits.ingest("http://provider.example/live.m3u8", shortLive(sequence = 1, segments = 1)))
+            assertEquals(19L * 1024 * 1024, kept.totalBytes)
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     @Test

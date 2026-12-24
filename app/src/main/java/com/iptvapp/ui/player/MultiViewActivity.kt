@@ -125,7 +125,7 @@ class MultiViewActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver
             .setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
                 .setBufferDurationsMs(3_000, 10_000, 750, 2_000)
                 .setTargetBufferBytes(8 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).build())
-            .build().apply { volume = 0f }
+            .build().apply { volume = 0f; StreamSlot.watch(this) }
     }
     // ─── Fullscreen-primary + draggable PiP tile ────────────────────────────────
 
@@ -479,8 +479,8 @@ class MultiViewActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver
         super.onDestroy()
         leftHealer?.release(); leftHealer = null
         rightHealer?.release(); rightHealer = null
-        leftPlayer?.release(); leftPlayer = null
-        rightPlayer?.release(); rightPlayer = null
+        StreamSlot.release(leftPlayer); leftPlayer = null
+        StreamSlot.release(rightPlayer); rightPlayer = null
     }
 
     // ─── Channel picker adapter ───────────────────────────────────────────────

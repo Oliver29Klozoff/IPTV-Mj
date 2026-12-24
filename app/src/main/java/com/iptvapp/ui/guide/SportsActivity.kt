@@ -441,6 +441,7 @@ class SportsActivity : com.iptvapp.ui.MktvActivity() {
             .setUserAgent("MKTV/${com.iptvapp.BuildConfig.VERSION_NAME} (Linux;Android ${android.os.Build.VERSION.RELEASE}) ExoPlayerLib/1.4.1")
         val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this).setDataSourceFactory(upstream)
         androidx.media3.exoplayer.ExoPlayer.Builder(this).setMediaSourceFactory(sources).build().also { p ->
+            com.iptvapp.ui.player.StreamSlot.watch(p)
             p.addListener(object : androidx.media3.common.Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) = miniFailed()
             })
@@ -458,7 +459,7 @@ class SportsActivity : com.iptvapp.ui.MktvActivity() {
     private fun stopMini() {
         playJob?.cancel()
         playing = null
-        mini?.release()
+        com.iptvapp.ui.player.StreamSlot.release(mini)
         mini = null
         binding.sportsMiniPlayer.player = null
         binding.sportsMiniPane.visibility = View.GONE
