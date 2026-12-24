@@ -244,6 +244,21 @@ class ChannelSwitchTest : OnFakeTv() {
         assertTrue("and has that much in hand", player().totalBufferedDuration >= 7_000)
     }
 
+    private fun Started.behindMs(): Long = com.iptvapp.ui.player.timeshift.TimeshiftNavigator.behindMs(ReflectionHelpers.callInstanceMethod(a, "timeshiftReading"))
+
+    /** It begins two or three pieces back, so there is something in hand. That is live, not behind it. */
+    @Test fun `it is live from the start, and Go Live goes back there`() = start("", 30, "m3u8") { FakeTv(it.provider, pieceMs = 8_000, pieces = 3) }.run {
+        val until = at() + 14_000
+        while (at() < until) { tick(); assertTrue("behind ${behindMs()}", behindMs() < 5_000) }
+        ReflectionHelpers.callInstanceMethod<Unit>(a, "seekTimeshiftBy", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Long::class.javaPrimitiveType, -10_000L))
+        run(1_500)
+        assertTrue("behind ${behindMs()}", behindMs() in 8_000..13_000)
+        ReflectionHelpers.callInstanceMethod<Unit>(a, "goToLiveEdge")
+        run(1_500)
+        assertTrue("behind ${behindMs()}", behindMs() < 5_000)
+        assertTrue("and it plays there", player().isPlaying)
+    }
+
     /** The rewind buffer reads the list, sees it can be rewound as it is, and hands it over. (The other request is Media3's own second look.) */
     @Test fun `a list that can be rewound as it is, isn't asked for again`() = start("", 30, "m3u8") { FakeTv(it.provider, pieceMs = 6_000, pieces = 8) }.run {
         run(1_000)

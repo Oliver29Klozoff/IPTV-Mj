@@ -166,6 +166,29 @@ object TimeshiftNavigator {
 }
 
 /**
+ * Where live is in the local buffer. The player begins some way behind the newest piece, and the
+ * provider's pieces come in steps of up to ten seconds: that far behind is live, until the viewer
+ * moves away from it (pauses, jumps). Measured against the start buffer alone, a channel that was
+ * only just tuned to could be told to be behind live.
+ */
+class LiveSpot {
+    private var following = true
+    private var furthestMs = 0L
+
+    fun tuned() { following = true; furthestMs = 0L }
+    fun movedAway() { following = false }
+    fun backToLive() { following = true }
+
+    /** What to leave of the window's end. [distanceMs]: from there to the playhead, null while it isn't playing. */
+    fun holdbackMs(cushionMs: Long, distanceMs: Long?): Long {
+        if (following && distanceMs != null) furthestMs = maxOf(furthestMs, minOf(distanceMs, cushionMs + STEPS_MS))
+        return maxOf(cushionMs, furthestMs)
+    }
+
+    companion object { const val STEPS_MS = 15_000L }
+}
+
+/**
  * How long a local buffer may grow. The saved setting is the wish; free space can shorten
  * it or turn the local buffer off. Native provider windows are unaffected.
  */

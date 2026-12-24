@@ -347,6 +347,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private var sportsLoadControlOn = false
     /** How far behind the newest local timeshift piece live plays. Fixed with the load control. */
     private var localLiveCushionMs = 0L
+    private val liveSpot = com.iptvapp.ui.player.timeshift.LiveSpot()
     private var sportsRebuildAfterReady = false
     private var appliedDisplayModeId = 0
     // Catch-up offer is per airing. Watch Live remembers the programme start and does not seek.
@@ -4073,6 +4074,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         reason: Int,
                     ) {
                         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                            if (!timeshiftReturning) liveSpot.movedAway()
                             lastSeekAtMs = android.os.SystemClock.elapsedRealtime()
                             viewing.onSeek(oldPosition.positionMs, newPosition.positionMs, lastSeekAtMs)
                             if (playsEpisode()) episodeSkip.onSeek(newPosition.positionMs)
@@ -6017,7 +6019,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun requestTimeshiftPlayback(play: Boolean) {
         if (!isVod) {
             timeshiftAutoplay = play
-            if (!play) timeshiftReturning = false
+            if (!play) { timeshiftReturning = false; liveSpot.movedAway() }
         }
         if (play) player?.play() else player?.pause()
     }
@@ -6663,6 +6665,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     private fun stopTimeshift() {
         timeshiftGate.channelChanged()
+        liveSpot.tuned()
         timeshiftWatchdog?.cancel()
         timeshiftWatchdog = null
         val session = timeshiftSession
@@ -6774,7 +6777,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             seeking = timeshiftSeeking,
             returningToLive = timeshiftReturning,
             // A frozen window has stopped growing. It is a finished recording, played to its end.
-            edgeHoldbackMs = if (timeshiftMode == TimeshiftSource.LOCAL && !timeshiftFrozen) localLiveCushionMs else 0L,
+            edgeHoldbackMs = if (timeshiftMode == TimeshiftSource.LOCAL && !timeshiftFrozen) {
+                liveSpot.holdbackMs(localLiveCushionMs, (p.duration - p.currentPosition).takeIf { p.duration != C.TIME_UNSET && p.playWhenReady })
+            } else 0L,
         )
     }
 
@@ -6824,6 +6829,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             if (timeshiftMode != TimeshiftSource.LOCAL && dur != C.TIME_UNSET && dur > 0L) p.seekTo(dur)
             else p.seekToDefaultPosition()
         }
+        liveSpot.backToLive()
         requestTimeshiftPlayback(true)
         refreshTimeshiftUi()
         resetHideTimer()

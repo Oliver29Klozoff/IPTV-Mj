@@ -192,6 +192,23 @@ class FastStartTest {
         assertTrue("${after.map { it.durationMs }}", after.size >= 4 && after.first().discontinuity && after.drop(1).none { it.discontinuity })
     }
 
+    // ── where live is ──
+
+    /** Two pieces of ten seconds to begin with: 20 s behind the newest, and up to 25 while the next one comes. */
+    @Test fun `a channel just tuned to is live, however long its pieces are`() {
+        val spot = LiveSpot()
+        for (behind in listOf(20_000L, 16_000L, 25_000L, 15_500L, 24_000L)) assertTrue(behind - spot.holdbackMs(15_000, behind) <= 0)
+        spot.movedAway()
+        assertEquals("ten seconds back from there is ten seconds behind", 10_000L, 35_000L - spot.holdbackMs(15_000, 35_000))
+        assertEquals("not growing with the pause", 60_000L, 85_000L - spot.holdbackMs(15_000, null))
+        spot.backToLive()
+        assertEquals(25_000L, spot.holdbackMs(15_000, 25_000))
+        spot.tuned()
+        assertEquals("the next channel has its own", 15_000L, spot.holdbackMs(15_000, 12_000))
+    }
+
+    @Test fun `a line that keeps stopping doesn't move live for ever`() = assertEquals(30_000L, LiveSpot().holdbackMs(15_000, 90_000))
+
     // ── a list the player gets handed ──
 
     private fun DataSource.text(url: String): Pair<String, String> { open(DataSpec(Uri.parse(url))); val b = ByteArray(4_096); val out = StringBuilder(); while (true) { val n = read(b, 0, b.size); if (n < 0) break; out.append(String(b, 0, n)) }; return out.toString() to uri.toString().also { close() } }
