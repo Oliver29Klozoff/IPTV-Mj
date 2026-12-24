@@ -410,8 +410,13 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     /** How often the source playing now has failed in a row, and the copies that were left lately. */
     private val trouble = SourceTrouble()
     private val leftSources = LeftSources.shared
-    /** The viewer picked this very source, or went back to one that was just left: it isn't second-guessed. */
+    /**
+     * The viewer picked this very source (All Sources), or went straight back to the one that was just
+     * left for the copy on now: it stays through stalls, and gets all its tries before it is left again.
+     */
     private var ownChoice = false
+    /** What MKTV moved away from to the copy playing now. */
+    private var movedFrom: FeedTracker.Key? = null
     /** Who is watching: what is seen of a source goes into their record, also if the profile changes meanwhile. */
     private var viewingProfile = com.iptvapp.data.profile.Profile.PRIMARY_ID
     /** When the provider last sent something to the rewind buffer. */
@@ -5593,7 +5598,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         if (!automatic) {
             backupSwitchJob?.cancel()
             // The same source opened again (a reload) keeps what it was chosen as.
-            currentFeedKey()?.let { if (it != feedTracker.key) ownChoice = ChosenSource.take(it.serverIndex, it.streamId) || leftSources.wasLeft(it.serverIndex, it.streamId) }
+            currentFeedKey()?.let { if (it != feedTracker.key) ownChoice = ChosenSource.take(it.serverIndex, it.streamId) || movedFrom == it }
+            movedFrom = null
             smartTimeshiftTold = false
             currentFeedKey()?.let {
                 smartBackup.userTuned(com.iptvapp.util.SmartChannels.Key(it.serverIndex, it.streamId))
@@ -5736,7 +5742,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             if (e is kotlinx.coroutines.CancellationException) throw e
             return Moved.NO
         }
-        fun stays() = moot() || why != Leaving.GIVEN_UP && !backupSwitchAllowed()
+        fun stays() = moot() || castSession != null || audioOnly || why != Leaving.GIVEN_UP && !backupSwitchAllowed()
         if (stays()) return Moved.MOOT
         if (connectionDown()) {
             if (why == Leaving.GIVEN_UP) enterOfflineWait()
@@ -5752,7 +5758,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             "BACKUP: \"$streamTitle\" serverIndex=$serverIndex streamId=$streamId mergedStreamId=$mergedStreamId ${why.name.lowercase()} after ${trouble.tries} tries -> " +
                 "\"${copy.name}\" serverIndex=${copy.serverIndex} streamId=${copy.streamId}"
         )
-        currentFeedKey()?.let { leftSources.left(it.serverIndex, it.streamId) }
+        val leaving = currentFeedKey()
+        leaving?.let { leftSources.left(it.serverIndex, it.streamId) }
         // The copy being left failed past recovery: a real failure for its record, once.
         if (why != Leaving.STALLING) reportFeed(feedTracker.onLost(android.os.SystemClock.elapsedRealtime()))
         if (copy.smart) smartBackup.noteSwitch(com.iptvapp.util.SmartChannels.Key(copy.serverIndex, copy.streamId), System.currentTimeMillis())
@@ -5764,12 +5771,16 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         mergedStreamId = if (copy.serverIndex == -1) -1 else copy.streamId
         streamTitle = if (copy.serverIndex == -1 || copy.providerName.isBlank()) copy.name else "${copy.name} · ${copy.providerName}"
         binding.tvRetryStatus.visibility = View.GONE
+        val playing = timeshiftIntendedPlaying()
         backupSwitchOpening = true
         try {
             loadStream(url)
         } finally {
             backupSwitchOpening = false
         }
+        movedFrom = leaving
+        // Paused, it stays paused.
+        if (!playing) requestTimeshiftPlayback(false)
         // Said in the player's info bar once it plays, and nowhere else.
         val provider = if (copy.serverIndex == fromServer) "" else copy.providerName
         noteSwitchReason(if (why == Leaving.STALLING) com.iptvapp.util.SwitchReason.stalled(provider) else com.iptvapp.util.SwitchReason.failed(provider))
@@ -5817,7 +5828,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         backupSwitchJob = lifecycleScope.launch {
             // Good enough to leave for by now? A source that stalls or is given up is left for any that is offered.
             suspend fun worthIt(serverIndex: Int, streamId: Int) = why != Leaving.FAILING ||
-                trouble.enoughFor(repository.provenFeed(serverIndex, streamId))
+                trouble.enoughFor(!ownChoice && repository.provenFeed(serverIndex, streamId))
             if (prefs.smartAutoBackupNow() == com.iptvapp.util.SmartChannels.BACKUP_ON) {
                 var busy = 0
                 var waited = false
@@ -5904,7 +5915,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
      * to show: what the rewind buffer holds plays on, and the source may be back before it ends.
      */
     private fun considerBackup() {
-        if (isVod || ownChoice || !trouble.enoughFor(proven = true)) return
+        if (isVod || !trouble.enoughFor(proven = !ownChoice)) return
         if (channelSwitchJob?.isActive == true || backupSwitchJob?.isActive == true || slotJob?.isActive == true) return
         if (player?.isPlaying == true || connectionDown() || currentFeedKey() == null || !backupSwitchAllowed()) return
         leaveSource(Leaving.FAILING)
@@ -6571,6 +6582,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 runOnUiThread {
                     if (generation != timeshiftGate.generation) return@runOnUiThread
                     trouble.bufferGone()
+                    // What played meanwhile was what it had in hand, not the source doing well.
+                    steadyPlay.reset()
                     val tell = timeshiftState != TimeshiftPlaybackState.LIVE || timeshiftMode == TimeshiftSource.LOCAL
                     returnToProviderLive(tellUser = tell)
                 }

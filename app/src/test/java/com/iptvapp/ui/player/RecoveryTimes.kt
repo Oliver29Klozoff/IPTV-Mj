@@ -17,6 +17,8 @@ abstract class RecoveryTimes : ZapPicture() {
     protected fun tries() = System.getenv("ZAP_TRIES")?.toInt() ?: 3
 
     override fun prepare(r: RealScreens) {
+        // Each try stands on its own. (By name: an older version has none.)
+        runCatching { Class.forName("com.iptvapp.ui.player.LeftSources").let { c -> c.getMethod("forget").invoke(c.getDeclaredField("shared").apply { isAccessible = true }.get(null)) } }
         with(PhoneTour) { r.others() }
         runBlocking {
             r.app.db.openHelper.writableDatabase.execSQL("DELETE FROM feed_stats")

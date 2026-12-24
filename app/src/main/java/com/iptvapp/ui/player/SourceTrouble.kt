@@ -61,8 +61,6 @@ class LeftSources(private val clock: () -> Long = android.os.SystemClock::elapse
         leftAt.entries.removeAll { clock() - it.value >= AGAIN_MS }
         return leftAt.keys.toSet()
     }
-    /** The viewer goes back by hand to what MKTV had just left: that is their choice, and it stays. */
-    fun wasLeft(server: Int, stream: Int): Boolean = (server to stream) in lately()
     fun forget() = leftAt.clear()
 
     companion object {

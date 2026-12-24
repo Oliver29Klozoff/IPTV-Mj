@@ -4018,7 +4018,8 @@ class XtreamRepository @Inject constructor(
         else db.mergedChannelDao().getByIndexAndId(serverIndex, streamId)?.name
     }
 
-    private var feedStatsPrunedDay = 0L
+    /** The day each profile's records were last tidied up. */
+    private val feedStatsPruned = HashMap<String, Long>()
 
     /** One source's record in [profile] (the one watching, if not said), changed by [change]. Called under feedStatsLock. */
     private suspend fun changeFeed(profile: String?, serverIndex: Int, streamId: Int, change: (com.iptvapp.data.local.entities.FeedStatsEntity) -> com.iptvapp.data.local.entities.FeedStatsEntity) {
@@ -4027,8 +4028,7 @@ class XtreamRepository @Inject constructor(
             ?: com.iptvapp.data.local.entities.FeedStatsEntity(serverIndex, streamId, profileId = whose)
         db.feedStatsDao().upsert(change(row))
         val now = System.currentTimeMillis()
-        if (now / 86_400_000L != feedStatsPrunedDay) {
-            feedStatsPrunedDay = now / 86_400_000L
+        if (feedStatsPruned.put(whose, now / 86_400_000L) != now / 86_400_000L) {
             db.feedStatsDao().prune(whose, now - com.iptvapp.util.FeedScore.KEEP_MS, com.iptvapp.util.FeedScore.KEEP_ROWS)
         }
     }

@@ -114,6 +114,10 @@ class SourceRecordTest {
         repository.recordFeedStart(-1, 1, true, 1_500)
         db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM feed_stats").use { it.moveToFirst(); assertEquals(FeedScore.KEEP_ROWS, it.getInt(0)) }
         assertNull(row(9)); assertNull(row(9, "gone"))
+        // Another profile's are tidied up the same day.
+        for (i in 0 until FeedScore.KEEP_ROWS + 5) db.feedStatsDao().upsert(FeedStatsEntity(0, 1_000 + i, "1", updatedAt = now - i * 1_000L, profileId = "kids"))
+        repository.recordFeedStart(-1, 1, true, 1_500, profile = "kids")
+        assertEquals(FeedScore.KEEP_ROWS, db.feedStatsDao().getAllForServer("kids", 0).size + 1)
         assertTrue("the newest stay", row(1) != null && row(1_000, server = 0) != null)
         db.openHelper.readableDatabase.query("SELECT * FROM feed_stats").use { c ->
             while (c.moveToNext()) for (i in 0 until c.columnCount) c.getString(i).let { v ->

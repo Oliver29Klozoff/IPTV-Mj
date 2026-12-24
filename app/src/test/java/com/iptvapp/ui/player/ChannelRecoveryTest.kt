@@ -173,9 +173,33 @@ class ChannelRecoveryTest : OnFakeTv() {
         ReflectionHelpers.callInstanceMethod<Unit>(a, "playChannel", org.robolectric.util.ReflectionHelpers.ClassParameter.from(com.iptvapp.data.local.entities.ChannelEntity::class.java, runBlocking { r.app.db.channelDao().getChannelById(100) }),
             org.robolectric.util.ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
         until(5_000, "back on it") { on() == 100 }
-        fast(20_000)
-        assertEquals("three tries aren't enough this time", 100, on())
-        assertTrue(asked(100) - before >= 4)
+        fast(120_000) { on() == other }
+        assertTrue("it got all its tries: ${asked(100) - before}", asked(100) - before >= 8)
+        assertEquals("and then it is left again", other, on())
+    }
+
+    /** Opened again from Home a few minutes later is no such choice: it needn't be waited for all over again. */
+    @Test fun `a channel that was left fails again when it is opened anew`() {
+        streams().run { run(1_500); show.off(100); until(30_000, "the other copy plays") { on() == other && player().isPlaying } }
+        screens.closeAll()
+        val forgetful = record; var first = true
+        record = { good(0, other); if (first) { first = false; LeftSources.shared.left(-1, 100) } }
+        streams(minutes = 30).run {
+            run(1_500)
+            val from = at(); show.off(100)
+            until(30_000, "the other copy plays") { on() == other && player().isPlaying }
+            assertTrue("after ${at() - from} ms", at() - from < 24_000)
+        }
+        record = forgetful
+    }
+
+    /** A list of pieces: the buffer gives up before it runs dry, and its tries still count. */
+    @Test fun `a channel in pieces is left as soon as it runs dry`() = start("", 30, "m3u8") { FakeTv(it.provider, pieceMs = 6_000) }.run {
+        run(1_500)
+        val from = at()
+        show.off(100)
+        until(40_000, "the other copy plays") { on() == other && player().isPlaying }
+        assertTrue("after ${at() - from} ms", at() - from < 32_000)
     }
 
     @Test fun `the next channel chosen while this one fails is where it ends`() = streams().run {
@@ -212,6 +236,13 @@ class ChannelRecoveryTest : OnFakeTv() {
         show.off(100)
         fast(25_000)
         assertEquals(100, on()); assertEquals(0, asked(other))
+        // Every try spent all the same: the other copy is there, and still paused.
+        a.javaClass.getDeclaredField("retryCount").apply { isAccessible = true }.set(a, 5)
+        val off = ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false)
+        ReflectionHelpers.callInstanceMethod<Unit>(a, "scheduleRetry", off, off, off)
+        until(10_000, "the other copy") { on() == other }
+        run(3_000)
+        assertFalse(player().isPlaying); assertFalse(player().playWhenReady)
     }
 
     /** The other account records, and nobody knows whether it takes a second stream: the recording comes first. */

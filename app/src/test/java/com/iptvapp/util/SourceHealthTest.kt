@@ -106,7 +106,6 @@ class SourceHealthTest {
         assertEquals(setOf(-1 to 100, 0 to 900), left.lately())
         clock += 5 * minute
         assertEquals(setOf(0 to 900), left.lately())
-        assertFalse(left.wasLeft(-1, 100)); assertTrue(left.wasLeft(0, 900))
     }
 
     // ── whose fault a stall is ──

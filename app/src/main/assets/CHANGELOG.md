@@ -1,5 +1,17 @@
 # IPTV App - Changelog
 
+## v8.68
+
+When a live channel fails, MKTV gets you back sooner. Nothing to set up, and none of your settings change.
+
+- **Back in seconds, not a minute.** When a channel goes off the air and you have another copy of it that has been working well, MKTV moves to that one as soon as there is nothing left to show. In our tests, on a computer, the picture was gone for over a minute before. Now it is about ten seconds. A copy you have never watched gets its turn later.
+- **It learns from what you watch.** MKTV remembers which copies start and play well, for each profile on its own, on this device only. A bad week fades, and a channel that failed gets another chance.
+- **Quieter.** The first reconnects show only the spinner, and a switch no longer pops up a message. The player's info bar still says which copy you're on and why.
+- **No more going back and forth** between two copies that are both down. MKTV says the channel is unavailable and stops trying.
+- **A picture that keeps freezing** while the sound goes on now counts like any other stall.
+- **When everything stalls at once,** that's your connection. No channel is blamed for it, and MKTV doesn't switch.
+- **Your choice counts:** a copy you pick yourself isn't changed behind your back, and with Freeze recovery off MKTV stays on the channel's own copy.
+
 ## v8.67
 
 Live TV starts sooner when you change channel. Nothing to set up, and none of your settings change.
