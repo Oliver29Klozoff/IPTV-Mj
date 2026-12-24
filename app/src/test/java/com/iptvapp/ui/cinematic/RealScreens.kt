@@ -40,6 +40,8 @@ class RealScreens(private val screens: ScreenRule, private val mode: InterfaceMo
             com.google.firebase.FirebaseApp.initializeApp(app, com.google.firebase.FirebaseOptions.Builder()
                 .setApplicationId("1:1:android:1").setProjectId("screens-test").setApiKey("test").build())
         }
+        // Home asks GitHub for the newest version, for real. Once that is this one, "What's new" would open over it.
+        app.getSharedPreferences("update_prefs", android.content.Context.MODE_PRIVATE).edit().putLong("last_seen_version_code", Long.MAX_VALUE).commit()
         runBlocking {
             app.dataStore.edit { it.clear() }
             app.prefs.saveCredentials(provider.address, "someone", "nothing")
