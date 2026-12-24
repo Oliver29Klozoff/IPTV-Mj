@@ -329,7 +329,7 @@ class ConciergeEngine @Inject constructor(
             val preferred = SportsFinder.decodePreferred(prefs.sportsPreferredNetworks.first())
             // The finder looks ahead from the clock, so the hours are counted from it too.
             val hours = (((window.last - System.currentTimeMillis()) / 3_600_000L) + 1).toInt().coerceIn(1, GameAlerts.AHEAD_HOURS)
-            SportsFinder.find(db, hours, preferred)
+            SportsFinder.find(db, hours, preferred, profileId = prefs.activeProfileId.first())
                 .filter { it.stopMs > window.first && it.startMs <= window.last }
                 .filter { g -> q.words == null || SportsMode.titleHasTeam(g.title, q.words) || ConciergeMatch.titleFits(q, g.title) }
                 .forEach { g -> g.feeds.forEach { feed -> games[gameKey(feed.serverIndex, feed.streamId, g.title)] = g.league } }
@@ -420,7 +420,7 @@ class ConciergeEngine @Inject constructor(
         val preferred = SportsFinder.decodePreferred(prefs.sportsPreferredNetworks.first())
         // "…tonight" / "…tomorrow" holds: only airings in that window. Otherwise the next week.
         val window = if (q.time == TimeWindow.ANY) nowMs..(nowMs + REMIND_DAYS * 86_400_000L) else q.time.range(nowMs, zone)
-        val teamGames = SportsFinder.find(db, GameAlerts.AHEAD_HOURS, preferred).filter { SportsMode.titleHasTeam(it.title, target) }
+        val teamGames = SportsFinder.find(db, GameAlerts.AHEAD_HOURS, preferred, profileId = prefs.activeProfileId.first()).filter { SportsMode.titleHasTeam(it.title, target) }
         val games = teamGames.filter { it.stopMs > window.first && it.startMs <= window.last }
         val primary = prefs.serverNickname.first().ifBlank { "Primary" }
         val cards = ArrayList<Card>()

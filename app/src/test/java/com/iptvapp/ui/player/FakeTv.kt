@@ -148,6 +148,14 @@ class FakeTv(
     /** Channels that take their time to answer. */
     val slow = ConcurrentHashMap<Int, Long>()
 
+    /** Off the air until then: what is open closes, and it refuses. */
+    private val offUntil = ConcurrentHashMap<Int, Long>()
+    fun off(id: Int, forMs: Long = 86_400_000L) { offUntil[id] = clock() + forMs }
+    fun back(id: Int) { offUntil.remove(id) }
+    private fun isOff(id: Int) = (offUntil[id] ?: 0L) > clock()
+    /** Stays connected and says nothing more. */
+    val silent: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+
     private fun clock() = System.nanoTime() / 1_000_000
     /** Makes [id]'s broadcast be [intoMs] into a piece (or into a key picture's two seconds) right now. */
     fun align(id: Int, intoMs: Long) { val every = if (pieceMs > 0) pieceMs else 2_000L; phase[id] = 600_000L + intoMs - clock() % every + every }
@@ -163,6 +171,7 @@ class FakeTv(
         PIECE.find(path)?.let { m ->
             val id = m.groupValues[1].toInt(); val n = m.groupValues[2].toLong()
             Thread.sleep(40)
+            if (isOff(id)) { out.head(503, "text/plain", 0); out.flush(); return true }
             val bytes = FakeBroadcast.piece(n * pieceMs, (n + 1) * pieceMs, bytesPerPicture)
             out.head(200, "video/mp2t", bytes.size)
             val parts = 20
@@ -179,9 +188,11 @@ class FakeTv(
         provider.live += request
         val first = provider.live.dropLast(1).lastOrNull()?.id != id
         hiccup()
-        if (first || pieceMs == 0L) Thread.sleep(slow[id] ?: answerMs) else Thread.sleep(40)
+        if (first || pieceMs == 0L || path.endsWith(".ts")) Thread.sleep(slow[id] ?: answerMs) else Thread.sleep(40)
+        if (isOff(id)) { out.head(503, "text/plain", 0); out.flush(); return true }
         if ((refusals[id]?.getAndDecrement() ?: 1) > 0) refuses[id]?.let { out.head(it, "text/plain", 0); out.flush(); return true }
-        if (pieceMs > 0) {
+        // An extra provider is always asked for the stream (.ts), also when the main one is asked for its list.
+        if (pieceMs > 0 && !path.substringBefore('?').endsWith(".ts")) {
             val newest = now(id) / pieceMs - 1
             val text = buildString {
                 append("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:${(pieceMs + 999) / 1000}\n#EXT-X-MEDIA-SEQUENCE:${newest - pieces + 1}\n")
@@ -200,7 +211,8 @@ class FakeTv(
             out.head(200, "video/mp2t")
             val stream = FakeBroadcast(now(id) - burstMs, bytesPerPicture)
             var sent = 0L
-            while (!socket.isClosed && !closed.get()) {
+            while (!socket.isClosed && !closed.get() && !isOff(id)) {
+                if (id in silent) { out.flush(); Thread.sleep(5); continue }
                 if (stream.atMs + FakeBroadcast.PICTURE_MS > now(id)) { out.flush(); Thread.sleep(5); continue }
                 hiccup()
                 out.write(stream.next())

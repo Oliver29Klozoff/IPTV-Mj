@@ -2280,13 +2280,14 @@ class XtreamRepository @Inject constructor(
 
     /** A more reliable copy of primary channel [streamId] — the same channel by normalized name
      * (another quality or feed of it), not hidden, with at least 80% of its last 3+ plays
-     * succeeding — but only when [streamId] itself has been failing (under 50% of its last 3+
-     * plays). Null when this copy is fine, has too little history to judge, or nothing better
-     * exists. Only the primary provider has per-channel history, so only it is searched. */
+     * succeeding — but only when [streamId] itself keeps failing (FeedScore.keepsFailing). Null
+     * when this copy is fine, has too little history to judge, or nothing better exists. After a
+     * few hours it is given another chance: it used to be swapped for good, because a copy that is
+     * never played never gets a better record. */
     suspend fun findMoreReliableCopy(streamId: Int): com.iptvapp.data.local.entities.ChannelEntity? = withContext(Dispatchers.IO) {
-        fun pct(outcomes: String) = outcomes.count { it == '1' } * 100 / outcomes.length
-        val own = db.reliabilityDao().get(streamId)?.outcomes ?: return@withContext null
-        if (own.length < 3 || pct(own) >= 50) return@withContext null
+        val now = System.currentTimeMillis()
+        val own = feedRows(listOf(-1 to streamId))[-1 to streamId]
+        if (!com.iptvapp.util.FeedScore.keepsFailing(own, now)) return@withContext null
         val channel = db.channelDao().getChannelById(streamId) ?: return@withContext null
         val key = com.iptvapp.util.ChannelNameMatcher.normalize(channel.name)
         if (key.isEmpty()) return@withContext null
@@ -2294,10 +2295,8 @@ class XtreamRepository @Inject constructor(
             it.streamId != streamId && !it.isHidden && com.iptvapp.util.ChannelNameMatcher.normalize(it.name) == key
         }
         if (copies.isEmpty()) return@withContext null
-        val scores = db.reliabilityDao().getForStreamIds(copies.map { it.streamId })
-            .filter { it.outcomes.length >= 3 }
-            .associate { it.streamId to pct(it.outcomes) }
-        copies.filter { (scores[it.streamId] ?: 0) >= 80 }.maxByOrNull { scores[it.streamId] ?: 0 }
+        val rows = feedRows(copies.map { -1 to it.streamId })
+        copies.filter { com.iptvapp.util.FeedScore.startsWell(rows[-1 to it.streamId], now) }.maxByOrNull { com.iptvapp.util.FeedScore.score(rows[-1 to it.streamId], now) }
     }
 
     /** e.g. "7/10 succeeded recently" — null if there's no history yet for this channel. */
@@ -3919,6 +3918,8 @@ class XtreamRepository @Inject constructor(
         name: String,
         excludeServerIndex: Int,
         protectRecordings: Boolean = false,
+        /** Copies that were just left because they failed too. */
+        tried: Set<Pair<Int, Int>> = emptySet(),
     ): Triple<Int, Int, String>? {
         val servers = allConfiguredServers().filter { it.serverIndex != excludeServerIndex }
         val primaryMatches = mutableListOf<Triple<Int, Int, String>>()
@@ -3934,7 +3935,7 @@ class XtreamRepository @Inject constructor(
         }
         // Feed scores now cover every provider, so a merged copy with a clean record can beat a
         // flaky primary one. With no history anywhere, every copy ties and config order wins.
-        val ranked = rankFeeds(primaryMatches + mergedMatches)
+        val ranked = rankFeeds((primaryMatches + mergedMatches).filter { (it.first to it.second) !in tried })
         // Automatic failover skips accounts busy recording or at their limit (BackupCapacity).
         val pick = if (!protectRecordings) ranked.firstOrNull()
             else firstAllowed(ranked, excludeServerIndex)
@@ -3980,20 +3981,27 @@ class XtreamRepository @Inject constructor(
      */
     private suspend fun feedRows(keys: Collection<Pair<Int, Int>>): Map<Pair<Int, Int>, com.iptvapp.data.local.entities.FeedStatsEntity> =
         withContext(Dispatchers.IO) {
+            val profile = prefs.activeProfileId.first()
             val out = HashMap<Pair<Int, Int>, com.iptvapp.data.local.entities.FeedStatsEntity>()
             keys.groupBy({ it.first }, { it.second }).forEach { (server, ids) ->
                 ids.distinct().chunked(500).forEach { chunk ->
-                    db.feedStatsDao().getForServer(server, chunk).forEach { out[it.serverIndex to it.streamId] = it }
+                    db.feedStatsDao().getForServer(profile, server, chunk).forEach { out[it.serverIndex to it.streamId] = it }
                 }
             }
-            val missingPrimary = keys.filter { it.first == -1 && (it !in out) }.map { it.second }.distinct()
+            // From before there were profiles, so it is the first profile's.
+            val missingPrimary = if (profile != com.iptvapp.data.profile.Profile.PRIMARY_ID) emptyList()
+                else keys.filter { it.first == -1 && (it !in out) }.map { it.second }.distinct()
             missingPrimary.chunked(500).forEach { chunk ->
                 db.reliabilityDao().getForStreamIds(chunk).filter { it.outcomes.isNotEmpty() }.forEach {
-                    out[-1 to it.streamId] = com.iptvapp.data.local.entities.FeedStatsEntity(-1, it.streamId, outcomes = it.outcomes)
+                    out[-1 to it.streamId] = com.iptvapp.data.local.entities.FeedStatsEntity(-1, it.streamId, outcomes = it.outcomes, updatedAt = it.lastUpdated)
                 }
             }
             out
         }
+
+    /** This source has a good record of its own lately (FeedScore.proven). */
+    suspend fun provenFeed(serverIndex: Int, streamId: Int): Boolean =
+        com.iptvapp.util.FeedScore.proven(feedRows(listOf(serverIndex to streamId))[serverIndex to streamId], System.currentTimeMillis())
 
     /** Feed score per copy, for ranking search results. Copies with no history are left out. */
     suspend fun feedQuality(keys: Collection<Pair<Int, Int>>): Map<Pair<Int, Int>, com.iptvapp.data.search.SearchHit.Feed> {
@@ -4010,15 +4018,33 @@ class XtreamRepository @Inject constructor(
         else db.mergedChannelDao().getByIndexAndId(serverIndex, streamId)?.name
     }
 
-    /** A channel start on one provider's copy. [tuneMs] is open to first picture. */
-    suspend fun recordFeedStart(serverIndex: Int, streamId: Int, played: Boolean, tuneMs: Long) = withContext(Dispatchers.IO) {
+    private var feedStatsPrunedDay = 0L
+
+    /** One source's record in [profile] (the one watching, if not said), changed by [change]. Called under feedStatsLock. */
+    private suspend fun changeFeed(profile: String?, serverIndex: Int, streamId: Int, change: (com.iptvapp.data.local.entities.FeedStatsEntity) -> com.iptvapp.data.local.entities.FeedStatsEntity) {
+        val whose = profile ?: prefs.activeProfileId.first()
+        val row = db.feedStatsDao().get(whose, serverIndex, streamId)
+            ?: com.iptvapp.data.local.entities.FeedStatsEntity(serverIndex, streamId, profileId = whose)
+        db.feedStatsDao().upsert(change(row))
+        val now = System.currentTimeMillis()
+        if (now / 86_400_000L != feedStatsPrunedDay) {
+            feedStatsPrunedDay = now / 86_400_000L
+            db.feedStatsDao().prune(whose, now - com.iptvapp.util.FeedScore.KEEP_MS, com.iptvapp.util.FeedScore.KEEP_ROWS)
+        }
+    }
+
+    suspend fun forgetFeedScores(profileId: String) = feedStatsLock.withLock { db.feedStatsDao().deleteProfile(profileId) }
+
+    /**
+     * A channel start on one provider's copy. [tuneMs] is open to first picture. [profile] is who
+     * was watching when it began. [log] false: a start in Home's small player, which Watch stats
+     * doesn't count.
+     */
+    suspend fun recordFeedStart(serverIndex: Int, streamId: Int, played: Boolean, tuneMs: Long, profile: String? = null, log: Boolean = true) = withContext(Dispatchers.IO) {
         if (streamId < 0) return@withContext
         feedStatsLock.withLock {
-            val now = System.currentTimeMillis()
-            val row = db.feedStatsDao().get(serverIndex, streamId)
-                ?: com.iptvapp.data.local.entities.FeedStatsEntity(serverIndex, streamId)
-            db.feedStatsDao().upsert(com.iptvapp.util.FeedScore.afterStart(row, played, tuneMs, now))
-            logWatch(serverIndex, streamId) { it.copy(starts = it.starts + 1, failures = it.failures + if (played) 0 else 1) }
+            changeFeed(profile, serverIndex, streamId) { com.iptvapp.util.FeedScore.afterStart(it, played, tuneMs, System.currentTimeMillis()) }
+            if (log) logWatch(serverIndex, streamId) { it.copy(starts = it.starts + 1, failures = it.failures + if (played) 0 else 1) }
         }
     }
 
@@ -4044,25 +4070,19 @@ class XtreamRepository @Inject constructor(
     }
 
     /** One provider's copy played and then failed for good. */
-    suspend fun recordFeedLost(serverIndex: Int, streamId: Int) = withContext(Dispatchers.IO) {
+    suspend fun recordFeedLost(serverIndex: Int, streamId: Int, profile: String? = null) = withContext(Dispatchers.IO) {
         if (streamId < 0) return@withContext
         feedStatsLock.withLock {
-            val now = System.currentTimeMillis()
-            val row = db.feedStatsDao().get(serverIndex, streamId)
-                ?: com.iptvapp.data.local.entities.FeedStatsEntity(serverIndex, streamId)
-            db.feedStatsDao().upsert(com.iptvapp.util.FeedScore.afterLost(row, now))
+            changeFeed(profile, serverIndex, streamId) { com.iptvapp.util.FeedScore.afterLost(it, System.currentTimeMillis()) }
             logWatch(serverIndex, streamId) { it.copy(failures = it.failures + 1) }
         }
     }
 
     /** [minutes] watched on one provider's copy, with [stalls] rebuffers in them. */
-    suspend fun recordFeedWatching(serverIndex: Int, streamId: Int, minutes: Float, stalls: Int) = withContext(Dispatchers.IO) {
+    suspend fun recordFeedWatching(serverIndex: Int, streamId: Int, minutes: Float, stalls: Int, profile: String? = null) = withContext(Dispatchers.IO) {
         if (streamId < 0 || minutes <= 0f) return@withContext
         feedStatsLock.withLock {
-            val now = System.currentTimeMillis()
-            val row = db.feedStatsDao().get(serverIndex, streamId)
-                ?: com.iptvapp.data.local.entities.FeedStatsEntity(serverIndex, streamId)
-            db.feedStatsDao().upsert(com.iptvapp.util.FeedScore.afterWatching(row, minutes, stalls, now))
+            changeFeed(profile, serverIndex, streamId) { com.iptvapp.util.FeedScore.afterWatching(it, minutes, stalls, System.currentTimeMillis()) }
             logWatch(serverIndex, streamId) { it.copy(minutes = it.minutes + minutes, stalls = it.stalls + stalls) }
         }
     }
@@ -4072,15 +4092,22 @@ class XtreamRepository @Inject constructor(
      * another copy on the current one, but never the copy playing now or one in [tried].
      * Null when nothing else exists or every other copy has a record worse than [MIN_BACKUP_SCORE],
      * since swapping one bad feed for another only adds an interruption.
+     * [failed]: this copy doesn't stall, it is dead. Then its provider may be too, so another
+     * provider's copy goes first unless this one's other copy is clearly better; and with
+     * [anyRecord] even a poor one is better than nothing. [notOn]: a provider in trouble as a whole.
      */
     suspend fun findBackupFeed(
         name: String,
         currentServerIndex: Int,
         currentStreamId: Int,
         tried: Set<Pair<Int, Int>>,
+        failed: Boolean = false,
+        anyRecord: Boolean = false,
+        notOn: Int? = null,
     ): RankedFeed? = withContext(Dispatchers.IO) {
         val candidates = mutableListOf<Triple<Int, Int, String>>()
         for (server in allConfiguredServers()) {
+            if (server.serverIndex == notOn) continue
             val rows = if (server.serverIndex == -1) {
                 db.channelDao().getAllChannels().first().filter { !it.isHidden }.map { Triple(-1, it.streamId, it.name) }
             } else {
@@ -4092,7 +4119,11 @@ class XtreamRepository @Inject constructor(
                     sameChannel(it.third, name)
             }
         }
-        firstAllowed(rankFeeds(candidates).filter { it.score >= MIN_BACKUP_SCORE }, currentServerIndex)
+        val ranked = rankFeeds(candidates).filter { anyRecord || it.score >= MIN_BACKUP_SCORE }
+        firstAllowed(
+            if (!failed) ranked else ranked.sortedByDescending { it.score - if (it.serverIndex == currentServerIndex) SAME_PROVIDER_COSTS else 0 },
+            currentServerIndex,
+        )
     }
 
     /** The best copy whose account can take it, asking each account at most once. */
@@ -4185,7 +4216,7 @@ class XtreamRepository @Inject constructor(
         val primaryFetched = prefs.lastChannelsFetchTime.first()
         val rows = allConfiguredServers().map { server ->
             val feeds = withContext(Dispatchers.IO) {
-                com.iptvapp.util.ProviderDashboard.summarize(db.feedStatsDao().getAllForServer(server.serverIndex), now)
+                com.iptvapp.util.ProviderDashboard.summarize(db.feedStatsDao().getAllForServer(prefs.activeProfileId.first(), server.serverIndex), now)
             }
             val refreshed = if (server.serverIndex == -1) primaryFetched
                 else withContext(Dispatchers.IO) { db.mergedChannelDao().lastCachedAt(server.serverIndex) } ?: 0L
@@ -4232,6 +4263,7 @@ class XtreamRepository @Inject constructor(
 
         /** A copy scoring below this has failed or stalled enough that it is not worth moving to. */
         const val MIN_BACKUP_SCORE = 35
+        private const val SAME_PROVIDER_COSTS = 20
         /** A backup check waits this long for the panel, then counts as unknown. */
         const val BACKUP_LIMITS_TIMEOUT_MS = 5_000L
 

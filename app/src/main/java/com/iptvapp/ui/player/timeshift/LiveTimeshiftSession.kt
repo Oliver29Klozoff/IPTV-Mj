@@ -113,6 +113,7 @@ class LiveTimeshiftSession(
         override fun onReady(playlist: java.io.File) = listener.onReady(playlist)
         override fun onGrew() = listener.onGrew()
         override fun onNeedDirect() = listener.onNeedDirect()
+        override fun onTrouble(inARow: Int) = listener.onTrouble(inARow)
         override fun onPlaylistSeen(url: String, finalUrl: String, text: String) = listener.onPlaylistSeen(url, finalUrl, text)
         override fun onContinuityLost() = listener.onContinuityLost()
         override fun onStorageDegraded() = listener.onStorageDegraded()

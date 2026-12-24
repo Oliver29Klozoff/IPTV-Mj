@@ -80,6 +80,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
     private var searchDebounceJob: kotlinx.coroutines.Job? = null
     private var openPlayerJob: kotlinx.coroutines.Job? = null
+    /** Copies of a channel the small player left because they failed. */
+    private val miniLeft = com.iptvapp.ui.player.LeftSources()
     /** When the full screen player was opened for live TV; none on its way since this screen went out of sight. */
     private var playerOpenedAtMs = -com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS
     private var playerOpenedUrl = ""
@@ -2501,13 +2503,15 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     // PlayerActivity.scheduleRetry's identical failover addition for the full
                     // reasoning (name-matched cross-provider switch after retries are exhausted).
                     if (miniRetryCount >= 5) {
-                        if (currentMiniIsVod) return
+                        // "Freeze recovery" is off: this source or none.
+                        if (currentMiniIsVod || !prefs.autoBackupFeedNow()) return
                         val title = currentMiniTitle
                         val fromServerIndex = currentMiniServerIndex
                         miniPlayJob?.cancel()
                         miniPlayJob = lifecycleScope.launch {
+                            val fromId = if (fromServerIndex == -1) currentMiniStreamId else currentMiniMergedStreamId
                             val match = try {
-                                viewModel.findFailoverChannel(title, fromServerIndex, protectRecordings = true)
+                                viewModel.findFailoverChannel(title, fromServerIndex, protectRecordings = true, tried = miniLeft.lately())
                             } catch (_: Exception) { null } ?: return@launch
                             val (matchServerIndex, matchStreamId, matchName) = match
                             val url = try {
@@ -2523,7 +2527,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                             // Checked again just before switching: a recording may have started meanwhile.
                             if (!viewModel.backupTargetAllowed(matchServerIndex, fromServerIndex)) return@launch
                             if (currentMiniTitle != title || currentMiniServerIndex != fromServerIndex) return@launch
-                            Toast.makeText(this@HomeActivity, "Switched provider for \"$matchName\" — the original had an error", Toast.LENGTH_LONG).show()
+                            // Two dead copies don't take turns for ever: this one isn't gone back to for a while.
+                            miniLeft.left(fromServerIndex, fromId)
                             currentMiniServerIndex = matchServerIndex
                             currentMiniStreamId = if (matchServerIndex == -1) matchStreamId else -1
                             currentMiniMergedStreamId = if (matchServerIndex == -1) -1 else matchStreamId

@@ -28,6 +28,9 @@ class FrozenPictureDetector(
         lastFastAtMs = -1L
     }
 
+    /** How long the count has stood still. */
+    fun standing(nowMs: Long): Long = if (lastFrames < 0) 0L else nowMs - stillSinceMs
+
     /** [frames] rendered so far at [nowMs]. True when the picture is frozen (then starts over). */
     fun onSample(frames: Int, nowMs: Long): Boolean {
         if (lastFrames < 0 || frames < lastFrames) {
