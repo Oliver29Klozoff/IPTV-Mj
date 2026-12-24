@@ -4,7 +4,7 @@
 
 Live TV starts sooner when you change channel. Nothing to set up, and none of your settings change.
 
-- **Channels start sooner.** With the rewind buffer on (it is, unless you turned it off), MKTV had the new channel's first seconds and didn't notice for up to 8 seconds. Now it does. In our tests a channel that took 6 to 13 seconds to play takes 3 to 6. Your provider and your TV still add their own time.
+- **Channels start sooner.** With the rewind buffer on (it is, unless you turned it off), MKTV had the new channel's first seconds and didn't notice for up to 8 seconds. Now it does. In our tests, on a computer, a channel that took 6 to 13 seconds to play takes 3 to 6. Your provider and your TV still add their own time.
 - **One press, no waiting.** A single press starts the channel at once. Go through several quickly and MKTV still opens the one you stop on.
 - **Home to full screen** opens right away, under the channel's name, instead of standing still for a second first.
 - **Recent Channels** plays your pick first and loads the rest of the list after.
