@@ -49,6 +49,7 @@ object TilePreviewPlayer {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
         }
+        com.iptvapp.ui.player.StreamSlot.watch(p)
         player = p
         return p
     }

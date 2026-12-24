@@ -82,3 +82,58 @@ class TurboTuneTest {
         assertFalse(output.any { "event=audio" in it })
     }
 }
+
+/** The timings shown on the picture (Stats), from the press on. */
+class TuneTraceSummaryTest {
+    private var now = 0L
+    private val out = ArrayList<String>()
+    private val trace = TuneTrace({ now }, out::add)
+
+    private fun change(asked: Long, picture: Long?, playing: Long?) {
+        val from = now
+        trace.select("automatic")
+        now = from + asked; trace.commit("live:-1:5")
+        picture?.let { now = from + it; trace.event("live:-1:5", "video") }
+        playing?.let { now = from + it; trace.event("live:-1:5", "ready") }
+        now = from + 20_000
+    }
+
+    @Test fun nothingBeforeTheFirstChange() = org.junit.Assert.assertNull(trace.summary())
+
+    @Test fun theLastChangeAndAllOfThem() {
+        repeat(19) { change(20, 1_000, 2_000) }
+        change(20, 3_000, 5_000)
+        assertEquals("ZAP   picture 3.0 s, playing 5.0 s (MKTV 0.0 s)\nZAPS  20: picture 1.0 s (95% in 1.0 s), playing 2.0 s (95% in 2.0 s), failed 0", trace.summary())
+        change(20, 9_000, 9_500)
+        assertTrue(trace.summary()!!, "95% in 3.0 s" in trace.summary()!!)
+    }
+
+    @Test fun aChannelOnlyPassedDoesNotCountAndOneThatNeverCameDoes() {
+        change(20, 1_000, 2_000)
+        trace.select("automatic"); now += 200
+        trace.select("automatic"); now += 200
+        change(20, null, null)
+        assertTrue(trace.summary()!!, trace.summary()!!.startsWith("ZAP   no picture\nZAPS  2:"))
+        assertTrue(trace.summary()!!, trace.summary()!!.endsWith("failed 1"))
+    }
+
+    @Test fun aRefusalCountsAtOnceAndARecoveryDoesNot() {
+        trace.select("automatic"); trace.commit("live:-1:5"); trace.event("live:-1:5", "error")
+        assertTrue(trace.summary()!!, trace.summary()!!.endsWith("no picture"))
+        now += 900; trace.event("live:-1:5", "video")
+        assertTrue(trace.summary()!!, trace.summary()!!.endsWith("failed 0"))
+    }
+
+    /** Pressed on Home: it counts from there, not from when this screen was up. */
+    @Test fun aPressOnAnotherScreen() {
+        now = 5_000
+        trace.select("automatic", 4_200); trace.commit("live:-1:5")
+        now = 6_200; trace.event("live:-1:5", "video")
+        assertTrue(trace.summary()!!, trace.summary()!!.startsWith("ZAP   picture 2.0 s, playing — (MKTV 0.8 s)"))
+    }
+
+    @Test fun itNeverSaysWhichChannelOrWhere() {
+        change(20, 1_000, 2_000)
+        assertFalse((out + trace.summary()!!).any { "live:" in it || "http" in it })
+    }
+}

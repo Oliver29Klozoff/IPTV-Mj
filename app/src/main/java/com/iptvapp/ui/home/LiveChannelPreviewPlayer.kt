@@ -62,6 +62,7 @@ object LiveChannelPreviewPlayer {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_OFF
         }
+        com.iptvapp.ui.player.StreamSlot.watch(p)
         player = p
         return p
     }

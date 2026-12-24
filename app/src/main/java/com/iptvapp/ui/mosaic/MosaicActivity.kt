@@ -155,6 +155,7 @@ class MosaicActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                     .setTargetBufferBytes(8 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).build())
                 .build().apply {
                     volume = 0f
+                    com.iptvapp.ui.player.StreamSlot.watch(this)
                 }
             players.add(player)
             val cell = buildCell(index, player, cols)

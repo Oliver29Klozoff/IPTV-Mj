@@ -107,6 +107,7 @@ class AudioOnlyService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        com.iptvapp.ui.player.StreamSlot.watch(player)
         // Video stays selected — at the smallest variant — but is never shown (there's no surface).
         // Most IPTV HLS variants carry audio and video together, and the variant is chosen through
         // the video selection: disabling video outright would leave the bitrate unconstrained.

@@ -4,7 +4,10 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Splits an infinite MPEG-TS socket into short files on 188-byte packet boundaries.
- * The first piece is shorter so the picture can start; later pieces prefer a keyframe.
+ * The first [startMs] are cut into short pieces, keyframe or not: a piece can't be played before it
+ * is finished, and a channel starts once several seconds of them are there. Later pieces are
+ * longer and prefer a keyframe, but no longer than they must be: what is in the unfinished one is
+ * missing from what the player has in hand when the line stops for a moment.
  *
  * EXTINF uses the PCR or PTS span. A burst or a stall makes packet-arrival time disagree
  * with the programme clock, so the wall clock only decides a cut when the stream has no
@@ -16,8 +19,9 @@ import java.io.ByteArrayOutputStream
  */
 class TsCutter(
     private val firstTargetMs: Long = 1_000L,
-    private val targetMs: Long = 4_000L,
+    private val targetMs: Long = 2_000L,
     private val maxMs: Long = 8_000L,
+    private val startMs: Long = 20_000L,
     private val clock: () -> Long,
 ) {
     data class Cut(val bytes: ByteArray, val durationMs: Long, val discontinuity: Boolean)
@@ -26,6 +30,8 @@ class TsCutter(
     private var remainder = ByteArray(0)
     private var segmentStartMs = -1L
     private var cuts = 0
+    /** How much of the programme the pieces of this connection hold. */
+    private var cutMs = 0L
     private var pendingBreak = false
     /** First 90 kHz PCR or PTS in the open segment. -1 means none yet. */
     private var firstTicks = -1L
@@ -45,6 +51,8 @@ class TsCutter(
         firstTicks = -1L
         lastTicks = -1L
         segmentStartMs = -1L
+        // What was in hand may have run out meanwhile: short pieces again.
+        cutMs = 0L
         // The next connection may be a different program. Do not prefix its first pieces
         // with the tables from the stream that just died.
         patPacket = null
@@ -69,7 +77,8 @@ class TsCutter(
             if (segmentStartMs < 0L) segmentStartMs = now
             val elapsed = now - segmentStartMs
             val ticks = mediaTicks90k(merged, index)
-            val target = if (cuts == 0) firstTargetMs else targetMs
+            val starting = cutMs < startMs
+            val target = if (starting) firstTargetMs else targetMs
             val keyframe = randomAccess(merged, index)
             // This packet's timestamp is the end of the piece about to close, and the start
             // of the next one. It is not written into the piece that just finished.
@@ -78,11 +87,13 @@ class TsCutter(
             val hasMediaClock = firstTicks >= 0L
             val endTicks = if (ticks >= 0L) ticks else lastTicks
             val closingMs = if (hasMediaClock && endTicks >= 0L) spanMs(firstTicks, endTicks) else 0L
-            val byMedia = closingMs >= target && (keyframe || closingMs >= maxMs)
-            val byWall = !hasMediaClock && elapsed >= target && (keyframe || elapsed >= maxMs)
+            // A keyframe first in its piece is what a jump back to it can start from.
+            val byMedia = closingMs >= target && (keyframe || starting || closingMs >= maxMs) || starting && keyframe && closingMs >= firstTargetMs / 2
+            val byWall = !hasMediaClock && elapsed >= (if (cuts == 0) firstTargetMs else targetMs) && (keyframe || elapsed >= maxMs)
             val stalled = elapsed >= maxMs
             if (pending.size() > 0 && (byMedia || byWall || stalled)) {
                 val duration = if (hasMediaClock) closingMs.coerceAtLeast(1L) else elapsed
+                cutMs += duration
                 out += finish(duration)
                 segmentStartMs = now
                 firstTicks = if (ticks >= 0L) ticks else -1L
@@ -98,6 +109,13 @@ class TsCutter(
         }
         remainder = if (index in 0 until merged.size) merged.copyOfRange(index, merged.size) else ByteArray(0)
         return out
+    }
+
+    /** What no cut has taken yet, when there is no more to come. */
+    fun rest(): ByteArray {
+        pending.write(remainder)
+        remainder = ByteArray(0)
+        return pending.toByteArray().also { pending.reset() }
     }
 
     private fun rememberTables(data: ByteArray, offset: Int) {
