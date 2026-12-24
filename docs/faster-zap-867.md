@@ -95,6 +95,8 @@ v8.66 held more of an endless stream than it meant to, because it started so lat
 - `ChannelSwitchTest` (21): one press without waiting, A to B to C, A to B to A, past a channel and back, a held button and LAST, a late failure, refusals that end, slow channels in a row, offline and back, leaving half way, a recording, a recent channel, a kids profile, Cinematic, pieces, long lists, live and Go Live, Home to full screen in four ways.
 - `FastStartTest`, `SurfingTest`, `StreamSlotTest`, `TuneTraceSummaryTest`: the parts on their own.
 
+Every test: 2,103 run, 48 of them only on request (measurements, screenshots, the largest screen tour). One failed: a screen test met the live "What's new" popup, because the newest version online was the one being tested. The tests now keep that check quiet. The largest tour, every screen in every layout and both interfaces, ran on the final code as well.
+
 ## What the owner needs to check
 
 Not one of these has been done on a phone, Shield, Fire TV or Crabox.
