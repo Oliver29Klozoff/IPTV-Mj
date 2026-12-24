@@ -1,7 +1,7 @@
 {
-  "versionCode": 704,
-  "versionName": "8.66",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.66/MKTV.apk",
-  "apkSha256": "7e852a863ff561a038b6cc1c586ae0e3c230b38d2b1068b15e128d671b2a8b7e",
-  "changelog": "Stability: 22 problems fixed, and none of your settings change. 4K channels no longer use up all the memory on TV sticks and boxes. The guide refreshes by itself again on Android 12 and newer. Movies keep their place after Back from full screen, a connection problem or a switch of provider, and a paused movie stays paused. Scheduled recordings always start. MKTV no longer closes when you choose a file on Fire TV, leave Movie Channels while it loads, or cast without internet.\n\nAlso new since v8.63: Cinematic is made for phones, with one bar along the bottom, big artwork and every screen to match. Turn it on in Personalize MKTV > Look & Feel > Interface. TVs and car boxes keep the look they have."
+  "versionCode": 705,
+  "versionName": "8.67",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.67/MKTV.apk",
+  "apkSha256": "8dd83cee1509fa53659263131cd3fdac1e77b03d193629eb9d024581ec30302f",
+  "changelog": "Live TV starts sooner when you change channel, and none of your settings change. With the rewind buffer on, MKTV had a new channel's first seconds and didn't notice for up to 8 seconds. Now it does. One press starts the channel at once, Home opens full screen right away, and Recent Channels plays your pick before it loads the list. Going back from full screen no longer lets two sounds run into each other. Turn on Stats in the player to see how long each channel took."
 }
