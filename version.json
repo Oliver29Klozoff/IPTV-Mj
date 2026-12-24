@@ -1,7 +1,7 @@
 {
-  "versionCode": 706,
-  "versionName": "8.68",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.68/MKTV.apk",
-  "apkSha256": "2605ddfa9f7f0e1ecfbf6603cc02c71b0b72c7867e8e0a93f06ac43a375ef510",
-  "changelog": "When a live channel fails, MKTV gets you back sooner, and none of your settings change. If you have another copy of the channel that has been working well, MKTV moves to it within seconds, not a minute. It remembers which copies play well, for each profile, on this device only. Switches no longer pop up a message: the player's info bar says which copy you're on and why. With every copy down, MKTV says so instead of going back and forth. When everything stalls at once, it blames no channel."
+  "versionCode": 707,
+  "versionName": "8.69",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.69/MKTV.apk",
+  "apkSha256": "dccfe4deb2916f95d8e79808fc1981b195ea44de392a7c7adae2ad69d3a9caa5",
+  "changelog": "MKTV opens sooner, and so does the guide. Slower devices like Fire Sticks should gain the most, and none of your settings change. The logo no longer has a minimum wait. Home gets the device to itself while it opens. The guide opens on today and reads the other days only when you pick one or search. Your first guide fills in as it arrives, and new listings no longer pull you back to now while you're looking around."
 }
