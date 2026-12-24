@@ -60,7 +60,17 @@ The real player on a made-up provider (see docs/faster-zap-867.md). The channel 
 
 ## Review
 
-Codex, read-only: ROUNDS
+Codex, read-only, three rounds, six findings.
+
+- **Fixed:** a switch after the last try could start playing for someone who had paused, or while casting. Records were tidied for one profile a day only. Silence was looked at once and could be missed. One single stall on another provider was enough to blame the line.
+- **Not possible:** a switch after the player has closed. The lookup is cancelled on the same thread it would have to resume on.
+- **Not changed:** two stalls of one source on another provider within three minutes count as the line, not two different sources. Stricter would mean moving on again right after a switch, which is the flapping to avoid. After those three minutes the source is judged on its own.
+
+Measuring found two mistakes no review had: a channel opened again within ten minutes was treated as the viewer insisting on it, and the buffer's failed tries were forgotten when it gave up.
+
+## Tests
+
+2,148 run, 57 of them only on request. In the full run two guide-refresh tests from v8.66 ran out of time while the computer was nearly out of memory. They pass on the same code with memory free. New: `ChannelRecoveryTest` (16, the real player on simulated failures), `SourceHealthTest`, `SourceRecordTest`, and the database upgrade.
 
 ## What the owner needs to check
 
