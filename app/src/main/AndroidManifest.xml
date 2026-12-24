@@ -131,6 +131,19 @@
             android:excludeFromRecents="true"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" />
 
+        <!-- Another device with the same provider login wants to watch: asked over whatever plays. -->
+        <activity
+            android:name=".ui.takeover.TakeoverAskActivity"
+            android:theme="@style/Theme.IptvApp.Overlay"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" />
+        <activity
+            android:name=".ui.takeover.WatchingElsewhereActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode" />
+
         <activity
             android:name=".ui.player.PlayerActivity"
             android:theme="@style/Theme.IptvApp.Fullscreen"

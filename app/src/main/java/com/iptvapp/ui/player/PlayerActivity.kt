@@ -632,6 +632,24 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private var mergedChannels: List<com.iptvapp.data.local.entities.MergedChannelEntity> = emptyList()
     private var mergedCurrentIndex: Int = -1
 
+    /** The account is busy, and another MKTV has it: "Watch here instead". */
+    private val takeover by lazy {
+        com.iptvapp.takeover.TakeoverPrompt(
+            this, small = false,
+            hold = { retryJob?.cancel() },
+            tryAgain = {
+                if (player != null && castSession == null) {
+                    freshAttempts()
+                    scheduleRetry(accountInUse = true, afterOutage = true)
+                }
+            },
+            say = {
+                binding.tvRetryStatus.text = it
+                binding.tvRetryStatus.visibility = View.VISIBLE
+            },
+        )
+    }
+
     private var retryCount = 0
     /** Tells new trouble from the same trouble going on, so attempts run out (see SteadyPlay). */
     private val steadyPlay = SteadyPlay()
@@ -1494,7 +1512,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         // An accepted handoff takes over ("*"), or the sender cancelled this one before it started.
         lifecycleScope.launch {
             com.iptvapp.handoff.Handoff.closePlayers.collect { which ->
-                if (which == "*" || (which == handoffTx && !handoffReported)) finish()
+                val inSmallWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+                if (which == "*" || (which == handoffTx && !handoffReported) ||
+                    (which == com.iptvapp.takeover.Takeover.CLOSE_PIP && inSmallWindow)) finish()
             }
         }
         binding.btnLock.setOnClickListener { setLocked(true) }
@@ -4141,6 +4161,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                             Player.STATE_READY -> {
                                 if (channelSwitchJob?.isActive == true) { missedReady = true; return }
                                 steadyPlay.onReady(android.os.SystemClock.elapsedRealtime())
+                                takeover.clear()
                                 offlineWaiter.end()
                                 showPendingSwitchReason()
                                 commitPendingMovieChannelShift()
@@ -4296,6 +4317,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                             "PLAYER ERROR: isVod=$isVod streamId=$streamId errorCode=${error.errorCodeName} " +
                                 "cause=${error.cause?.javaClass?.simpleName} message=${error.message} url=$streamUrl"
                         )
+                        val busy = com.iptvapp.util.StreamErrors.isAccountInUse(error)
+                        if (castSession == null && (busy || looksLikeConnectionLimitRejection(error))) takeover.refused(streamUrl, certain = busy)
                         // scheduleRetry() already has full VOD-aware backoff/give-up logic
                         // (see below) — this used to dead-end VOD here instead of using it,
                         // so a transient network blip on a movie meant manually backing out
@@ -4652,6 +4675,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun scheduleRetry(suspectConnectionLimit: Boolean = false, accountInUse: Boolean = false, afterOutage: Boolean = false) {
         if (channelSwitchJob?.isActive == true) return
         if (audioOnly) return
+        // Another device is being asked for the stream: it goes on from the answer.
+        if (takeover.asking) return
         // A local buffer owns the only provider connection. Repair that, and do not open
         // the channel a second time. Giving up drops the buffer and comes back at live.
         if (timeshiftStarting) return
@@ -4684,6 +4709,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             returnToProviderLive(tellUser = true)
             return
         }
+        // It has let go, and the provider still counts it: that uses up no tries.
+        if (takeover.freeing) retryCount = 0
         val wasBehindLive = !isVod && (
             timeshiftState == TimeshiftPlaybackState.PAUSED ||
                 timeshiftState == TimeshiftPlaybackState.BEHIND_LIVE ||
@@ -4801,10 +4828,14 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 try { repository.getAnyActiveRecording() } catch (_: Exception) { null }
             } else null
             // The first tries are nobody's business: the spinner says enough.
-            val quiet = !isVod && activeRecording == null && !accountInUse && retryCount < QUIET_TRIES
+            val quiet = !isVod && activeRecording == null && !accountInUse && !takeover.freeing && retryCount < QUIET_TRIES
             if (quiet) binding.progressBuffering.visibility = View.VISIBLE
             else binding.tvRetryStatus.text = if (activeRecording != null) {
                 "⏺ Can't connect — \"${activeRecording.channelName}\" is recording and your provider allows only one stream at a time"
+            } else if (takeover.freeing) {
+                takeover.freeingText
+            } else if (accountInUse && takeover.nobodyAnswered) {
+                "⚠ Account in use, and no other MKTV answered: it may be another app, or an older MKTV. Retrying in ${delaySec}s…"
             } else if (accountInUse) {
                 "⚠ Account in use on another device — your provider allows one stream at a time. Retrying in ${delaySec}s…"
             } else {
@@ -5135,6 +5166,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             else -> "Paused" to true
         }
     }
+
+    override fun streamAddress(): String? = if (player != null && castSession == null) streamUrl else null
 
     override fun supportRetry(): Boolean {
         val p = player ?: return false
@@ -9452,6 +9485,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     override fun onStop() {
         super.onStop()
         com.iptvapp.support.SupportPlayer.unregister(this)
+        takeover.clear()
         // Half-typed channel number: forgotten, not tuned on the way out.
         cancelDigitTune()
         tuneTrace.cancel()

@@ -1467,6 +1467,21 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     private var miniSubstitution: Pair<Int, Int>? = null
     // URL the "account in use" toast was last shown for — once per channel, not once per retry.
     private var miniAccountInUseNoticeUrl = ""
+    /** "Your provider is in use on Living Room TV": when another MKTV has the login (the toast when none has). */
+    private val takeover by lazy {
+        com.iptvapp.takeover.TakeoverPrompt(
+            this, small = true,
+            hold = { miniPlayJob?.cancel() },
+            tryAgain = { supportMini.supportReconnect() },
+            say = { Toast.makeText(this, it, Toast.LENGTH_LONG).show() },
+            nobody = {
+                if (currentMiniUrl.isNotEmpty() && miniAccountInUseNoticeUrl != currentMiniUrl) {
+                    miniAccountInUseNoticeUrl = currentMiniUrl
+                    Toast.makeText(applicationContext, com.iptvapp.util.StreamErrors.ACCOUNT_IN_USE_MESSAGE, Toast.LENGTH_LONG).show()
+                }
+            },
+        )
+    }
     // Guards against recording a reliability outcome more than once per channel selection —
     // reset by playInMiniPlayer() whenever a *new* channel is chosen.
     private var lastReliabilityOutcomeStreamId: Int = -1
@@ -2382,6 +2397,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     override fun onStop() {
         super.onStop()
         com.iptvapp.support.SupportPlayer.unregister(supportMini)
+        takeover.clear()
         com.iptvapp.util.ConnectionGate.removeListener(miniConnectionListener)
         miniWaiter.end()
         playerOpenedAtMs = -com.iptvapp.ui.player.StreamSlot.OPENS_WITHIN_MS
@@ -2449,7 +2465,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     binding.miniPlayerProgress.visibility =
                         if (state == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
                     val clock = android.os.SystemClock.elapsedRealtime()
-                    if (state == Player.STATE_READY) { miniSteady.onReady(clock); miniAccountInUseNoticeUrl = ""; miniWaiter.end() }
+                    if (state == Player.STATE_READY) { miniSteady.onReady(clock); miniAccountInUseNoticeUrl = ""; takeover.clear(); miniWaiter.end() }
                     else miniSteady.onNotReady(clock)
                     // The provider closed a live stream without an error: the picture just stood still.
                     if (state == Player.STATE_ENDED && !currentMiniIsVod) retryMini()
@@ -2470,12 +2486,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                             "errorCode=${error.errorCodeName} cause=${error.cause?.javaClass?.simpleName} " +
                             "message=${error.message} retryCount=$miniRetryCount url=$currentMiniUrl"
                     )
-                    if (com.iptvapp.util.StreamErrors.isAccountInUse(error) && currentMiniUrl.isNotEmpty() &&
-                        miniAccountInUseNoticeUrl != currentMiniUrl
-                    ) {
-                        miniAccountInUseNoticeUrl = currentMiniUrl
-                        Toast.makeText(applicationContext, com.iptvapp.util.StreamErrors.ACCOUNT_IN_USE_MESSAGE, Toast.LENGTH_LONG).show()
-                    }
+                    if (com.iptvapp.util.StreamErrors.isAccountInUse(error)) takeover.refused(currentMiniUrl, certain = true)
                     // A confirmed local outage: nothing is scored, no retry is spent and no provider changes.
                     com.iptvapp.util.ConnectionGate.suspect(this@HomeActivity)
                     if (com.iptvapp.util.ConnectionGate.isOffline(this@HomeActivity)) {
@@ -2497,8 +2508,8 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 }
 
                 private fun retryMini() {
-                    if (currentMiniUrl.isEmpty() || miniListening) return
-                    if (miniSteady.onTrouble(android.os.SystemClock.elapsedRealtime())) miniRetryCount = 0
+                    if (currentMiniUrl.isEmpty() || miniListening || takeover.asking) return
+                    if (miniSteady.onTrouble(android.os.SystemClock.elapsedRealtime()) || takeover.freeing) miniRetryCount = 0
                     // Previously just silently stopped retrying here with no indication why — see
                     // PlayerActivity.scheduleRetry's identical failover addition for the full
                     // reasoning (name-matched cross-provider switch after retries are exhausted).
