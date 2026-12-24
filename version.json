@@ -1,7 +1,7 @@
 {
-  "versionCode": 707,
-  "versionName": "8.69",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.69/MKTV.apk",
-  "apkSha256": "dccfe4deb2916f95d8e79808fc1981b195ea44de392a7c7adae2ad69d3a9caa5",
-  "changelog": "MKTV opens sooner, and so does the guide. Slower devices like Fire Sticks should gain the most, and none of your settings change. The logo no longer has a minimum wait. Home gets the device to itself while it opens. The guide opens on today and reads the other days only when you pick one or search. Your first guide fills in as it arrives, and new listings no longer pull you back to now while you're looking around."
+  "versionCode": 708,
+  "versionName": "8.70",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.70/MKTV.apk",
+  "apkSha256": "af442c3927069035ecc7b6ee5f39c737fc0b1c2ad1ba9b1e873d5b17a68b4eff",
+  "changelog": "When your provider says your account is already in use, MKTV can now take over from the device that has it. A pop-up shows which device is watching and asks if you want to watch here instead. The other device counts down 10 seconds with a Keep watching button. If nobody answers, it stops there and your channel starts here. It works at home or away between MKTV devices that use the same provider login, and both need this version. Recordings are never stopped."
 }
