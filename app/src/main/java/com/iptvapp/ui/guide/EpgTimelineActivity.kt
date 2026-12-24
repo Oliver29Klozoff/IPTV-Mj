@@ -107,8 +107,11 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         cal.timeInMillis
     }
 
+    private val openedAt = android.os.SystemClock.elapsedRealtime()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        accent = RackAccent.now(prefs)
         binding = ActivityEpgTimelineBinding.inflate(layoutInflater)
         setContentView(binding.root)
         hideSystemUi()
@@ -127,7 +130,7 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
                 if (!movingVertically) focusAnchorMs = GuideFocus.anchorAfterFocus(focusAnchorMs, shownFrom, shownTo, nowMs)
                 select(row, program)
             }
-        ).also { it.lcnMode = prefs.lcnModeNow(); it.cinematic = cinematic; it.keepNames = binding.cineNav != null }
+        ).also { it.lcnMode = prefs.lcnModeNow(); it.cinematic = cinematic; it.keepNames = binding.cineNav != null; it.setAccent(accent) }
 
         // Opening the guide shouldn't pop the keyboard up: on a touch screen the search box was the
         // first thing able to take focus. The screen takes it instead (on a remote, focus still
@@ -140,6 +143,8 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
 
         binding.rvTimeline.layoutManager = LinearLayoutManager(this)
         binding.rvTimeline.adapter = adapter
+        // Rows that change are drawn again in place, without a fade.
+        binding.rvTimeline.itemAnimator = null
 
         binding.btnTimelineBack.setOnClickListener { finish() }
         binding.btnTimelineRefresh.setOnClickListener {
@@ -150,7 +155,11 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         binding.etTimelineSearch.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { applyFilters() }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                applyFilters()
+                // A title is looked for in every stored day, not only the one on screen.
+                if (!s.isNullOrBlank()) readWholeGuide()
+            }
         })
 
         buildChips()
@@ -535,6 +544,7 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         buildTimeHeader()
         adapter.updateStartMs(startMs)
         applyFilters()
+        if (dayOffset != 0) readWholeGuide()
         binding.rvTimeline.post {
             if (dayOffset == 0) {
                 scrollToNow()
@@ -546,17 +556,37 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         }
     }
 
+    private var wholeGuideRead = false
+
+    /** The guide opens on about a day of listings; the other stored days come in here, once. */
+    private fun readWholeGuide() {
+        if (wholeGuideRead) return
+        wholeGuideRead = true
+        lifecycleScope.launch {
+            binding.timelineProgress.visibility = View.VISIBLE
+            viewModel.showWholeGuide()
+            binding.timelineProgress.visibility = View.GONE
+        }
+    }
+
     // Previously only matched the CHANNEL name — searching a show/program title (e.g. "NFL")
     // found nothing unless the channel itself happened to be named that, even though every
     // GuideRow already carries its full programs list. Now matches either, within the genre pill.
-    private fun applyFilters() {
+    private fun applyFilters(refreshed: Boolean = false) {
         val q = binding.etTimelineSearch.text?.toString()?.trim().orEmpty()
         val filtered = rows().filter { row ->
             matchesGenre(row, genre) && (q.isBlank() ||
                 row.name.contains(q, ignoreCase = true) ||
                 row.programs.any { it.title.contains(q, ignoreCase = true) })
         }
-        adapter.submitList(filtered)
+        // New listings leave the rows they don't change alone, and the viewer where they were.
+        val focusedKey = if (refreshed) currentFocus?.tag as? String else null
+        val atTop = !binding.rvTimeline.canScrollVertically(-1)
+        adapter.submitList(filtered, onlyChanges = refreshed)
+        if (refreshed && atTop) binding.rvTimeline.scrollToPosition(0)
+        if (focusedKey != null) binding.rvTimeline.post {
+            if (currentFocus?.tag != focusedKey) binding.rvTimeline.findViewWithTag<View>(focusedKey)?.requestFocus()
+        }
         // The panel follows what's shown: a filter that hides the selected channel moves the
         // selection to a visible one (or hides the panel), so Watch / Remind can't act on a hidden row.
         reconcileSelection(filtered)
@@ -566,19 +596,26 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         binding.timelineProgress.visibility = View.VISIBLE
         viewModel.loadGuide()
         lifecycleScope.launch {
+            var shown = false
             viewModel.guideRows.collect { rows ->
                 if (rows.isNotEmpty()) {
                     binding.timelineProgress.visibility = View.GONE
                     binding.tvTimelineEmpty?.visibility = View.GONE
                     buildGenreChips()
-                    applyFilters()
-                    if (dayOffset == 0) binding.rvTimeline.post { scrollToNow() }
+                    applyFilters(refreshed = shown)
+                    // Once: listings that arrive later don't take the viewer back to now.
+                    if (!shown) {
+                        shown = true
+                        if (dayOffset == 0) binding.rvTimeline.post { scrollToNow() }
+                        com.iptvapp.util.OpenTimes.guideShown(this@EpgTimelineActivity, openedAt, rows.size)
+                    }
                     placeRemoteFocus()
                 }
             }
         }
         lifecycleScope.launch {
-            viewModel.loading.collect { loading ->
+            // Still reading the stored guide counts as loading: "no guide" is only known after that.
+            kotlinx.coroutines.flow.combine(viewModel.loading, viewModel.guideReading) { a, b -> a || b }.collect { loading ->
                 if (rows().isEmpty()) {
                     // Plain indeterminate spinner only while there's no real progress info yet
                     // (syncProgress starts emitting once the fetch loop actually begins) — once it
@@ -703,6 +740,8 @@ open class EpgTimelineActivity : com.iptvapp.ui.MktvActivity() {
         adapter.updateStartMs(startMs)
         applyFilters()
         binding.rvTimeline.post { scrollToNow() }
+        // The listings on hand were read for the hours that have gone by.
+        viewModel.loadGuide()
     }
 
     /** Moves the now-line every 30 s and redraws the blocks each minute (LIVE NOW, minutes
@@ -1046,10 +1085,22 @@ class TimelineAdapter(
     /** The rows' shared horizontal scroll, for EpgTimelineActivity's now-line. */
     val scrollX: Int get() = sharedScrollX
 
-    fun submitList(list: List<GuideRow>) {
+    /** [onlyChanges]: the same guide with newer listings, so rows that stay as they are aren't drawn again. */
+    fun submitList(list: List<GuideRow>, onlyChanges: Boolean = false) {
+        val old = rows
+        if (list.isNotEmpty() && list == old) return
         rows = list
-        notifyDataSetChanged()
+        if (!onlyChanges || old.isEmpty() || list.isEmpty()) { notifyDataSetChanged(); return }
+        androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+            override fun getOldListSize() = old.size
+            override fun getNewListSize() = list.size
+            override fun areItemsTheSame(o: Int, n: Int) = old[o].streamId == list[n].streamId && old[o].serverIndex == list[n].serverIndex
+            override fun areContentsTheSame(o: Int, n: Int) = old[o] == list[n]
+        }, false).dispatchUpdatesTo(this)
     }
+
+    // One each for the whole grid: making one is slow, and every block needs the times.
+    private val hourMinute = SimpleDateFormat("h:mm", Locale.US)
 
     /** Cinematic's blocks: see-through, rounded, and no outlines (the remote's ring is drawn in the accent). */
     var cinematic = false
@@ -1117,6 +1168,7 @@ class TimelineAdapter(
     private var accent: com.iptvapp.util.RackAccent.Accent? = null
 
     fun setAccent(value: com.iptvapp.util.RackAccent.Accent) {
+        if (value == accent) return
         accent = value
         notifyDataSetChanged()
     }
@@ -1285,7 +1337,7 @@ class TimelineAdapter(
                 ChannelTimerScheduler.isScheduled(ctx, row.streamId, pStartMs)
             val a = accent ?: com.iptvapp.util.RackAccent.Accent(ctx.getColor(R.color.oled_cyan_primary), null)
             val condensed = ResourcesCompat.getFont(ctx, R.font.barlow_condensed_semibold)
-            val time = SimpleDateFormat("h:mm", Locale.US)
+            val time = hourMinute
 
             val block = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL

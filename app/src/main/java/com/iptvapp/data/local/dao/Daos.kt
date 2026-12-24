@@ -659,6 +659,9 @@ interface EpgDao {
     suspend fun getProgramsBetween(streamIds: List<Int>, serverIndex: Int, nowMs: Long, toMs: Long): List<EpgEntity> = rereadIfTorn { getProgramsBetweenRaw(streamIds, serverIndex, nowMs, toMs) }
     @Query("SELECT DISTINCT streamId FROM epg_entries WHERE serverIndex = :serverIndex")
     suspend fun getStreamIdsWithEpg(serverIndex: Int = -1): List<Int>
+    /** Which of [streamIds] have any guide stored at all, past or future. */
+    @Query("SELECT DISTINCT streamId FROM epg_entries WHERE serverIndex = :serverIndex AND streamId IN (:streamIds)")
+    suspend fun getStreamIdsWithEpgAmong(streamIds: List<Int>, serverIndex: Int): List<Int>
     // Channels whose guide still runs at [untilMs] (stop times are stored in seconds or ms).
     @Query("""
         SELECT DISTINCT streamId FROM epg_entries WHERE serverIndex = :serverIndex

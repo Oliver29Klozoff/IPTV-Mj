@@ -41,6 +41,8 @@ object TvHomeIntegration {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch { prefs.credentials.collect { request() } }
         scope.launch {
+            // The Android TV home rows are not on screen while MKTV opens: they wait for its first screen.
+            delay(com.iptvapp.util.OpenTimes.SETTLED_MS)
             for (ignored in requests) {
                 delay(1500)
                 try { sync(context, db, prefs, repository) }

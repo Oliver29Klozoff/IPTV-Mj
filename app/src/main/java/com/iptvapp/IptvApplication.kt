@@ -107,7 +107,9 @@ class IptvApplication : Application(), Configuration.Provider {
         // The log rewrite reads the whole crash file; that stays off the main thread.
         // Game alerts follow the favorite teams, the switch and preferred networks wherever they
         // change (Settings, the Sports screen, a restored backup). The first value schedules too.
+        // It reads every coming programme of the guide, so it waits for the first screen.
         CoroutineScope(Dispatchers.IO).launch {
+            kotlinx.coroutines.delay(com.iptvapp.util.OpenTimes.SETTLED_MS)
             kotlinx.coroutines.flow.combine(
                 prefs.favoriteTeams, prefs.gameAlerts, prefs.sportsPreferredNetworks
             ) { teams, on, nets -> Triple(teams, on, nets) }
@@ -124,9 +126,6 @@ class IptvApplication : Application(), Configuration.Provider {
         // is the first chance to set scheduled recordings and reminders again. The same recovery
         // the boot receiver runs: repeating it replaces alarms rather than adding them.
         CoroutineScope(Dispatchers.IO).launch {
-            // Periodic work (guide refresh, clean-ups) matched to the saved settings, once per
-            // process start — re-arms anything an update or force-stop cleared. Idempotent.
-            runCatching { com.iptvapp.worker.BackgroundWork.syncAll(app, prefs) }
             db.invalidationTracker.addObserver(object : androidx.room.InvalidationTracker.Observer("epg_entries") {
                 override fun onInvalidated(tables: Set<String>) {
                     com.iptvapp.worker.SeriesRecordingWorker.refresh(app)
@@ -142,6 +141,11 @@ class IptvApplication : Application(), Configuration.Provider {
                     keep = null,
                 )
             }
+            // Periodic work (guide refresh, clean-ups) matched to the saved settings, once per
+            // process start — re-arms anything an update or force-stop cleared. Idempotent. Nothing
+            // on screen needs it, so it comes after the first screen.
+            kotlinx.coroutines.delay(com.iptvapp.util.OpenTimes.SETTLED_MS)
+            runCatching { com.iptvapp.worker.BackgroundWork.syncAll(app, prefs) }
         }
     }
 

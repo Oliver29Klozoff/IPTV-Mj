@@ -38,6 +38,11 @@ import javax.inject.Inject
 // how long before a channel (or a provider's whole feed) is tried again.
 private const val EPG_FETCH_WINDOW = 50
 private const val EPG_COVERAGE_AHEAD_SEC = 2 * 60 * 60L
+/** How far ahead the channel lists read the guide for "now" and "next" (past EPG_COVERAGE_AHEAD_SEC). */
+private const val LIST_GUIDE_MS = 12 * 60 * 60_000L
+/** What the guide reads when it opens: what its grid shows, and enough coming shows for the phone's list. */
+internal const val GUIDE_BACK_MS = 4 * 60 * 60_000L
+internal const val GUIDE_AHEAD_MS = 24 * 60 * 60_000L
 private const val EPG_RETRY_AFTER_MS = 30 * 60_000L
 
 private fun EpgEntity.startMs() = if (startTimestamp < 100_000_000_000L) startTimestamp * 1000L else startTimestamp
@@ -229,13 +234,12 @@ class HomeViewModel @Inject constructor(
             val primaryIds = favorites.mapNotNull { (it as? CombinedFavorite.Primary)?.channel?.streamId }
             val mergedPairs = favorites.mapNotNull { (it as? CombinedFavorite.Merged)?.channel }
                 .map { it.serverIndex to it.streamId }
-            val primaryEpg = if (primaryIds.isNotEmpty()) repository.getEpgForStreams(primaryIds).first() else emptyList()
-            val mergedEpg = if (mergedPairs.isNotEmpty()) repository.getEpgForServerStreams(mergedPairs).first() else emptyList()
-            val nowSecs = System.currentTimeMillis() / 1000
-            // getEpgForStreams/getEpgForServerStreams return every cached program (past and
-            // future), not just what's airing right now — filter to the one program per
-            // channel whose window actually contains the current time, same "now" definition
-            // EpgDao.getCurrentlyAiring already uses for its single-server equivalent.
+            val readAt = System.currentTimeMillis()
+            val primaryEpg = repository.guideBetween(primaryIds.map { -1 to it }, readAt, readAt)
+            val mergedEpg = repository.guideBetween(mergedPairs, readAt, readAt)
+            val nowSecs = readAt / 1000
+            // The one program per channel whose window contains the current time, same "now"
+            // definition EpgDao.getCurrentlyAiring uses for its single-server equivalent.
             val nowByPrimaryStreamId = primaryEpg
                 .filter { it.startTimestamp <= nowSecs && it.stopTimestamp >= nowSecs }
                 .associateBy { it.streamId }
@@ -1139,7 +1143,8 @@ class HomeViewModel @Inject constructor(
         if (channels.isEmpty()) return
         mergedEpgJob = viewModelScope.launch {
             val pairs = channels.map { it.serverIndex to it.streamId }
-            val cached = repository.getEpgForServerStreams(pairs).first()
+            suspend fun nowAndNext() = System.currentTimeMillis().let { repository.guideBetween(pairs, it, it + LIST_GUIDE_MS) }
+            val cached = nowAndNext()
             if (cached.isNotEmpty()) {
                 publishMergedEpgDisplay(channels, cached)
             }
@@ -1163,13 +1168,13 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             }
-            val refreshed = repository.getEpgForServerStreams(pairs).first()
+            val refreshed = nowAndNext()
             if (refreshed.isNotEmpty()) {
                 publishMergedEpgDisplay(channels, refreshed)
             }
 
             // Fallback for whatever channels XMLTV had no match for — same pacing as before.
-            val coveredKeys = refreshed.map { "${it.serverIndex}:${it.streamId}" }.toSet()
+            val coveredKeys = repository.withStoredGuide(pairs).map { "${it.first}:${it.second}" }.toSet()
             channels.take(50).forEach { ch ->
                 val key = "${ch.serverIndex}:${ch.streamId}"
                 if (key !in coveredKeys && !_mergedEpgText.value.containsKey(key)) {
@@ -1259,9 +1264,10 @@ class HomeViewModel @Inject constructor(
                 return@launch
             }
             val ids = channels.map { it.streamId }
-            val epgEntries = ids.chunked(500).flatMap { chunk -> repository.getEpgForStreams(chunk).first() }
+            val readAt = System.currentTimeMillis()
+            val epgEntries = repository.guideBetween(ids.map { -1 to it }, readAt, readAt)
             val epgByStream = epgEntries.groupBy { it.streamId }
-            val nowSecs = System.currentTimeMillis() / 1000
+            val nowSecs = readAt / 1000
             // Was epgByStream[id]?.firstOrNull() — getEpgForStreams orders by startTimestamp ASC
             // (oldest first), so that grabbed whichever program happened to have the earliest
             // start time in the table, not whatever's actually airing right now. A show that
@@ -2221,10 +2227,10 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun publishEpgDisplay(channels: List<ChannelEntity>): Map<Int, Long> {
         val ids = channels.map { it.streamId }
-        // Chunked to stay well under SQLite's bound-parameter limit for large categories.
-        val epgEntries = ids.chunked(500).flatMap { chunk -> repository.getEpgForStreams(chunk).first() }
+        val readAt = System.currentTimeMillis()
+        val epgEntries = repository.guideBetween(ids.map { -1 to it }, readAt, readAt + LIST_GUIDE_MS)
         val epgByStream = epgEntries.groupBy { it.streamId }
-        val nowSecs = System.currentTimeMillis() / 1000
+        val nowSecs = readAt / 1000
         val progressMap = mutableMapOf<Int, Int>()
         val nextTextMap = mutableMapOf<Int, String>()
         _channelEpgText.value = channels.associate { channel ->
@@ -2486,6 +2492,50 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private class GuideChannels(val primary: List<ChannelEntity>, val others: List<com.iptvapp.data.local.entities.MergedChannelEntity>)
+
+    private suspend fun guideChannels(): GuideChannels {
+        val favorites = repository.getFavoriteChannels().first()
+        val inCategories = repository.getFavoriteLiveCategoryIds().first().flatMap { repository.getChannelsByCategory(it).first() }
+        return GuideChannels((favorites + inCategories).distinctBy { it.streamId }, repository.getMergedAllFavorites().first())
+    }
+
+    /** True until the first look at the stored guide is over: nothing can be said about it before that. */
+    private val _guideReading = MutableStateFlow(false)
+    val guideReading: StateFlow<Boolean> = _guideReading
+
+    // The guide's rows hold about a day around now, which is all the screen shows. The rest of what is
+    // stored (another day, a show searched by its title) is read once somebody asks for it.
+    private var wholeGuide = false
+
+    /** Every stored day in [guideRows] from here on. Returns when they are there. */
+    suspend fun showWholeGuide() {
+        if (wholeGuide) return
+        wholeGuide = true
+        viewModelScope.launch { publishGuide(guideChannels()) }.join()
+    }
+
+    /** Puts the stored guide of [channels] on show. False when nothing is stored for any of them. */
+    private suspend fun publishGuide(channels: GuideChannels): Boolean {
+        val whole = wholeGuide
+        val pairs = channels.primary.map { -1 to it.streamId } + channels.others.map { it.serverIndex to it.streamId }
+        val now = System.currentTimeMillis()
+        val programs = if (whole) repository.guideBetween(pairs, 0L, Long.MAX_VALUE) else repository.guideBetween(pairs, now - GUIDE_BACK_MS, now + GUIDE_AHEAD_MS)
+        // Off the main thread: a big favorites list has thousands of programmes.
+        val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val byChannel = programs.groupBy { it.serverIndex to it.streamId }
+            // A channel whose stored guide has run out still has its row: it can be watched from there.
+            val runOut = repository.withStoredGuide(pairs.filter { it !in byChannel })
+            fun rowOf(key: Pair<Int, Int>, channel: ChannelEntity?, other: com.iptvapp.data.local.entities.MergedChannelEntity?) =
+                if (key in byChannel || key in runOut) GuideRow(channel, other, byChannel[key].orEmpty()) else null
+            channels.primary.mapNotNull { rowOf(-1 to it.streamId, it, null) } +
+                channels.others.mapNotNull { rowOf(it.serverIndex to it.streamId, null, it) }
+        }
+        // Asked for every day while this was reading one: that read has the rows.
+        if (whole == wholeGuide && rows.isNotEmpty()) _guideRows.value = rows
+        return rows.isNotEmpty()
+    }
+
     // forceRefresh bypasses the staleness check below — previously there was no way to force a
     // redo at all: the check only looks at the newest cached EPG stop-timestamp ACROSS EVERY
     // provider combined, so one provider's far-future (even if wrong/mismatched) cached data
@@ -2493,46 +2543,16 @@ class HomeViewModel @Inject constructor(
     // with no way to force a re-fetch short of reinstalling or clearing app data.
     fun loadGuide(forceRefresh: Boolean = false) {
         guideJob?.cancel()
+        _guideReading.value = true
         guideJob = viewModelScope.launch {
-            val favChannels = repository.getFavoriteChannels().first()
-            val favCategoryIds = repository.getFavoriteLiveCategoryIds().first()
-            val catChannels = favCategoryIds.flatMap { categoryId ->
-                repository.getChannelsByCategory(categoryId).first()
-            }
-            val allChannels = (favChannels + catChannels).distinctBy { it.streamId }
-            val ids = allChannels.map { it.streamId }
-
+            val channels = guideChannels()
+            val allChannels = channels.primary
             // Merged/secondary-provider favorites — categories aren't a concept there yet, so
             // just favorited channels, same as the merged "★ Favorites" view elsewhere.
-            val mergedFavorites = repository.getMergedAllFavorites().first()
-            val serverPairs = mergedFavorites.map { it.serverIndex to it.streamId }
-
-            // Off the main thread, and each programme looked at once: every channel used to go through
-            // every programme of the guide here, which held a big favorites list's screen up.
-            suspend fun buildRows(
-                epgEntries: List<com.iptvapp.data.local.entities.EpgEntity>,
-                mergedEpgEntries: List<com.iptvapp.data.local.entities.EpgEntity>
-            ): List<GuideRow> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                val own = epgEntries.groupBy { it.streamId }
-                val others = mergedEpgEntries.groupBy { it.serverIndex to it.streamId }
-                val primaryRows = allChannels
-                    .map { ch -> GuideRow(channel = ch, programs = own[ch.streamId].orEmpty()) }
-                    .filter { it.programs.isNotEmpty() }
-                val mergedRows = mergedFavorites
-                    .map { ch ->
-                        GuideRow(
-                            mergedChannel = ch,
-                            programs = others[ch.serverIndex to ch.streamId].orEmpty()
-                        )
-                    }
-                    .filter { it.programs.isNotEmpty() }
-                primaryRows + mergedRows
-            }
+            val mergedFavorites = channels.others
 
             // Show whatever is cached in the DB immediately — no spinner
-            val cached = if (ids.isEmpty()) emptyList() else repository.getEpgForStreams(ids).first()
-            val mergedCached = if (serverPairs.isEmpty()) emptyList() else repository.getEpgForServerStreams(serverPairs).first()
-            if (cached.isNotEmpty() || mergedCached.isNotEmpty()) _guideRows.value = buildRows(cached, mergedCached)
+            val nothingStored = !publishGuide(channels)
 
             // Check DB freshness: newest EPG stop timestamp (already in seconds or ms)
             val newestStop = repository.getNewestEpgStop()
@@ -2540,8 +2560,16 @@ class HomeViewModel @Inject constructor(
                 newestStop * 1000L else newestStop ?: 0L
             val stale = forceRefresh || newestStopMs < System.currentTimeMillis() + 30 * 60 * 1000L
 
+            if (stale && nothingStored) _loading.value = true
+            _guideReading.value = false
             if (stale) {
-                if (cached.isEmpty() && mergedCached.isEmpty()) _loading.value = true
+                // The first guide ever: channels appear as their listings arrive, not all at the end.
+                val filling = if (!nothingStored) null else launch {
+                    while (true) {
+                        kotlinx.coroutines.delay(2_000)
+                        publishGuide(channels)
+                    }
+                }
                 // Same visible blue bar + "N/Total" text _syncProgress already drives for merged
                 // channel/movie/series refreshes — the Guide fetch previously only had the plain
                 // indeterminate spinner (_loading), giving no sense of how much was left,
@@ -2585,6 +2613,7 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                 } finally {
+                    filling?.cancel()
                     _loading.value = false
                     _syncProgress.value = null
                 }
@@ -2593,10 +2622,7 @@ class HomeViewModel @Inject constructor(
                 launch(kotlinx.coroutines.Dispatchers.IO) { com.iptvapp.util.ShowAlerts.scan(appContext, db, prefs) }
                 launch(kotlinx.coroutines.Dispatchers.IO) { com.iptvapp.util.GameAlerts.schedule(appContext, db, prefs) }
                 // Reload from DB after network fetch and update rows
-                val fresh = if (ids.isEmpty()) emptyList() else repository.getEpgForStreams(ids).first()
-                val mergedFresh = if (serverPairs.isEmpty()) emptyList() else repository.getEpgForServerStreams(serverPairs).first()
-                if (fresh.isNotEmpty() || mergedFresh.isNotEmpty()) {
-                    _guideRows.value = buildRows(fresh, mergedFresh)
+                if (publishGuide(channels)) {
                     // The guide screen's "Guide updated" time follows this fetch too, not just the worker.
                     if (anyFetched.get()) prefs.setLastEpgRefreshTime(System.currentTimeMillis())
                 }

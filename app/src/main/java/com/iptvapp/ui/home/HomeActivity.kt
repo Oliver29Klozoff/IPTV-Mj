@@ -5466,6 +5466,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         rows.style(com.iptvapp.ui.cinematic.CineStyle(this, prefs.baseThemeNow(), com.iptvapp.util.RackAccent.now(prefs)), prefs.cardDensityNow())
 
     private fun submitHomeRows(rows: List<com.iptvapp.data.home.HomeRow>) {
+        if (rows.isNotEmpty()) com.iptvapp.util.OpenTimes.homeShown(this)
         if (cinematic) cineRows.submit(com.iptvapp.ui.cinematic.CineHomeModel.build(rows)) else homeAdapter.submitList(rows)
     }
 
