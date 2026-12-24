@@ -2555,6 +2555,10 @@ class XtreamRepository @Inject constructor(
         return servers
     }
 
+    /** Every login this device plays with, for telling which of them a stream uses (see Takeover). */
+    suspend fun streamLogins(): List<com.iptvapp.takeover.StreamLogin> = allConfiguredServers().filter { it.type != "m3u" }
+        .map { com.iptvapp.takeover.StreamLogin(it.serverIndex, it.serverUrl, it.username, it.password) }
+
     /** URL for a given serverIndex among currently-configured servers (0..N-1, extra providers
      * only — primary/-1 isn't relevant here since backup/sync scope merged-provider data by
      * its own serverIndex, and the primary's identity is handled separately). Used by callers

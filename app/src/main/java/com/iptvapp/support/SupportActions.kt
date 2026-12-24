@@ -33,6 +33,8 @@ object SupportPlayer {
         fun supportStatus(): Pair<String, Boolean>
         fun supportRetry(): Boolean
         fun supportReconnect(): Boolean
+        /** The provider stream it shows, when the player itself reads something else (the rewind buffer). For Takeover only. */
+        fun streamAddress(): String? = null
     }
 
     @Volatile private var current: WeakReference<Control>? = null

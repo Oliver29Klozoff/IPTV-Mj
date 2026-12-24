@@ -46,7 +46,7 @@ class SettingsCleanupTest {
         return a
     }
 
-    @Before @After fun clean() = runBlocking {
+    @Before @After fun clean() = com.iptvapp.testing.offMain {
         context.dataStore.edit { it.clear() }
         ExtraBuffering.sessionBoost = false
         // The screen is built from PrefsSnapshot, which follows DataStore a moment later. Opened

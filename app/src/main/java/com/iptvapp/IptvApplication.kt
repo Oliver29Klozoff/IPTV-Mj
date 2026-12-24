@@ -69,6 +69,8 @@ class IptvApplication : Application(), Configuration.Provider {
         com.iptvapp.support.TrustedHelpers.install(this)
         // Fix My MKTV's automatic repairs: only when the person turned them on (off by default).
         com.iptvapp.support.FixMyMktvRunner.install(this)
+        // "Watch here instead" between devices with the same login. Idle until something plays.
+        com.iptvapp.takeover.Takeover.init(this)
         // The base theme (Settings → Appearance) on every screen as it comes forward.
         com.iptvapp.util.ThemeEngine.install(this, prefs)
         // Cinematic's finish on screens built as Cinematic (Classic's aren't looked at).

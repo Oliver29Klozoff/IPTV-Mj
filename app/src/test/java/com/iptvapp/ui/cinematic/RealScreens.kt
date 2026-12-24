@@ -55,16 +55,10 @@ class RealScreens(private val screens: ScreenRule, private val mode: InterfaceMo
     /** Leaves the next test in this process nothing of ours. */
     fun close() {
         provider.stop()
-        // Not on this thread: a screen's own last setting may be waiting for it to be saved first.
-        val clear = java.util.concurrent.FutureTask {
-            runBlocking {
-                app.dataStore.edit { it.clear() }
-                kotlinx.coroutines.withTimeout(5_000) { PrefsSnapshot.awaitForTest { it.asMap().isEmpty() } }
-            }
+        com.iptvapp.testing.offMain {
+            app.dataStore.edit { it.clear() }
+            kotlinx.coroutines.withTimeout(5_000) { PrefsSnapshot.awaitForTest { it.asMap().isEmpty() } }
         }
-        kotlin.concurrent.thread(isDaemon = true) { clear.run() }
-        while (!clear.isDone) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(1) }
-        clear.get()
     }
 
     private fun seed() = runBlocking {

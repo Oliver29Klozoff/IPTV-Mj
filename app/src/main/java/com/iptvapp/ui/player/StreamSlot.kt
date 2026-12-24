@@ -21,12 +21,20 @@ object StreamSlot {
     const val OPENS_WITHIN_MS = 3_000L
 
     private val open = WeakHashMap<Player, Unit>()
+    /** Those that have had a picture (or sound) from it: a refused one is only trying. */
+    private val playing = WeakHashMap<Player, Unit>()
     private var letGoAtMs: Long? = null
+
+    /** Called when a player starts playing, or lets go of what it played (see Takeover). */
+    var onPlaying: (() -> Unit)? = null
+
+    fun playing(): List<Player> = playing.keys.filter { it.playbackState != Player.STATE_IDLE }
 
     /** Every player that opens provider streams says so once, when it is made. */
     fun watch(player: Player) = player.addListener(object : Player.Listener {
         override fun onPlaybackStateChanged(state: Int) {
             if (state != Player.STATE_IDLE) open[player] = Unit else letGo(player)
+            if (state == Player.STATE_READY && playing.put(player, Unit) == null) onPlaying?.invoke()
         }
     })
 
@@ -36,6 +44,7 @@ object StreamSlot {
      */
     fun letGo(player: Player, readForIt: Boolean = false) {
         if (open.remove(player) != null || readForIt) letGoAtMs = SystemClock.elapsedRealtime()
+        if (playing.remove(player) != null) onPlaying?.invoke()
     }
 
     fun release(player: Player?) {
@@ -52,5 +61,5 @@ object StreamSlot {
         return letGoAtMs?.let { (it + SETTLE_MS - now).coerceIn(0L, SETTLE_MS) } ?: 0L
     }
 
-    fun forgetForTest() { open.clear(); letGoAtMs = null }
+    fun forgetForTest() { open.clear(); playing.clear(); letGoAtMs = null }
 }

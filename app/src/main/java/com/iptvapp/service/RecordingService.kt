@@ -265,6 +265,9 @@ class RecordingService : Service() {
                 database.recordingDao().updateStatus(recordingId, "RECORDING")
             }
 
+            // Another device refused by the provider can be told that it's a recording.
+            com.iptvapp.takeover.Takeover.changed()
+
             // What a resumed capture already has on disk (an interrupted one may have nothing: the
             // process can die between the claim and the first write).
             val before = if (resume) existingSize(target) else 0L
@@ -731,6 +734,7 @@ class RecordingService : Service() {
         scope.cancel()
         wakeLocks.values.forEach { if (it.isHeld) it.release() }
         wakeLocks.clear()
+        com.iptvapp.takeover.Takeover.changed()
         super.onDestroy()
     }
 

@@ -1,5 +1,16 @@
 # IPTV App - Changelog
 
+## v8.70
+
+When your provider says your account is already in use, MKTV can now take over from the device that has it. Nothing to set up.
+
+- **Watch here instead.** MKTV shows which device is watching, such as "Living Room TV", and asks if you want to watch here instead. Pick it and your channel starts by itself once the other device has stopped.
+- **The other device gets a say.** It shows who wants to watch, and counts down 10 seconds. **Keep watching** keeps it. If nobody answers, it stops there and says who is watching now.
+- **At home or away.** It works between any MKTV devices that use the same provider login, and they don't need to be paired. Both need this version.
+- **Recordings are safe.** If the other device is only recording, MKTV tells you and leaves it alone.
+- **Private.** Your devices find each other with a scrambled code worked out from the login. This never sends the login itself or what you're watching.
+- **If no MKTV answers,** the login is probably in use by another app or an older MKTV, and the player says so.
+
 ## v8.69
 
 MKTV opens sooner, and so does the guide. Slower devices like Fire Sticks should gain the most. Nothing to set up, and none of your settings change.
