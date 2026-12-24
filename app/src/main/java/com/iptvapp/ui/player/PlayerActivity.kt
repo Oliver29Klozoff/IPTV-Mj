@@ -5924,7 +5924,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     /** Loading for a while now, and the provider is connected but sends nothing. */
     private fun sourceSilent() {
         if (timeshiftMode != TimeshiftSource.LOCAL || timeshiftSession?.running != true || connectionDown()) return
-        if (android.os.SystemClock.elapsedRealtime() - lastBytesAtMs < SILENT_MS) return
+        val quietMs = android.os.SystemClock.elapsedRealtime() - lastBytesAtMs
+        if (quietMs < SILENT_MS) {
+            silenceCheck?.let { hideHandler.postDelayed(it, SILENT_MS - quietMs) }
+            return
+        }
         trouble.stuck()
         considerBackup()
     }

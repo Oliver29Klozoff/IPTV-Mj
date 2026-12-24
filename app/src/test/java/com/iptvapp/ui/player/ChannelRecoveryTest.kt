@@ -237,9 +237,12 @@ class ChannelRecoveryTest : OnFakeTv() {
         fast(25_000)
         assertEquals(100, on()); assertEquals(0, asked(other))
         // Every try spent all the same: the other copy is there, and still paused.
-        a.javaClass.getDeclaredField("retryCount").apply { isAccessible = true }.set(a, 5)
         val off = ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false)
-        ReflectionHelpers.callInstanceMethod<Unit>(a, "scheduleRetry", off, off, off)
+        // (Twice: it had played well until now, so the first trouble starts with all its tries.)
+        for (spent in listOf(0, 5)) {
+            a.javaClass.getDeclaredField("retryCount").apply { isAccessible = true }.set(a, spent)
+            ReflectionHelpers.callInstanceMethod<Unit>(a, "scheduleRetry", off, off, off)
+        }
         until(10_000, "the other copy") { on() == other }
         run(3_000)
         assertFalse(player().isPlaying); assertFalse(player().playWhenReady)

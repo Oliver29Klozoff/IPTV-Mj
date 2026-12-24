@@ -5,8 +5,10 @@ package com.iptvapp.util
  *
  * On a slow evening every channel stalls. Held against each of them, that would spoil the record of
  * good sources, and moving to another copy would only stall there. So a stall doesn't count when
- * another provider's channel stalled in the last few minutes too (the line), or two other channels
- * of the same provider did (the provider). Kept in memory for those minutes only.
+ * another provider's channel kept stalling in the last few minutes too (the line), or two other
+ * channels of the same provider did (the provider). Only one source plays at a time, so one after
+ * the other is all there is to go by: a single stall elsewhere may be chance and says nothing, and
+ * a source that goes on stalling is counted again once those minutes are over. Kept in memory only.
  */
 class LineTrouble(private val windowMs: Long = 3 * 60_000L) {
     private class Stall(val server: Int, val stream: Int, val atMs: Long)
@@ -22,7 +24,7 @@ class LineTrouble(private val windowMs: Long = 3 * 60_000L) {
     }
 
     private fun where(server: Int, stream: Int): Where = when {
-        stalls.any { it.server != server } -> Where.LINE
+        stalls.count { it.server != server } >= 2 -> Where.LINE
         stalls.filter { it.stream != stream }.distinctBy { it.stream }.size >= 2 -> Where.PROVIDER
         else -> Where.SOURCE
     }

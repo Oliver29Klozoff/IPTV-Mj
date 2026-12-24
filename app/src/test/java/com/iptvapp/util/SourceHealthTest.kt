@@ -118,8 +118,12 @@ class SourceHealthTest {
         assertEquals("three of a provider's", LineTrouble.Where.PROVIDER, line.stalled(-1, 3, minute + 2))
         assertEquals("another provider's as well", LineTrouble.Where.LINE, line.stalled(0, 9, minute + 3))
         assertEquals("minutes later it is forgotten", LineTrouble.Where.SOURCE, line.stalled(-1, 1, 10 * minute))
-        line.stalled(0, 9, 10 * minute + 1); line.playsWell()
+        assertEquals("one stall on the other provider may be chance", LineTrouble.Where.SOURCE, line.stalled(0, 9, 10 * minute + 1))
         assertEquals(LineTrouble.Where.SOURCE, line.stalled(-1, 1, 10 * minute + 2))
+        line.stalled(0, 9, 10 * minute + 3)
+        assertEquals("two are not", LineTrouble.Where.LINE, line.stalled(-1, 1, 10 * minute + 4))
+        line.playsWell()
+        assertEquals(LineTrouble.Where.SOURCE, line.stalled(-1, 1, 10 * minute + 5))
     }
 
     private fun FeedTracker.play(server: Int, id: Int, at: Long, automatic: Boolean = false) { open(FeedTracker.Key(server, id), at, automatic); onReady(at + 1_000) }
@@ -127,7 +131,8 @@ class SourceHealthTest {
     @Test fun `stalls everywhere are held against nobody and move nothing`() {
         val t = FeedTracker(line = LineTrouble())
         var at = 0L
-        t.play(0, 9, at); at += 20_000; t.onBuffering(at); t.onReady(at + 1_000); at += 5_000
+        t.play(0, 9, at); at += 20_000
+        repeat(2) { t.onBuffering(at); t.onReady(at + 1_000); at += 5_000 }
         t.play(-1, 1, at)
         at += 20_000
         repeat(5) { assertFalse(t.onBuffering(at)); t.onReady(at + 1_000); at += 15_000 }
