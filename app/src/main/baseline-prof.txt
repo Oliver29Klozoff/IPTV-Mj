@@ -1,0 +1,30 @@
+# What Android compiles ahead of time (when the device is idle after an update) instead of
+# interpreting it on every start: MKTV's own screens and the libraries they open with.
+Lcom/iptvapp/**;
+HSPLcom/iptvapp/IptvApplication;->**(**)**
+HSPLcom/iptvapp/Hilt_*;->**(**)**
+HSPLcom/iptvapp/DaggerIptvApplication_HiltComponents_SingletonC**;->**(**)**
+HSPLcom/iptvapp/data/home/**;->**(**)**
+HSPLcom/iptvapp/data/local/**;->**(**)**
+HSPLcom/iptvapp/data/profile/**;->**(**)**
+HSPLcom/iptvapp/data/repository/**;->**(**)**
+HSPLcom/iptvapp/databinding/**;->**(**)**
+HSPLcom/iptvapp/di/**;->**(**)**
+HSPLcom/iptvapp/perf/**;->**(**)**
+HSPLcom/iptvapp/ui/MktvActivity**;->**(**)**
+HSPLcom/iptvapp/ui/SplashActivity**;->**(**)**
+HSPLcom/iptvapp/ui/cinematic/**;->**(**)**
+HSPLcom/iptvapp/ui/guide/**;->**(**)**
+HSPLcom/iptvapp/ui/home/**;->**(**)**
+HSPLcom/iptvapp/ui/player/**;->**(**)**
+HSPLcom/iptvapp/util/**;->**(**)**
+HSPLandroidx/datastore/**;->**(**)**
+HSPLandroidx/room/**;->**(**)**
+HSPLandroidx/sqlite/**;->**(**)**
+HSPLandroidx/recyclerview/widget/**;->**(**)**
+HSPLandroidx/constraintlayout/**;->**(**)**
+HSPLcom/bumptech/glide/**;->**(**)**
+HSPLdagger/hilt/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**
+HSPLkotlin/coroutines/**;->**(**)**
+HSPLkotlin/collections/**;->**(**)**

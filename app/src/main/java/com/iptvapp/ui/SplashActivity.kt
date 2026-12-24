@@ -14,7 +14,6 @@ import com.iptvapp.ui.login.LoginActivity
 import com.iptvapp.util.versionCodeCompat
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -36,10 +35,10 @@ class SplashActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         binding.tvSplashName.startAnimation(anim)
         // Off the main thread: a package lookup and a file delete.
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { clearCrashLogIfNewVersion() }
-        // Used to wait a fixed 4 seconds on every launch. It only needs the saved login (to pick
-        // Home or Login); the short minimum keeps the logo from flashing on a fast device.
+        // Only the saved login is needed, to pick Home or Login. The logo stays on screen by itself
+        // while that screen is built, so there is no minimum time on top of it.
         lifecycleScope.launch {
-            val creds = SplashGate.awaitReady(SplashGate.MIN_SHOW_MS) { prefs.credentials.first() }
+            val creds = prefs.credentials.first()
             val intent = if (creds.isLoggedIn) {
                 // The Easy home while Easy Mode is on (EasyMode), otherwise the TV or phone home.
                 com.iptvapp.data.easy.EasyMode.homeIntent(this@SplashActivity)
@@ -62,16 +61,5 @@ class SplashActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 prefs.edit().putLong("last_version_code", currentCode).apply()
             }
         } catch (_: Exception) {}
-    }
-}
-
-/** When the splash may hand over: once [ready] has its answer and at least [minShowMs] has passed — whichever is later. */
-internal object SplashGate {
-    const val MIN_SHOW_MS = 600L
-
-    suspend fun <T> awaitReady(minShowMs: Long, ready: suspend () -> T): T = kotlinx.coroutines.coroutineScope {
-        val answer = async { ready() }
-        kotlinx.coroutines.delay(minShowMs)
-        answer.await()
     }
 }

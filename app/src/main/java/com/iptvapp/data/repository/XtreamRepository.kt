@@ -2078,6 +2078,20 @@ class XtreamRepository @Inject constructor(
             }
         }
 
+    /** The stored guide of [pairs] (provider, channel) from [fromMs] to [toMs]: what is on then or starts
+     * in between. The whole guide runs for days with a description each, which a slow device took
+     * seconds to read for a line saying what is on now. */
+    suspend fun guideBetween(pairs: List<Pair<Int, Int>>, fromMs: Long, toMs: Long): List<EpgEntity> =
+        pairs.groupBy({ it.first }, { it.second }).flatMap { (serverIndex, ids) ->
+            ids.distinct().chunked(500).flatMap { db.epgDao().getProgramsBetween(it, serverIndex, fromMs, toMs) }
+        }
+
+    /** Which of [pairs] have any guide stored, past or future. */
+    suspend fun withStoredGuide(pairs: List<Pair<Int, Int>>): Set<Pair<Int, Int>> =
+        pairs.groupBy({ it.first }, { it.second }).flatMap { (serverIndex, ids) ->
+            ids.distinct().chunked(500).flatMap { db.epgDao().getStreamIdsWithEpgAmong(it, serverIndex) }.map { serverIndex to it }
+        }.toSet()
+
     /** EPG across multiple servers at once, keyed by exact (serverIndex, streamId) pairs so two
      * different servers reusing the same numeric streamId never collide — used by the Guide
      * tab once merged/secondary-provider favorites are included alongside the primary provider.

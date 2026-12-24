@@ -19,7 +19,6 @@ import com.iptvapp.data.local.PreferencesManager
 import com.iptvapp.data.local.PrefsSnapshot
 import com.iptvapp.data.local.entities.ChannelEntity
 import com.iptvapp.data.local.prefsCorruptionHandler
-import com.iptvapp.ui.SplashGate
 import com.iptvapp.util.AccentColors
 import com.iptvapp.util.CrashLog
 import com.iptvapp.widget.ChannelWidgetFactory
@@ -33,7 +32,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -239,22 +237,6 @@ class Prompt11ReliabilityTest {
         assertEquals("off: every favorite, without even looking", listOf(1, 2, 3),
             EpgRefreshWorker.selectChannels(favs, false) { asked = true; emptySet() }.map { it.streamId })
         assertFalse(asked)
-    }
-
-    // ── Splash ───────────────────────────────────────────────────────────────────────────
-
-    @Test
-    fun aReadyAppLeavesTheSplashAfterTheShortMinimumNotFourSeconds() = runTest {
-        val creds = SplashGate.awaitReady(SplashGate.MIN_SHOW_MS) { "ready" }
-        assertEquals("ready", creds)
-        assertEquals(SplashGate.MIN_SHOW_MS, currentTime)
-        assertTrue(currentTime < 4_000)
-    }
-
-    @Test
-    fun aSlowStartStillWaitsForWhatItNeeds() = runTest {
-        SplashGate.awaitReady(SplashGate.MIN_SHOW_MS) { kotlinx.coroutines.delay(2_500); "late" }
-        assertEquals(2_500L, currentTime)
     }
 
     // ── Crash log ────────────────────────────────────────────────────────────────────────

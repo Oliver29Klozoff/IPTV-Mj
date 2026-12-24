@@ -1,5 +1,17 @@
 # IPTV App - Changelog
 
+## v8.69
+
+MKTV opens sooner, and so does the guide. Slower devices like Fire Sticks should gain the most. Nothing to set up, and none of your settings change.
+
+- **No more waiting on the logo.** It used to stay up for at least 0.6 seconds, even when MKTV was ready.
+- **Home gets the device to itself while it opens.** On a TV, MKTV used to read your whole guide at every start. Now that and other background jobs wait until Home is up.
+- **The guide opens on today.** It used to read every stored day before showing anything. Now it reads about a day, and the rest only when you pick another day or search.
+- **Your first guide fills in as it arrives,** instead of staying empty until the last channel is done.
+- **Lists of channels** read much less of the guide to show what's on now and next.
+- **Your place is kept.** New listings no longer pull the guide back to now while you're looking around.
+- **Android can prepare MKTV's screens ahead of time,** usually overnight after an update, so later starts are quicker too.
+
 ## v8.68
 
 When a live channel fails, MKTV gets you back sooner. Nothing to set up, and none of your settings change.

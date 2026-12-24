@@ -644,7 +644,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         observeViewModel()
         // Phone as remote (v7.18): the phone finds this screen on the home network and drives it.
         com.iptvapp.remote.RemoteControlServer.start(this)
-        observeEpgGuide()
+        topUpGuideLater()
         observeSidebarVisibility()
         setupHome()
         // A reminder notification names a channel: play that, and don't let the resume below
@@ -2901,6 +2901,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     /** Cinematic has its own list; Classic's stays empty then, so no picture is loaded for it. */
     private fun submitHomeRows(rows: List<com.iptvapp.data.home.HomeRow>) {
+        if (rows.isNotEmpty()) com.iptvapp.util.OpenTimes.homeShown(this)
         if (cinematic) cineHome?.submit(rows)
         else homeAdapter.submitList(rows) { if (refocusCustomize) restoreCustomizeFocus() }
     }
@@ -5289,26 +5290,13 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
     }
 
-    private fun observeEpgGuide() {
-        // guideRows already merges primary + favorited merged-provider channels (see
-        // HomeViewModel.loadGuide) and is pre-filtered to rows that actually have programs —
-        // previously this only ever observed viewModel.channels (primary-only), so a favorited
-        // merged/secondary-provider channel's guide data never showed on TV at all, unlike the
-        // phone's full-screen Guide which already used this same source.
+    /** The guide opens as its own screen (EpgTimelineActivity), which reads it for itself. Reading all of it
+     * here as well was the biggest piece of work at every start. What is left is topping a guide that
+     * has run out up from the provider, for Sports, search and alerts, once the first screen is up. */
+    private fun topUpGuideLater() {
         lifecycleScope.launch {
-            viewModel.guideRows.collect { rows -> epgGuideAdapter.submitList(rows) }
-        }
-        viewModel.loadGuide()
-        // NOW/progress in TvEpgGuideAdapter is computed from wall-clock time against each row's
-        // static program list at bind time — nothing re-triggers a rebind as time passes on its
-        // own, so without this the progress bar/NOW text would freeze at whatever it showed when
-        // guideRows last emitted. A plain per-minute full rebind is cheap (rows only number in
-        // the dozens) and matches the ~30-60min granularity of real program blocks.
-        lifecycleScope.launch {
-            while (true) {
-                kotlinx.coroutines.delay(60_000)
-                epgGuideAdapter.notifyItemRangeChanged(0, epgGuideAdapter.itemCount)
-            }
+            delay(45_000)
+            viewModel.loadGuide()
         }
     }
 
