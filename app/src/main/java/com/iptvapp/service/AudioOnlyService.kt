@@ -240,7 +240,7 @@ class AudioOnlyService : MediaSessionService() {
         }
         tracker = null
         session?.let {
-            it.player.release()
+            com.iptvapp.ui.player.StreamSlot.release(it.player)
             it.release()
         }
         session = null

@@ -632,6 +632,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private val surfing = Surfing { android.os.SystemClock.elapsedRealtime() }
     /** Opened from Home, which was playing a moment ago: the first stream waits for that one to be gone (see StreamSlot). */
     private var awaitSlotUntilMs = 0L
+    /** The banner names the channel Home opened, and goes when the controls come. */
+    private var openingName = false
     private var slotJob: Job? = null
     /** The channel started playing while another was being chosen: nothing that goes with it was done. */
     private var missedReady = false
@@ -906,6 +908,14 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         else if (pressedAt > 0L && !isVod) {
             awaitSlotUntilMs = android.os.SystemClock.elapsedRealtime() + StreamSlot.LONGEST_MS
             tuneTrace.select(prefs.turboTuneNow(), pressedAt)
+            // Its name, until the picture is there and the controls take over.
+            binding.tvOsdChannelName.text = streamTitle
+            binding.tvOsdEpg.text = ""
+            binding.osdEpgProgress.progress = 0
+            binding.channelOsd.visibility = View.VISIBLE
+            binding.progressBuffering.visibility = View.VISIBLE
+            osdHandler.postDelayed(hideOsdRunnable, prefs.accessibilityNow().tuneBannerMs)
+            openingName = true
         }
 
         val streamIds = intent.getIntArrayExtra("stream_ids")
@@ -4074,7 +4084,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                         reason: Int,
                     ) {
                         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                            if (!timeshiftReturning) liveSpot.movedAway()
+                            if (!timeshiftReturning) liveSpot.movedAway(fromNewestMs(oldPosition.positionMs))
                             lastSeekAtMs = android.os.SystemClock.elapsedRealtime()
                             viewing.onSeek(oldPosition.positionMs, newPosition.positionMs, lastSeekAtMs)
                             if (playsEpisode()) episodeSkip.onSeek(newPosition.positionMs)
@@ -6019,7 +6029,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private fun requestTimeshiftPlayback(play: Boolean) {
         if (!isVod) {
             timeshiftAutoplay = play
-            if (!play) { timeshiftReturning = false; liveSpot.movedAway() }
+            if (!play) { timeshiftReturning = false; liveSpot.movedAway(fromNewestMs()) }
         }
         if (play) player?.play() else player?.pause()
     }
@@ -6764,6 +6774,12 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         return true
     }
 
+    /** From the newest there is in the player's window to [positionMs]. */
+    private fun fromNewestMs(positionMs: Long? = player?.currentPosition): Long? {
+        val end = player?.duration?.takeIf { it != C.TIME_UNSET } ?: return null
+        return positionMs?.let { (end - it).coerceAtLeast(0L) }
+    }
+
     private fun timeshiftReading(): com.iptvapp.ui.player.timeshift.TimeshiftReading? {
         val p = player ?: return null
         if (isVod) return null
@@ -6778,7 +6794,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             returningToLive = timeshiftReturning,
             // A frozen window has stopped growing. It is a finished recording, played to its end.
             edgeHoldbackMs = if (timeshiftMode == TimeshiftSource.LOCAL && !timeshiftFrozen) {
-                liveSpot.holdbackMs(localLiveCushionMs, (p.duration - p.currentPosition).takeIf { p.duration != C.TIME_UNSET && p.playWhenReady })
+                liveSpot.holdbackMs(localLiveCushionMs, fromNewestMs().takeIf { p.playWhenReady })
             } else 0L,
         )
     }
@@ -7801,6 +7817,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     private fun showOverlay() {
         isOverlayVisible = true
+        if (openingName) { openingName = false; hideOsdRunnable.run() }
         binding.tvChannelTitle.text = streamTitle
         // v6.93 OSD: the top bar (with the tool chips) and both scrims come and go with the controls;
         // the title line carries the name's quality tag and LIVE for live TV.
@@ -8049,6 +8066,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     /** Selection feedback must not wait for DataStore, provider resolution or EPG. */
     private fun showTuneSelection(name: String, icon: String?) {
+        openingName = false
         com.bumptech.glide.Glide.with(this).load(icon).onlyRetrieveFromCache(true).into(binding.ivTuneLogo)
         tuneTrace.select(prefs.turboTuneNow())
         surfing.press()
@@ -8139,10 +8157,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 noteRecentChannel(com.iptvapp.util.RecentChannel(-1, channel.streamId, channel.name, channel.streamIcon))
                 notifyPartyChannelChange()
                 reportLiveChannelForHandoff()
-            } catch (error: Exception) {
+            } catch (_: Exception) {
                 if (!isActive) return@launch
-                binding.progressBuffering.visibility = View.GONE
-                Toast.makeText(this@PlayerActivity, "Couldn't load this channel", Toast.LENGTH_SHORT).show()
+                tuneFailed()
             }
         }
     }
@@ -8205,8 +8222,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                 reportLiveChannelForHandoff()
             } catch (_: Exception) {
                 if (!isActive) return@launch
-                binding.progressBuffering.visibility = View.GONE
-                Toast.makeText(this@PlayerActivity, "Couldn't load this channel", Toast.LENGTH_SHORT).show()
+                tuneFailed()
             }
         }
     }
@@ -8228,6 +8244,16 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         currentZapStreamId.takeIf { serverIndex == -1 && it != -1 }?.let { zap -> channels.indexOfFirst { it.streamId == zap }.takeIf { it >= 0 }?.let { currentIndex = it } }
         binding.tvChannelTitle.text = streamTitle
         if (player?.playbackState == Player.STATE_READY) binding.progressBuffering.visibility = View.GONE
+    }
+
+    /** The chosen channel couldn't be looked up: the one that is on stays, under its own name. */
+    private fun tuneFailed() {
+        tuneTrace.cancel()
+        binding.progressBuffering.visibility = View.GONE
+        binding.tvChannelTitle.text = streamTitle
+        Toast.makeText(this, "Couldn't load this channel", Toast.LENGTH_SHORT).show()
+        // It started while the other was being looked up, and nothing that goes with that was done.
+        if (missedReady && streamUrl.isNotEmpty()) loadStream(streamUrl)
     }
 
     /** The channel a cold start opens. Saved once the new one is on its way: writing it took longer than finding it. */

@@ -216,7 +216,7 @@ object LiveChannelPreviewPlayer {
      * (releaseIfHolding covers that), available for a process-level cleanup if ever needed. */
     fun releaseAll() {
         stopActive()
-        player?.release()
+        com.iptvapp.ui.player.StreamSlot.release(player)
         player = null
     }
 }

@@ -479,8 +479,8 @@ class MultiViewActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver
         super.onDestroy()
         leftHealer?.release(); leftHealer = null
         rightHealer?.release(); rightHealer = null
-        leftPlayer?.release(); leftPlayer = null
-        rightPlayer?.release(); rightPlayer = null
+        StreamSlot.release(leftPlayer); leftPlayer = null
+        StreamSlot.release(rightPlayer); rightPlayer = null
     }
 
     // ─── Channel picker adapter ───────────────────────────────────────────────

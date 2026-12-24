@@ -2373,7 +2373,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 wanted = miniWanted
             )
         }
-        miniPlayer?.release()
+        com.iptvapp.ui.player.StreamSlot.release(miniPlayer)
         miniPlayer = null
     }
 

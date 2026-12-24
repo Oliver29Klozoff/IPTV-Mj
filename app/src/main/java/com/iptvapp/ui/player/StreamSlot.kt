@@ -38,6 +38,11 @@ object StreamSlot {
         if (open.remove(player) != null || readForIt) letGoAtMs = SystemClock.elapsedRealtime()
     }
 
+    fun release(player: Player?) {
+        letGo(player ?: return)
+        player.release()
+    }
+
     /** How long until a stream can be opened without meeting the last one. */
     fun waitMs(self: Player? = null): Long {
         val now = SystemClock.elapsedRealtime()

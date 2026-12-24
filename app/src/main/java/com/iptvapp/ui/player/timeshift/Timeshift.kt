@@ -176,7 +176,11 @@ class LiveSpot {
     private var furthestMs = 0L
 
     fun tuned() { following = true; furthestMs = 0L }
-    fun movedAway() { following = false }
+    /** Paused, or about to jump, [distanceMs] from the end: how far behind it is counts from there. */
+    fun movedAway(distanceMs: Long?) {
+        if (following && distanceMs != null) furthestMs = minOf(furthestMs, distanceMs)
+        following = false
+    }
     fun backToLive() { following = true }
 
     /** What to leave of the window's end. [distanceMs]: from there to the playhead, null while it isn't playing. */

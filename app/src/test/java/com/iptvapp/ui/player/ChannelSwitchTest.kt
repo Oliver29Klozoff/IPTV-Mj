@@ -301,10 +301,16 @@ class ChannelSwitchTest : OnFakeTv() {
         run(1_000)
         assertEquals("not while the provider may still count the last one", had, r.provider.live.size)
         assertEquals(View.VISIBLE, p.findViewById<View>(R.id.progressBuffering).visibility)
+        assertEquals(View.VISIBLE, p.findViewById<View>(R.id.channelOsd).visibility)
+        assertEquals("Kitchen TV", p.findViewById<android.widget.TextView>(R.id.tvOsdChannelName).text.toString())
         run(600)
         assertEquals(listOf(103), r.provider.live.drop(had).map { it.id })
         assertTrue(r.provider.live.last().atMs - from >= StreamSlot.SETTLE_MS)
         assertEquals(1, show.mostOpen)
+        val until = at() + 10_000
+        while (p.findViewById<View>(R.id.osdTopBar).visibility != View.VISIBLE && at() < until) tick()
+        assertEquals("the controls take over from the banner", View.GONE, p.findViewById<View>(R.id.channelOsd).visibility)
+        assertTrue((f(p, "player") as ExoPlayer).isPlaying)
     }
 
     @Test fun `with nothing playing there is nothing to wait for`() = home().run {

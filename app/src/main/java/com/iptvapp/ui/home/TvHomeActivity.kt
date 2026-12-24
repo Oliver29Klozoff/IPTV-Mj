@@ -1204,7 +1204,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         super.onDestroy()
         com.iptvapp.ui.guide.GuidePreview.closed(this)
         com.iptvapp.remote.RemoteControlServer.stop()
-        miniPlayer?.release()
+        com.iptvapp.ui.player.StreamSlot.release(miniPlayer)
         miniPlayer = null
     }
 

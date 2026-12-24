@@ -459,8 +459,7 @@ class SportsActivity : com.iptvapp.ui.MktvActivity() {
     private fun stopMini() {
         playJob?.cancel()
         playing = null
-        mini?.let { com.iptvapp.ui.player.StreamSlot.letGo(it) }
-        mini?.release()
+        com.iptvapp.ui.player.StreamSlot.release(mini)
         mini = null
         binding.sportsMiniPlayer.player = null
         binding.sportsMiniPane.visibility = View.GONE
