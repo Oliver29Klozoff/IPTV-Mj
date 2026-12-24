@@ -1,7 +1,7 @@
 {
-  "versionCode": 705,
-  "versionName": "8.67",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.67/MKTV.apk",
-  "apkSha256": "8dd83cee1509fa53659263131cd3fdac1e77b03d193629eb9d024581ec30302f",
-  "changelog": "Live TV starts sooner when you change channel, and none of your settings change. With the rewind buffer on, MKTV had a new channel's first seconds and didn't notice for up to 8 seconds. Now it does. One press starts the channel at once, Home opens full screen right away, and Recent Channels plays your pick before it loads the list. Going back from full screen no longer lets two sounds run into each other. Turn on Stats in the player to see how long each channel took."
+  "versionCode": 706,
+  "versionName": "8.68",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.68/MKTV.apk",
+  "apkSha256": "2605ddfa9f7f0e1ecfbf6603cc02c71b0b72c7867e8e0a93f06ac43a375ef510",
+  "changelog": "When a live channel fails, MKTV gets you back sooner, and none of your settings change. If you have another copy of the channel that has been working well, MKTV moves to it within seconds, not a minute. It remembers which copies play well, for each profile, on this device only. Switches no longer pop up a message: the player's info bar says which copy you're on and why. With every copy down, MKTV says so instead of going back and forth. When everything stalls at once, it blames no channel."
 }
