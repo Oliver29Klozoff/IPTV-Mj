@@ -1160,10 +1160,11 @@
                             style="@style/Rack.Row.Stacked"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content">
+                            <!-- Full width: this row stacks, and Rack.RowText's own 0dp leaves the text no room. -->
                             <LinearLayout
                                 style="@style/Rack.RowText"
-                                android:layout_width="0dp"
-                                android:layout_weight="1"
+                                android:layout_width="match_parent"
+                                android:layout_weight="0"
                                 android:layout_height="wrap_content">
                                 <TextView
                                     style="@style/Rack.Label"
@@ -1179,26 +1180,29 @@
                             <RadioGroup
                                 android:id="@+id/rgExtraBuffering"
                                 style="@style/Rack.Segments"
-                                android:layout_width="wrap_content"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="12dp">
+                                android:layout_marginTop="10dp">
                                 <RadioButton
                                     android:id="@+id/rbBufferAuto"
                                     style="@style/Rack.Segment"
-                                    android:layout_width="wrap_content"
+                                    android:layout_width="0dp"
                                     android:layout_height="wrap_content"
+                                    android:layout_weight="1"
                                     android:text="Auto" />
                                 <RadioButton
                                     android:id="@+id/rbBufferOn"
                                     style="@style/Rack.Segment"
-                                    android:layout_width="wrap_content"
+                                    android:layout_width="0dp"
                                     android:layout_height="wrap_content"
+                                    android:layout_weight="1"
                                     android:text="On" />
                                 <RadioButton
                                     android:id="@+id/rbBufferOff"
                                     style="@style/Rack.Segment"
-                                    android:layout_width="wrap_content"
+                                    android:layout_width="0dp"
                                     android:layout_height="wrap_content"
+                                    android:layout_weight="1"
                                     android:text="Off" />
                             </RadioGroup>
                         </LinearLayout>

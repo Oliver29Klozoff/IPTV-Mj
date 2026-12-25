@@ -114,6 +114,34 @@ class SettingsCleanupTest {
             shadowOf(a).nextStartedActivity.component?.className)
     }
 
+    /** v8.71: Extra buffering's text once had no width, so it ran down for several screens. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // Real letters, with real sizes.
+    @Test fun everyTextInEverySectionHasRoom() {
+        for (screen in listOf("w411dp-h891dp-port", "w891dp-h411dp-land", "w960dp-h540dp-land")) {
+            org.robolectric.RuntimeEnvironment.setQualifiers(screen)
+            val a = open()
+            for (tab in listOf(R.id.headerPersonalize, R.id.headerPlayback, R.id.headerProviders, R.id.headerDevices,
+                R.id.headerBackup, R.id.headerHelpDiag, R.id.headerAdvanced)) {
+                a.findViewById<View>(tab).performClick()
+                idle()
+                val root = a.window.decorView
+                root.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, root.width, root.height)
+                val dp = a.resources.displayMetrics.density
+                val squeezed = texts(root).filter { it.text.isNotBlank() && (it.width < 8 * dp || it.height > 200 * dp) }
+                assertEquals("$screen, ${a.resources.getResourceEntryName(tab)}", emptyList<String>(), squeezed.map { "${it.text} (${(it.width / dp).toInt()} x ${(it.height / dp).toInt()} dp)" })
+            }
+            a.finish()
+        }
+    }
+
+    private fun texts(v: View): List<TextView> = when {
+        v.visibility != View.VISIBLE -> emptyList()
+        v is TextView -> listOf(v)
+        v is android.view.ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
     @Test fun olderOpenSectionRequestsStillLand() {
         val playback = open(Intent(context, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_OPEN_PANEL, 1))
         assertEquals(View.VISIBLE, playback.findViewById<View>(R.id.sectionPlayback).visibility)
