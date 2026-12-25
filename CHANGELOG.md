@@ -1,5 +1,9 @@
 # IPTV App - Changelog
 
+## v8.71
+
+- **Settings, Playback & Performance fits together again.** The Extra buffering setting left several screens of empty space under it, so you had to scroll a long way to reach everything below. Its text and its Auto / On / Off buttons now take a normal amount of room.
+
 ## v8.70
 
 When your provider says your account is already in use, MKTV can now take over from the device that has it. Nothing to set up.
