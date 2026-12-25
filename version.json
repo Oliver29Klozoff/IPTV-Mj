@@ -1,7 +1,7 @@
 {
-  "versionCode": 708,
-  "versionName": "8.70",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.70/MKTV.apk",
-  "apkSha256": "af442c3927069035ecc7b6ee5f39c737fc0b1c2ad1ba9b1e873d5b17a68b4eff",
-  "changelog": "When your provider says your account is already in use, MKTV can now take over from the device that has it. A pop-up shows which device is watching and asks if you want to watch here instead. The other device counts down 10 seconds with a Keep watching button. If nobody answers, it stops there and your channel starts here. It works at home or away between MKTV devices that use the same provider login, and both need this version. Recordings are never stopped."
+  "versionCode": 709,
+  "versionName": "8.71",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.71/MKTV.apk",
+  "apkSha256": "610805b58214a80725ce6464e45eda79251080d9bb0bd4be41c82cdc0c170b67",
+  "changelog": "Settings, Playback & Performance fits together again. The Extra buffering setting left several screens of empty space under it, so you had to scroll a long way to reach everything below. Its text and its Auto / On / Off buttons now take a normal amount of room."
 }
