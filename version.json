@@ -1,7 +1,7 @@
 {
-  "versionCode": 710,
-  "versionName": "8.72",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.72/MKTV.apk",
-  "apkSha256": "83f34783e72dc93502dbfb2285470b4479f716a8c3abaebddb116268e3414a11",
-  "changelog": "No more crash when a provider lists more than the device can hold (over a million movies, for example): MKTV stops, says so, and keeps what you had. Car boxes without a camera can now be signed in from your phone: choose Set up with your phone on the box and scan its code. On your phone, Settings, Channels & Guide, Share login has a new Copy login button, so there is nothing to type."
+  "versionCode": 711,
+  "versionName": "8.73",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.73/MKTV.apk",
+  "apkSha256": "2345d221c9fec27e15c5fa742300923f142f3bba1fdb724edc21944c698e92b4",
+  "changelog": "New switch in Settings, under Channels & tabs: Groups in provider order. It keeps the groups of Live, Movies and Providers in the order your provider sends them instead of A to Z, so when one server joins several providers (such as Roost), each provider's groups stay together. In Roost, number the providers' names to choose which comes first, then refresh. Off, everything is as before."
 }
