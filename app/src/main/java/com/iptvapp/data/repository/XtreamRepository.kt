@@ -407,6 +407,7 @@ class XtreamRepository @Inject constructor(
             liveCategoriesWrite.withLock {
                 // The provider changed while this downloaded: these belong to the old login.
                 if (!samePrimary(identity)) throw Exception(PROVIDER_CHANGED)
+                prefs.saveGroupOrder(c, "live", list.map { it.categoryId })
                 db.categoryDao().deleteCategoriesByType("live")
                 db.categoryDao().upsertCategories(list.map {
                     CategoryEntity(it.categoryId, it.categoryName, it.parentId, "live")
@@ -438,6 +439,44 @@ class XtreamRepository @Inject constructor(
 
     fun getLiveCategories(): Flow<List<CategoryEntity>> =
         db.categoryDao().getCategoriesByType("live").kidsSafe({ it.categoryName })
+
+    // ── Group order: A to Z, or as the provider sends them ──
+    // For screens only: Movie Channels builds its line-ups from the lists above, which stay A to Z.
+
+    /** These groups of provider [serverIndex] (-1: the main one) in the order chosen in Settings. [kind]: live, vod or series. */
+    fun <T> inGroupOrder(groups: Flow<List<T>>, serverIndex: Int, kind: String, id: (T) -> String?): Flow<List<T>> =
+        combine(groups, prefs.providerGroupOrder.distinctUntilChanged(), prefs.groupOrderChanged) { list, asSent, _ ->
+            if (!asSent) return@combine list
+            val login = if (serverIndex == -1) creds() else allConfiguredServers().firstOrNull { it.serverIndex == serverIndex }?.login()
+            val place = login?.let { prefs.groupOrder(it, kind) }.orEmpty().withIndex().associate { (i, v) -> v to i }
+            // One that isn't in the saved order comes last, A to Z.
+            if (place.isEmpty()) list else list.sortedBy { place[id(it)] ?: Int.MAX_VALUE }
+        }
+
+    private fun noteGroupOrder(server: ConfiguredServer, kind: String, response: retrofit2.Response<List<Category>>) {
+        if (response.isSuccessful) response.body()?.let { list -> prefs.saveGroupOrder(server.login(), kind, list.map { it.categoryId }) }
+    }
+
+    /** Asks every provider for its groups, only to learn their order. False when one didn't answer. */
+    suspend fun loadGroupOrder(): Boolean = withContext(Dispatchers.IO) {
+        var all = true
+        for (s in allConfiguredServers().filter { it.type != "m3u" && it.serverUrl.isNotBlank() }) {
+            val url = XtreamUrlBuilder(s.serverUrl, s.username, s.password).apiUrl()
+            for (kind in listOf("live", "vod", "series")) try {
+                val response = when (kind) {
+                    "live" -> api.getLiveCategories(url, s.username, s.password)
+                    "vod" -> api.getVodCategories(url, s.username, s.password)
+                    else -> api.getSeriesCategories(url, s.username, s.password)
+                }
+                noteGroupOrder(s, kind, response)
+                if (!response.isSuccessful) all = false
+            } catch (e: Exception) {
+                com.iptvapp.util.rethrowIfCancelled(e)
+                all = false
+            }
+        }
+        all
+    }
 
     // One primary channel-list write at a time: a refresh started by a USA Only change must not be
     // overwritten by an older one finishing after it.
@@ -1020,6 +1059,7 @@ class XtreamRepository @Inject constructor(
                     throw CatalogRefreshSuperseded()
                 }
                 checkActive()
+                prefs.saveGroupOrder(c, "vod", list.map { it.categoryId })
                 val wrote = primaryCatalog.replaceCategories("vod", list.map {
                     CategoryEntity(it.categoryId, it.categoryName, it.parentId, "vod")
                 }) { still() && samePrimary(identity) }
@@ -1597,6 +1637,7 @@ class XtreamRepository @Inject constructor(
                     throw CatalogRefreshSuperseded()
                 }
                 checkActive()
+                prefs.saveGroupOrder(c, "series", list.map { it.categoryId })
                 val wrote = primaryCatalog.replaceCategories("series", list.map {
                     CategoryEntity(it.categoryId, it.categoryName, it.parentId, "series")
                 }) { still() && samePrimary(identity) }
@@ -3023,6 +3064,7 @@ class XtreamRepository @Inject constructor(
                         // unusable as one giant cross-server list; category grouping is
                         // required at both levels.
                         val catResponse = api.getLiveCategories(builder.apiUrl(), server.username, server.password)
+                        noteGroupOrder(server, "live", catResponse)
                         val categoryNames = if (catResponse.isSuccessful) {
                             (catResponse.body() ?: emptyList()).associate { it.categoryId to it.categoryName }
                         } else emptyMap()
@@ -3372,6 +3414,7 @@ class XtreamRepository @Inject constructor(
                         kotlinx.coroutines.withTimeout(timeoutMs) {
                             val builder = XtreamUrlBuilder(server.serverUrl, server.username, server.password)
                             val catResponse = api.getVodCategories(builder.apiUrl(), server.username, server.password)
+                        noteGroupOrder(server, "vod", catResponse)
                             val categoryNames = if (catResponse.isSuccessful) {
                                 (catResponse.body() ?: emptyList()).associate { it.categoryId to it.categoryName }
                             } else emptyMap()
@@ -3505,6 +3548,7 @@ class XtreamRepository @Inject constructor(
                         kotlinx.coroutines.withTimeout(timeoutMs) {
                             val builder = XtreamUrlBuilder(server.serverUrl, server.username, server.password)
                             val catResponse = api.getSeriesCategories(builder.apiUrl(), server.username, server.password)
+                        noteGroupOrder(server, "series", catResponse)
                             val categoryNames = if (catResponse.isSuccessful) {
                                 (catResponse.body() ?: emptyList()).associate { it.categoryId to it.categoryName }
                             } else emptyMap()

@@ -80,6 +80,7 @@ object SetupSettings {
         i("smart_auto_backup", G, "Smart Channels backup feed", 0, 10),
         i("smart_prefer_healthy", G, "Smart Channels healthy feed", 0, 10),
         b("english_only_movies", G, "English movies only"),
+        b("provider_group_order", G, "Groups in provider order"),
         b("live_scores", G, "Live scores"),
         Setting("favorite_teams", Type.JSON, G, "Favorite teams", max = 8_000),
         Setting("sports_preferred_networks", Type.JSON, G, "Preferred sports networks", max = 4_000),

@@ -462,7 +462,7 @@ class HomeViewModel @Inject constructor(
                 all.filter { it.serverIndex in enabled }
             }.collectLatest { servers ->
                 val mergedCategoryFlows = servers.map { server ->
-                    repository.getMergedCategorySummaries(server.serverIndex)
+                    repository.inGroupOrder(repository.getMergedCategorySummaries(server.serverIndex), server.serverIndex, "live") { it.categoryId }
                         .combine(prefs.usaOnlyChannels) { cats, usaOnly ->
                             (if (usaOnly) cats.filter { isUsCategory(it.categoryName) } else cats)
                                 .map { LiveCategoryRow.fromMerged(server.serverIndex, it) }
@@ -768,7 +768,7 @@ class HomeViewModel @Inject constructor(
         hasMergedCategorySelected = false
         mergedCategoriesJob?.cancel()
         mergedCategoriesJob = viewModelScope.launch {
-            repository.getMergedCategorySummaries(serverIndex)
+            repository.inGroupOrder(repository.getMergedCategorySummaries(serverIndex), serverIndex, "live") { it.categoryId }
                 .combine(prefs.usaOnlyChannels) { categories, usaOnly ->
                     if (usaOnly) categories.filter { isUsCategory(it.categoryName) } else categories
                 }
@@ -910,7 +910,7 @@ class HomeViewModel @Inject constructor(
         mergedVodCategoriesJob = viewModelScope.launch {
             // Same "English Movies & Series Only" setting the primary Movies tab already uses —
             // merged/Providers Movies had no such filter at all before this.
-            repository.getMergedVodCategorySummaries(serverIndex)
+            repository.inGroupOrder(repository.getMergedVodCategorySummaries(serverIndex), serverIndex, "vod") { it.categoryId }
                 .combine(prefs.englishOnlyMovies) { categories, englishOnly ->
                     if (englishOnly) categories.filter { isEnglishCategory(it.categoryName) } else categories
                 }
@@ -1033,7 +1033,7 @@ class HomeViewModel @Inject constructor(
             // Same "English Movies & Series Only" setting the primary Series tab already uses —
             // merged/Providers Series had no such filter at all before this, even though the
             // toggle's own label promised "Series" everywhere.
-            repository.getMergedSeriesCategorySummaries(serverIndex)
+            repository.inGroupOrder(repository.getMergedSeriesCategorySummaries(serverIndex), serverIndex, "series") { it.categoryId }
                 .combine(prefs.englishOnlyMovies) { categories, englishOnly ->
                     if (englishOnly) categories.filter { isEnglishCategory(it.categoryName) } else categories
                 }
@@ -1501,7 +1501,7 @@ class HomeViewModel @Inject constructor(
         startCombinedLiveCategories()
         observerJob = viewModelScope.launch {
             launch {
-                repository.getLiveCategories()
+                repository.inGroupOrder(repository.getLiveCategories(), -1, "live") { it.categoryId }
                     .combine(prefs.usaOnlyChannels) { categories, usaOnly ->
                         if (usaOnly) categories.filter { isUsCategory(it.categoryName) }
                         else categories
@@ -1541,7 +1541,7 @@ class HomeViewModel @Inject constructor(
                 // provider) — movie/series categories aren't tagged that way at all, so
                 // applying the same filter here was wiping out the entire VOD category list
                 // whenever the toggle was on.
-                repository.getVodCategories()
+                repository.inGroupOrder(repository.getVodCategories(), -1, "vod") { it.categoryId }
                     .combine(prefs.englishOnlyMovies) { categories, englishOnly ->
                         if (englishOnly) categories.filter { isEnglishCategory(it.categoryName) }
                         else categories
