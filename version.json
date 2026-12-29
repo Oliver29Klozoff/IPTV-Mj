@@ -2,6 +2,6 @@
   "versionCode": 710,
   "versionName": "8.72",
   "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.72/MKTV.apk",
-  "apkSha256": "0019dfc4b32d63c1392aa264aed2253c1e0c2fb09216f8e2cc269bbfb8bb49b5",
+  "apkSha256": "83f34783e72dc93502dbfb2285470b4479f716a8c3abaebddb116268e3414a11",
   "changelog": "No more crash when a provider lists more than the device can hold (over a million movies, for example): MKTV stops, says so, and keeps what you had. Car boxes without a camera can now be signed in from your phone: choose Set up with your phone on the box and scan its code. On your phone, Settings, Channels & Guide, Share login has a new Copy login button, so there is nothing to type."
 }
