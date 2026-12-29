@@ -38,12 +38,18 @@ abstract class OnFakeTv {
     @Before fun decoders() {
         ConnectionGate.override = Connectivity.ONLINE
         FakeTv.decoders()
+        // What the tests before left in this process counts as memory in use, and with 85% used the
+        // player rightly holds only 5 s ahead (PlaybackMemory). These start with room, as on a device.
+        val was = memoryUsed()
+        if (was > 50) { System.gc(); println("MEMORY $was% in use, ${memoryUsed()}% once cleared") }
         // Or every animation runs in no time and puts the device's clock ahead by as long as it takes.
         org.robolectric.shadows.ShadowChoreographer.setPaused(true)
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
     }
 
     /** How far the device's clock has got away from the computer's: the measurements are off by that much. */
+    private fun memoryUsed() = Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) * 100 / it.maxMemory() }
+
     /** Set up before the player opens. */
     protected open fun prepare(r: RealScreens) {}
 
