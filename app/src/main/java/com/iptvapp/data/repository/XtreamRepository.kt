@@ -582,6 +582,13 @@ class XtreamRepository @Inject constructor(
      */
     suspend fun catalogWasTooBig(kind: String): Boolean = prefs.catalogWasTooBig(creds(), kind)
 
+    private fun noteCatalogSize(login: com.iptvapp.data.local.ServerCredentials, kind: String, result: Resource<*>?) {
+        if (result is Resource.Success) prefs.noteCatalogSize(login, kind, null)
+        else (result as? Resource.Error)?.cause?.let { prefs.noteCatalogSize(login, kind, it) }
+    }
+
+    private fun ConfiguredServer.login() = com.iptvapp.data.local.ServerCredentials(serverUrl, username, password, true)
+
     private suspend fun usaOnlyList(
         all: List<LiveStream>,
         usaOnly: Boolean,
@@ -995,7 +1002,7 @@ class XtreamRepository @Inject constructor(
                 list
             } }
         }
-        outcome?.let { prefs.noteCatalogSize(c, "movie", it) }
+        noteCatalogSize(c, "movie", outcome)
         return outcome ?: Resource.Error(CatalogRefreshSuperseded.MESSAGE, CatalogRefreshSuperseded())
     }
 
@@ -1169,7 +1176,8 @@ class XtreamRepository @Inject constructor(
      * Downloads the enabled extra Xtream providers' movies and series, which Movie Channels and My
      * Channels play from (otherwise only a manual refresh on the Providers tab downloads them).
      * Unless [force], it runs only when a provider has none stored (at most every half hour) or
-     * a day has passed since the last full success. One provider and one list at a time, so a
+     * a day has passed since the last full success, and it leaves out a list that was too big for
+     * this device lately ([catalogWasTooBig]). One provider and one list at a time, so a
      * TV box isn't holding two big catalogs at once.
      */
     suspend fun refreshExtraCatalogs(force: Boolean, timeoutMs: Long = 180_000, onStart: () -> Unit = {}): ExtraCatalogResult = extraCatalogMutex.withLock {
@@ -1178,8 +1186,13 @@ class XtreamRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val haveMovies = db.mergedVodDao().serverIndexesStored().toSet()
         val haveSeries = db.mergedSeriesDao().serverIndexesStored().toSet()
+        // Lists not worth trying again yet, as "index kind".
+        val tooBig = if (force) emptySet() else allConfiguredServers().flatMap { s ->
+            listOf("movie", "series").filter { prefs.catalogWasTooBig(s.login(), it) }.map { "${s.serverIndex} $it" }
+        }.toSet()
         if (!force) {
-            val missing = servers.any { it.index !in haveMovies || it.index !in haveSeries }
+            if (servers.all { "${it.index} movie" in tooBig && "${it.index} series" in tooBig }) return@withLock ExtraCatalogResult(ran = false)
+            val missing = servers.any { (it.index !in haveMovies && "${it.index} movie" !in tooBig) || (it.index !in haveSeries && "${it.index} series" !in tooBig) }
             if (!extraCatalogDue(now, prefs.lastExtraCatalogRefresh.first(), prefs.lastExtraCatalogAttempt.first(), missing)) {
                 return@withLock ExtraCatalogResult(ran = false)
             }
@@ -1190,9 +1203,12 @@ class XtreamRepository @Inject constructor(
         val series = LinkedHashMap<String, Int>()
         val failed = LinkedHashMap<String, String>()
         for (s in servers) {
-            var moviesNow = 0
-            val vodError = refreshMergedVod(s.index, timeoutMs) { _, _, n -> moviesNow = n }[s.index]
-            if (vodError != null) failed[s.nickname] = "movies " + shortReason(vodError) else movies[s.nickname] = moviesNow
+            if ("${s.index} movie" !in tooBig) {
+                var moviesNow = 0
+                val vodError = refreshMergedVod(s.index, timeoutMs) { _, _, n -> moviesNow = n }[s.index]
+                if (vodError != null) failed[s.nickname] = "movies " + shortReason(vodError) else movies[s.nickname] = moviesNow
+            }
+            if ("${s.index} series" in tooBig) continue
             var seriesNow = 0
             val seriesError = refreshMergedSeries(s.index, timeoutMs) { _, _, n -> seriesNow = n }[s.index]
             if (seriesError != null) {
@@ -1551,7 +1567,7 @@ class XtreamRepository @Inject constructor(
                 list
             } }
         }
-        outcome?.let { prefs.noteCatalogSize(c, "series", it) }
+        noteCatalogSize(c, "series", outcome)
         return outcome ?: Resource.Error(CatalogRefreshSuperseded.MESSAGE, CatalogRefreshSuperseded())
     }
 
@@ -3362,6 +3378,7 @@ class XtreamRepository @Inject constructor(
                             val response = api.getVodStreams(builder.apiUrl(), server.username, server.password)
                             if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
                             val list = response.body() ?: emptyList()
+                            prefs.noteCatalogSize(server.login(), "movie", null)
                             synchronized(results) {
                                 results.addAll(list.map {
                                     val prev = mergedUserData[server.serverIndex to it.streamId]
@@ -3390,6 +3407,7 @@ class XtreamRepository @Inject constructor(
                         com.iptvapp.util.rethrowIfCancelled(e)
                         val msg = if (e is kotlinx.coroutines.TimeoutCancellationException) "Timed out" else e.message
                         android.util.Log.e("MergedVod", "serverIndex=${server.serverIndex} (${server.nickname}) failed: $msg", e)
+                        prefs.noteCatalogSize(server.login(), "movie", e)
                         errors[server.serverIndex] = msg ?: "Unknown error"
                     } finally {
                         onProgress(completedCount.incrementAndGet(), servers.size, synchronized(results) { results.size })
@@ -3493,6 +3511,7 @@ class XtreamRepository @Inject constructor(
                             val response = api.getSeries(builder.apiUrl(), server.username, server.password)
                             if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
                             val list = response.body() ?: emptyList()
+                            prefs.noteCatalogSize(server.login(), "series", null)
                             synchronized(results) {
                                 results.addAll(list.map {
                                     val prev = mergedUserData[server.serverIndex to it.seriesId]
@@ -3520,6 +3539,7 @@ class XtreamRepository @Inject constructor(
                         com.iptvapp.util.rethrowIfCancelled(e)
                         val msg = if (e is kotlinx.coroutines.TimeoutCancellationException) "Timed out" else e.message
                         android.util.Log.e("MergedSeries", "serverIndex=${server.serverIndex} (${server.nickname}) failed: $msg", e)
+                        prefs.noteCatalogSize(server.login(), "series", e)
                         errors[server.serverIndex] = msg ?: "Unknown error"
                     } finally {
                         onProgress(completedCount.incrementAndGet(), servers.size, synchronized(results) { results.size })
@@ -4287,6 +4307,7 @@ class XtreamRepository @Inject constructor(
         fun shortReason(error: String): String = when {
             error == "Timed out" -> "timed out"
             Regex("""^Server returned \d{3}$""").matches(error) -> error.replaceFirst("Server", "server")
+            error.startsWith("Too many ") -> "list too big for this device"
             else -> "didn't download"
         }
 

@@ -113,12 +113,13 @@ class PreferencesManager @Inject constructor(
         context.getSharedPreferences("launcher_missing", 0).edit().putStringSet(launcherMissingKey(credentials, kind), missing.take(1000).map { it.toString() }.toSet()).apply()
         com.iptvapp.tv.TvHomeIntegration.request()
     }
-    /** Remembers for a week that this login's list was too big for this device; a list that loads forgets it. */
-    fun noteCatalogSize(credentials: ServerCredentials, kind: String, result: com.iptvapp.util.Resource<*>) {
+    /** Remembers for a week that this login's list was too big for this device; one that loads ([error] null) forgets it. */
+    fun noteCatalogSize(credentials: ServerCredentials, kind: String, error: Throwable?) {
+        if (error != null && error !is com.iptvapp.data.api.CatalogTooBig) return
         val stored = context.getSharedPreferences("catalog_too_big", 0)
         val key = launcherMissingKey(credentials, kind)
-        if (result is com.iptvapp.util.Resource.Success) { if (stored.contains(key)) stored.edit().remove(key).apply() }
-        else if ((result as? com.iptvapp.util.Resource.Error)?.cause is com.iptvapp.data.api.CatalogTooBig) stored.edit().putLong(key, System.currentTimeMillis()).apply()
+        if (error != null) stored.edit().putLong(key, System.currentTimeMillis()).apply()
+        else if (stored.contains(key)) stored.edit().remove(key).apply()
     }
     fun catalogWasTooBig(credentials: ServerCredentials, kind: String): Boolean {
         val at = context.getSharedPreferences("catalog_too_big", 0).getLong(launcherMissingKey(credentials, kind), 0L)

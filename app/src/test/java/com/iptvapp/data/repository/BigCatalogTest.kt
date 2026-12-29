@@ -126,6 +126,28 @@ class BigCatalogTest {
         assertEquals("series", ((result as Resource.Error).cause as CatalogTooBig).kind)
     }
 
+    /** An extra provider without stored lists is tried every half hour: not one that was too big. */
+    @Test fun anExtraProvidersBigListIsNotDownloadedAgainOnItsOwn() = runBlocking {
+        prefs.saveExtraServersWithNick(listOf(listOf("http://backup.test", "u2", "p2", "Joined", "", "true", "xtream", "")))
+        prefs.setLastExtraCatalogRefresh(0L); prefs.setLastExtraCatalogAttempt(0L)
+        var asked = 0; var shows = 0
+        answers["get_vod_streams"] = { asked++; Endless(::movie).buffer().asResponseBody(json) }
+        answers["get_series"] = { shows++; """[{"num":1,"name":"Columbo","series_id":21,"category_id":"8"}]""".toResponseBody(json) }
+        val r = repository(CatalogConverterFactory(maxTitles = 3_000, memoryLow = { false }))
+        val first = r.refreshExtraCatalogs(force = false)
+        assertEquals(mapOf("Joined" to "movies list too big for this device"), first.failed)
+        assertEquals(mapOf("Joined" to 1), first.series)
+        // Half an hour later the shows are still kept up, and the movies are left alone.
+        prefs.setLastExtraCatalogAttempt(0L)
+        val again = r.refreshExtraCatalogs(force = false)
+        assertTrue(again.ran && again.failed.isEmpty())
+        prefs.setLastExtraCatalogAttempt(0L)
+        assertFalse("done for the day", r.refreshExtraCatalogs(force = false).ran)
+        assertEquals(1 to 2, asked to shows)
+        r.refreshExtraCatalogs(force = true)
+        assertEquals("Refresh always tries", 2, asked)
+    }
+
     @Test fun tooManyChannelsSaysToTurnOnUsaOnly() = runBlocking {
         answers["get_live_streams"] = { Endless { """{"num":$it,"name":"C $it","stream_type":"live","stream_id":$it,"category_id":"1","tv_archive":0}""" }.buffer().asResponseBody(json) }
         val result = repository(CatalogConverterFactory(maxChannelsRead = 2_500, memoryLow = { false })).fetchLiveStreams()
