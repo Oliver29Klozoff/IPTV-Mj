@@ -42,9 +42,9 @@ fun com.iptvapp.util.Resource<*>.wasSuperseded(): Boolean =
 class EmptyCatalogKept(kind: String, kept: Int) :
     Exception("Your provider listed no $kind this time, so your $kept $kind were kept. Try again later.")
 
-/** What to tell the user when this refresh kept the stored catalog; null otherwise. */
+/** What to tell the user when this refresh kept the stored catalog, or the list was too big; null otherwise. */
 fun com.iptvapp.util.Resource<*>.keptCatalogMessage(): String? =
-    ((this as? com.iptvapp.util.Resource.Error)?.cause as? EmptyCatalogKept)?.message
+    (this as? com.iptvapp.util.Resource.Error)?.cause?.takeIf { it is EmptyCatalogKept || it is com.iptvapp.data.api.CatalogTooBig }?.message
 
 /**
  * Primary movie and series catalog writes.

@@ -812,7 +812,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 // transient blip without asking the user to notice the failure and tap Refresh
                 // again themselves.
                 var result = repository.fetchLiveStreams()
-                if (result !is com.iptvapp.util.Resource.Success) result = repository.fetchLiveStreams()
+                if (result !is com.iptvapp.util.Resource.Success && result.keptCatalogMessage() == null) result = repository.fetchLiveStreams()
                 repository.fetchLiveCategories()
                 if (result is com.iptvapp.util.Resource.Success &&
                     (prefs.smartChannelDisplayNow() == com.iptvapp.util.SmartChannels.DISPLAY_GROUP ||
@@ -825,7 +825,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 val msg = if (result is com.iptvapp.util.Resource.Success)
                     "Channels refreshed (${result.data?.size ?: 0} channels)"
                 else
-                    "Failed — server timeout or no content"
+                    result.keptCatalogMessage() ?: "Failed — server timeout or no content"
                 Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
             }
         }

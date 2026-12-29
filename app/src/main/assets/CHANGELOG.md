@@ -2,8 +2,9 @@
 
 ## v8.72
 
-You can now sign in a car box from your phone, even though the box has no camera.
+You can now sign in a car box from your phone, even though the box has no camera. MKTV also no longer crashes when a provider's list is too big for the device.
 
+- **No more crash on huge lists.** A server that joins several providers can list over a million movies. MKTV tried to load them all, ran out of memory and closed, again at every start. Now it stops when a list is too big for the device, tells you so, and keeps what you already had. It doesn't download that list again on its own for a week; **Refresh** still tries straight away. To fix it for good, pick fewer countries or categories with your provider.
 - **Set up with your phone works on car boxes.** On a device without a camera, the login screen now offers **Set up with your phone**, as it does on a TV. The box shows a code, you scan it with your phone, and the login goes across. On a phone or tablet it's under **Other setup options**.
 - **Copy login.** On the phone that's already signed in, open **Settings → Channels & Guide → Share login (QR)** and tap **Copy login**. Paste it on the page that opens after the scan, so there's nothing to type. It's your login, so paste it only on your own device's setup page.
 - Your phone must be on the same Wi-Fi as the other device, or be the hotspot it uses.

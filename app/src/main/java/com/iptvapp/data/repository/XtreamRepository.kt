@@ -572,6 +572,21 @@ class XtreamRepository @Inject constructor(
         usaOnly: Boolean,
         customized: (LiveStream) -> Boolean,
         categoryNames: suspend () -> Map<String, String>
+    ): List<LiveStream> = usaOnlyList(all, usaOnly, customized, categoryNames).also {
+        if (it.size > com.iptvapp.data.api.CatalogConverterFactory.MAX_CHANNELS) throw com.iptvapp.data.api.CatalogTooBig("channels", com.iptvapp.data.api.CatalogConverterFactory.MAX_CHANNELS)
+    }
+
+    /**
+     * Whether the main provider's movies ("movie") or shows ("series") were too many for this device
+     * lately. Loading on its own then waits: each try downloads a lot before it stops. Refresh always tries.
+     */
+    suspend fun catalogWasTooBig(kind: String): Boolean = prefs.catalogWasTooBig(creds(), kind)
+
+    private suspend fun usaOnlyList(
+        all: List<LiveStream>,
+        usaOnly: Boolean,
+        customized: (LiveStream) -> Boolean,
+        categoryNames: suspend () -> Map<String, String>
     ): List<LiveStream> {
         if (!usaOnly) return all
         val names = try { categoryNames() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
@@ -980,6 +995,7 @@ class XtreamRepository @Inject constructor(
                 list
             } }
         }
+        outcome?.let { prefs.noteCatalogSize(c, "movie", it) }
         return outcome ?: Resource.Error(CatalogRefreshSuperseded.MESSAGE, CatalogRefreshSuperseded())
     }
 
@@ -1535,6 +1551,7 @@ class XtreamRepository @Inject constructor(
                 list
             } }
         }
+        outcome?.let { prefs.noteCatalogSize(c, "series", it) }
         return outcome ?: Resource.Error(CatalogRefreshSuperseded.MESSAGE, CatalogRefreshSuperseded())
     }
 
