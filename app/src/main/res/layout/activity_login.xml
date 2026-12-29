@@ -89,7 +89,7 @@
                         android:layout_marginTop="8dp"
                         android:text="@string/login_welcome_body" />
 
-                    <!-- TV: a QR code; the phone that scans it fills in the login on a page this
+                    <!-- TV, or a car box without a camera: a QR code; the phone that scans it fills in the login on a page this
                          device serves (PhoneLoginServer), so nobody types with a remote. -->
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnLoginFromPhone"
@@ -119,6 +119,12 @@
                         android:orientation="vertical"
                         android:paddingStart="12dp"
                         android:visibility="gone">
+
+                        <!-- Devices with a camera only: without one, btnLoginFromPhone is up front. -->
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPhoneSetupOption"
+                            style="@style/LoginOptionButton"
+                            android:visibility="gone" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnImportM3u"

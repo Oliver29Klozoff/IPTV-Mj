@@ -242,6 +242,8 @@
     <string name="login_welcome_body">MKTV is a player for a TV service you already have. MKTV doesn\'t sell channels. To start, you need the details your TV provider sent you, usually a server address, a username and a password, or a playlist link.</string>
     <string name="login_set_up_with_phone">Set up with your phone</string>
     <string name="login_set_up_with_phone_desc">Scan a code and fill in your details on your phone. No typing with the remote.</string>
+    <string name="login_set_up_with_phone_desc_touch">This screen shows a code. Scan it with your phone and send your login from there.</string>
+    <string name="login_option_other_phone">Set up with another phone</string>
     <string name="login_enter_details">Enter login details</string>
     <string name="login_enter_or_paste">Enter or paste login details</string>
     <string name="login_scan_qr">Scan a login QR code from another MKTV device</string>

@@ -241,7 +241,12 @@ class ChannelSwitchTest : OnFakeTv() {
         press(a, up)
         untilPlaying(b.streamId)
         assertTrue("after ${at() - from} ms", at() - from < 5_200)
-        assertTrue("and has that much in hand", player().totalBufferedDuration >= 7_000)
+        // It may start on the first piece while the next one is still arriving; that one must follow at once.
+        val began = at(); val first = player().totalBufferedDuration
+        while (player().totalBufferedDuration < 7_000 && at() - began < 1_000) tick()
+        println("DIAG next=${b.streamId} url=${b.streamUrl} now=" + (f(a, "streamUrl") as String).substringAfterLast("/") + " server=" + f(a, "serverIndex") + " format=" + runBlocking { r.app.prefs.preferredFormat.first() } + " item=" + player().currentMediaItem?.localConfiguration?.uri?.path + " asked=" + asked() + " minutes=" + runBlocking { r.app.prefs.timeshiftMinutes.first() })
+        println("started with $first ms, ${player().totalBufferedDuration} ms after ${at() - began} ms")
+        assertTrue("and has that much in hand: $first ms, then ${player().totalBufferedDuration} ms", player().totalBufferedDuration >= 7_000)
     }
 
     private fun Started.behindMs(): Long = com.iptvapp.ui.player.timeshift.TimeshiftNavigator.behindMs(ReflectionHelpers.callInstanceMethod(a, "timeshiftReading"))

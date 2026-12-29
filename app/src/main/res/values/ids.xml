@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ids for views built in code. -->
+<resources>
+    <item name="btnCopyLogin" type="id" />
+</resources>

@@ -1611,7 +1611,11 @@ class HomeViewModel @Inject constructor(
             // next Home launch instead of waiting for the cache to go stale (a few times; see
             // PreferencesManager.finishFirstSetupCatalogTry).
             val failed = java.util.concurrent.atomic.AtomicBoolean(false)
-            fun note(r: com.iptvapp.util.Resource<*>) { if (r !is com.iptvapp.util.Resource.Success) failed.set(true) }
+            fun note(r: com.iptvapp.util.Resource<*>) {
+                // Too big for this device: said once, and not tried again on its own for a week.
+                if ((r as? com.iptvapp.util.Resource.Error)?.cause is com.iptvapp.data.api.CatalogTooBig) r.keptCatalogMessage()?.let { _channelLoadError.trySend(it) }
+                else if (r !is com.iptvapp.util.Resource.Success) failed.set(true)
+            }
             if (!isEmpty && !isStale) {
                 try {
                     coroutineScope {
@@ -1619,12 +1623,12 @@ class HomeViewModel @Inject constructor(
                         launch { note(repository.fetchSeriesCategories()) }
                     }
                     rebuildSmartGroupsAfterCatalog()
-                    if (repository.getVodCount() == 0) {
+                    if (repository.getVodCount() == 0 && !repository.catalogWasTooBig("movie")) {
                         note(repository.fetchVodStreams { saved, total ->
                             _syncProgress.value = "Loading movies… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
                         })
                     }
-                    if (repository.getSeriesCount() == 0) {
+                    if (repository.getSeriesCount() == 0 && !repository.catalogWasTooBig("series")) {
                         note(repository.fetchSeries { saved, total ->
                             _syncProgress.value = "Loading series… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
                         })
@@ -1654,12 +1658,12 @@ class HomeViewModel @Inject constructor(
                 // Run sequentially, after the smaller fetches above finish and their memory
                 // is freed — parsing a 100k+ item catalog concurrently with everything else
                 // spikes peak memory and can OOM-crash the whole app.
-                if (repository.getVodCount() == 0) {
+                if (repository.getVodCount() == 0 && !repository.catalogWasTooBig("movie")) {
                     note(repository.fetchVodStreams { saved, total ->
                         _syncProgress.value = "Loading movies… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
                     })
                 }
-                if (repository.getSeriesCount() == 0) {
+                if (repository.getSeriesCount() == 0 && !repository.catalogWasTooBig("series")) {
                     note(repository.fetchSeries { saved, total ->
                         _syncProgress.value = "Loading series… $saved/$total" to (saved * 100 / total.coerceAtLeast(1))
                     })
@@ -1681,6 +1685,7 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun reportChannelLoadError(result: com.iptvapp.util.Resource<*>) {
         if (result !is com.iptvapp.util.Resource.Error) return
+        result.keptCatalogMessage()?.let { _channelLoadError.trySend(it); return }
         val nick = prefs.serverNickname.first().ifBlank { "your provider" }
         _channelLoadError.trySend("Couldn't load channels from $nick (${result.message}). Check its server address and login in Settings → Channels & Guide.")
     }

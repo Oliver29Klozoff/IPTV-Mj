@@ -216,7 +216,7 @@ abstract class LanFormServer<T : Any>(
     internal fun respond(method: String, rawPath: String, body: String?, tooLong: Boolean = false): Reply {
         val route = routeOf(rawPath)
         if (route == Route.NONE) {
-            return Reply("404 Not Found", TEXT, "Not found. Scan the code on the TV again.".toByteArray())
+            return Reply("404 Not Found", TEXT, "Not found. Scan the code again.".toByteArray())
         }
         val expired = isExpired()
         if (route == Route.STATUS) {
@@ -256,7 +256,7 @@ abstract class LanFormServer<T : Any>(
             return handleAction(action, fields, js) ?: refuse("400 Bad Request", "Unknown request.")
         }
         if (tracksOutcome && state == State.WORKING) {
-            return refuse("409 Conflict", "Your TV is already working on the last one you sent. Wait a moment.")
+            return refuse("409 Conflict", "MKTV is already working on the last one you sent. Wait a moment.")
         }
         val result = parse(body)
         if (result == null) {
@@ -330,8 +330,8 @@ abstract class LanFormServer<T : Any>(
         const val DEFAULT_TTL_MS = 15 * 60 * 1000L
         internal const val CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; " +
             "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; img-src 'none'"
-        const val EXPIRED_TEXT = "This code has expired. On your TV, close it and open it again for a new one."
-        const val LOCKED_TEXT = "Too many tries with this code. On your TV, close it and open a new one."
+        const val EXPIRED_TEXT = "This code has expired. Close it on the screen you scanned and open it again for a new one."
+        const val LOCKED_TEXT = "Too many tries with this code. Close it on the screen you scanned and open a new one."
         const val DONE_TEXT = "This code has already been used. You can close this page."
 
         private fun newToken(): String {

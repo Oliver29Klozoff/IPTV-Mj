@@ -172,7 +172,7 @@ class PhoneLoginTest {
         assert(page.contains("<label for=\"p\">Password</label>"))
         assert(page.contains("id=\"show\""))
         assert(page.contains("aria-pressed"))
-        assert(page.contains("Paste the whole message"))
+        assert(page.contains("Paste it instead"))
         assert(page.contains("'" + s.path + "'"))
     }
 

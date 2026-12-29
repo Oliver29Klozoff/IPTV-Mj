@@ -114,6 +114,8 @@ object AppModule {
         return Retrofit.Builder()
             .baseUrl("http://localhost/")
             .client(okHttpClient)
+            // The big lists first: they stop at what the device can hold.
+            .addConverterFactory(com.iptvapp.data.api.CatalogConverterFactory())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
     }

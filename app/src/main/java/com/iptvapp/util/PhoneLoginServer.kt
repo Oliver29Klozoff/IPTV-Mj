@@ -16,6 +16,8 @@ class PhoneLoginServer(
     preferredPort: Int = 9482,
     ttlMs: Long = DEFAULT_TTL_MS,
     clock: () -> Long = System::currentTimeMillis,
+    /** False for a car box or another phone: the page then doesn't talk about a TV. */
+    private val isTv: Boolean = true,
     private val decodeShare: (String) -> CredentialParser.ShareLogin? = { null },
 ) : LanFormServer<PhoneLoginServer.Login>(preferredPort, ttlMs, clock) {
 
@@ -25,6 +27,8 @@ class PhoneLoginServer(
     }
 
     override val title = "Set up MKTV"
+
+    private val your get() = yourDevice(isTv)
 
     override val rejection = "Fill in all three: the server address (like provider.tv:8080), your username and your password."
 
@@ -40,7 +44,7 @@ class PhoneLoginServer(
     override fun handleAction(action: String, fields: Map<String, String>, js: Boolean): Reply? {
         if (action != "parse") return null
         val found = CredentialParser.parse(fields["t"].orEmpty(), decodeShare)
-        val message = pasteSummary(found)
+        val message = pasteSummary(found, isTv)
         val fill = found.kind == CredentialParser.Kind.LOGIN || found.kind == CredentialParser.Kind.SHARE_CODE
         if (js) {
             val json = buildString {
@@ -71,8 +75,8 @@ class PhoneLoginServer(
 
     override fun content(sent: Boolean, error: String?): String = if (sent) """
         <div class="icon" aria-hidden="true">✓</div>
-        <h2>Sent to your TV</h2>
-        <p>MKTV is signing in now. Look at your TV: if something needs fixing it will say so there, and you can come back to this page to send again.</p>
+        <h2>Sent to ${your}</h2>
+        <p>MKTV is signing in now. Look at ${your}: if something needs fixing it will say so there, and you can come back to this page to send again.</p>
     """ else form(error = error, note = null, server = "", username = "", password = "", missing = emptySet())
 
     private fun form(
@@ -88,14 +92,15 @@ class PhoneLoginServer(
             if (f in missing) "<p class=\"ferr\" id=\"${id}e\">$NOT_FOUND</p>" else "<p class=\"ferr\" id=\"${id}e\" hidden></p>"
         }
         return """
-        <h2>Set up MKTV on your TV</h2>
-        <p>MKTV plays the TV service you already have. Your provider sent you a <b>server address</b>, <b>username</b> and <b>password</b> (by email, WhatsApp or text). Enter them here and they go straight to your TV.</p>
+        <h2>Set up MKTV on ${your}</h2>
+        <p>MKTV plays the TV service you already have. Your provider sent you a <b>server address</b>, <b>username</b> and <b>password</b> (by email, WhatsApp or text). Enter them here and they go straight to ${your}.</p>
         <details${if (note != null) " open" else ""}>
-          <summary>Paste the whole message instead</summary>
+          <summary>Paste it instead</summary>
           <form method="POST" action="/$token" id="pf">
             <input type="hidden" name="a" value="parse">
             <p>Copy your provider's whole message, paste it here, and MKTV will find the details for you to check. Nothing is saved.</p>
-            <label for="t">Provider's message</label>
+            <p>Already use MKTV on this phone? In MKTV open Settings, Share login and tap Copy login, then paste it here.</p>
+            <label for="t">Provider's message or copied login</label>
             <textarea id="t" name="t" rows="5" maxlength="$PASTE_MAX_CHARS" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
             <button type="submit" class="alt">Find my login details</button>
           </form>
@@ -119,10 +124,10 @@ class PhoneLoginServer(
             <button type="button" id="show" aria-controls="p" aria-pressed="false" hidden>Show</button>
           </div>
           ${fieldNote(CredentialParser.Field.PASSWORD)}
-          <button type="submit" id="send">Send to TV</button>
+          <button type="submit" id="send">${sendLabel(isTv)}</button>
         </form>
         <div class="status" id="st" role="status" aria-live="polite" hidden></div>
-        <script>${SCRIPT.replace("__T__", token).replace("__MAX__", PASTE_MAX_CHARS.toString())}</script>
+        <script>${SCRIPT.replace("__YOUR__", your).replace("__T__", token).replace("__MAX__", PASTE_MAX_CHARS.toString())}</script>
         """.trimIndent()
     }
 
@@ -169,10 +174,13 @@ class PhoneLoginServer(
         }
 
         /** What Smart Paste found, for the phone page. */
-        fun pasteSummary(found: CredentialParser.Result): String =
-            if (found.kind == CredentialParser.Kind.M3U) {
-                CredentialParser.describe(found, "tap Send to TV") + " On your TV choose Other setup options, then Add a playlist link."
-            } else CredentialParser.describe(found, "tap Send to TV")
+        fun pasteSummary(found: CredentialParser.Result, isTv: Boolean = true): String =
+            CredentialParser.describe(found, "tap ${sendLabel(isTv)}") +
+                if (found.kind == CredentialParser.Kind.M3U) " On ${yourDevice(isTv)} choose Other setup options, then Add a playlist link." else ""
+
+        internal fun sendLabel(isTv: Boolean) = if (isTv) "Send to TV" else "Send login"
+
+        internal fun yourDevice(isTv: Boolean) = if (isTv) "your TV" else "your other device"
 
         // ES5 on purpose (old iPhone and Android browsers). Works on top of the plain form posts.
         private val SCRIPT = """
@@ -181,12 +189,12 @@ class PhoneLoginServer(
               function el(i){return document.getElementById(i);}
               if(!window.fetch){return;}
               function enc(o){var a=[];for(var k in o){a.push(encodeURIComponent(k)+'='+encodeURIComponent(o[k]));}return a.join('&');}
-              function post(o){return fetch(T+'?js=1',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:enc(o),cache:'no-store'}).then(function(r){return r.json().catch(function(){return {error:'Your TV couldn\'t read that. Try again.'};});});}
+              function post(o){return fetch(T+'?js=1',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:enc(o),cache:'no-store'}).then(function(r){return r.json().catch(function(){return {error:'That couldn\'t be read. Try again.'};});});}
               function show(id,text){var n=el(id);n.textContent=text||'';n.hidden=!text;}
               function mark(f,text){var i=el(f);if(text){i.setAttribute('aria-invalid','true');}else{i.removeAttribute('aria-invalid');}show(f+'e',text);}
               var sh=el('show');sh.hidden=false;
               sh.onclick=function(){var p=el('p');var on=p.type==='password';p.type=on?'text':'password';sh.textContent=on?'Hide':'Show';sh.setAttribute('aria-pressed',on?'true':'false');};
-              function lost(){show('err','Lost touch with your TV. Make sure your phone is on the same Wi-Fi and the code is still on the TV screen.');}
+              function lost(){show('err','Lost touch with __YOUR__. Make sure your phone is on the same Wi-Fi and the code is still on its screen.');}
               el('pf').onsubmit=function(e){e.preventDefault();show('err','');
                 if(el('t').value.length>__MAX__){show('err','That\'s too long. Paste just the part with the server, username and password.');return;}
                 post({a:'parse',t:el('t').value,js:'1'}).then(function(j){
@@ -205,7 +213,7 @@ class PhoneLoginServer(
                 if(!s){el('s').focus();return;} if(!u){el('u').focus();return;} if(!p){el('p').focus();return;}
                 busy=true;el('send').disabled=true;
                 post({s:s,u:u,p:p,js:'1'}).then(function(j){
-                  if(j.ok){status('Sent. Your TV is signing in…');poll();}
+                  if(j.ok){status('Sent. MKTV is signing in on __YOUR__…');poll();}
                   else{busy=false;el('send').disabled=false;show('err',j.error);}
                 }).catch(function(){busy=false;el('send').disabled=false;lost();});};
               function status(t){var n=el('st');n.textContent=t;n.hidden=false;}
@@ -213,10 +221,10 @@ class PhoneLoginServer(
                 fetch(T+'/status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
                   if(j.state==='working'){poll();return;}
                   busy=false;el('send').disabled=false;
-                  if(j.state==='done'){el('lf').hidden=true;status('✓ Signed in. Your TV is loading your channels — you can close this page.');return;}
+                  if(j.state==='done'){el('lf').hidden=true;status('✓ Signed in. MKTV is loading your channels there. You can close this page.');return;}
                   el('st').hidden=true;
-                  show('err',j.message||'Your TV couldn\'t sign in. Check the details and send again.');
-                }).catch(function(){status('Your TV closed this code. If it shows your channels, you\'re all set.');});
+                  show('err',j.message||'MKTV couldn\'t sign in. Check the details and send again.');
+                }).catch(function(){status('The code was closed. If MKTV shows your channels there, you\'re all set.');});
               },1200);}
             })();
         """.trimIndent()

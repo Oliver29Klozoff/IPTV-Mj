@@ -812,7 +812,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 // transient blip without asking the user to notice the failure and tap Refresh
                 // again themselves.
                 var result = repository.fetchLiveStreams()
-                if (result !is com.iptvapp.util.Resource.Success) result = repository.fetchLiveStreams()
+                if (result !is com.iptvapp.util.Resource.Success && result.keptCatalogMessage() == null) result = repository.fetchLiveStreams()
                 repository.fetchLiveCategories()
                 if (result is com.iptvapp.util.Resource.Success &&
                     (prefs.smartChannelDisplayNow() == com.iptvapp.util.SmartChannels.DISPLAY_GROUP ||
@@ -825,7 +825,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 val msg = if (result is com.iptvapp.util.Resource.Success)
                     "Channels refreshed (${result.data?.size ?: 0} channels)"
                 else
-                    "Failed — server timeout or no content"
+                    result.keptCatalogMessage() ?: "Failed — server timeout or no content"
                 Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
             }
         }
@@ -3522,13 +3522,46 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 description = "QR code holding this device's login",
                 steps = listOf(
                     "Open MKTV on the new phone or tablet",
-                    "On the login screen tap Scan a login QR from another device",
+                    "On the login screen tap Scan a login QR code from another MKTV device",
                     "Point it at this code: it signs in by itself",
                 ),
                 note = "This code is your login. Anyone who scans it can sign in with your account, so only show it to your own devices.",
                 onClose = {},
+                extra = shareLoginByCopy(creds.serverUrl, creds.username, creds.password),
             )
         }
+    }
+
+    /** For a car box or TV without a camera: it shows the code, and the login is pasted on the page that opens here. */
+    private fun shareLoginByCopy(serverUrl: String, username: String, password: String): View {
+        val d = resources.displayMetrics.density
+        return android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(android.widget.TextView(this@SettingsActivity).apply {
+                text = "No camera on the other device, like a car box or TV? Tap Copy login here. On its login screen " +
+                    "choose Set up with your phone, scan its code with this phone, and paste on the page that opens."
+                textSize = 16f
+                setLineSpacing(0f, 1.25f)
+                setPadding(0, (18 * d).toInt(), 0, (8 * d).toInt())
+            })
+            addView(com.google.android.material.button.MaterialButton(this@SettingsActivity).apply {
+                id = R.id.btnCopyLogin
+                text = "Copy login"
+                minHeight = (48 * d).toInt()
+                setOnClickListener {
+                    copyLogin(serverUrl, username, password)
+                    text = "Copied"
+                }
+            }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    /** Marked sensitive, so Android and the keyboard don't show it or keep it in their history. */
+    private fun copyLogin(serverUrl: String, username: String, password: String) {
+        val clip = android.content.ClipData.newPlainText("MKTV login", com.iptvapp.util.LoginShareCode.encode(serverUrl, username, password))
+        clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
+        Toast.makeText(this, "Login copied. Paste it only on your own device's setup page.", Toast.LENGTH_LONG).show()
     }
 
     // Counting each provider's channels / movies / series takes a few seconds on a big catalog (57k
