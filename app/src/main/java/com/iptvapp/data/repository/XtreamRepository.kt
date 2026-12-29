@@ -469,7 +469,7 @@ class XtreamRepository @Inject constructor(
                     else -> api.getSeriesCategories(url, s.username, s.password)
                 }
                 noteGroupOrder(s, kind, response)
-                if (!response.isSuccessful) all = false
+                if (!response.isSuccessful || response.body() == null) all = false
             } catch (e: Exception) {
                 com.iptvapp.util.rethrowIfCancelled(e)
                 all = false

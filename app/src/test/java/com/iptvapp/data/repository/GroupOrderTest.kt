@@ -35,6 +35,7 @@ class GroupOrderTest {
     private lateinit var prefs: PreferencesManager
     private lateinit var repo: XtreamRepository
     private var code = 200
+    private var nothing = false
     /** "host action" to "id:name" groups, as sent. */
     private val sent = HashMap<String, List<String>>()
 
@@ -47,7 +48,7 @@ class GroupOrderTest {
         prefs.setProviderGroupOrder(false)
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val r = chain.request()
-            val body = sent["${r.url.host} ${r.url.queryParameter("action")}"].orEmpty().joinToString(",", "[", "]") {
+            val body = if (nothing) "null" else sent["${r.url.host} ${r.url.queryParameter("action")}"].orEmpty().joinToString(",", "[", "]") {
                 """{"category_id":"${it.substringBefore(":")}","category_name":"${it.substringAfter(":")}","parent_id":0}"""
             }
             Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(code).message("x").body(body.toResponseBody("application/json".toMediaType())).build()
@@ -89,7 +90,9 @@ class GroupOrderTest {
         assertEquals("not known yet: as it was", listOf("1", "2", "3"), repo.inGroupOrder(stored, 0, "live") { it }.first())
         assertTrue(repo.loadGroupOrder())
         assertEquals("one that wasn't sent comes last", listOf("3", "1", "2"), repo.inGroupOrder(stored, 0, "live") { it }.first())
-        code = 503
+        nothing = true
+        assertFalse("answered, with no list", repo.loadGroupOrder())
+        nothing = false; code = 503
         assertFalse(repo.loadGroupOrder())
         assertEquals("a refusal forgets nothing", listOf("3", "1", "2"), repo.inGroupOrder(stored, 0, "live") { it }.first())
     }
