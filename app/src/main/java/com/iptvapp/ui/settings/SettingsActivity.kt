@@ -119,6 +119,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             + "bigger text and cards, longer on-screen controls, a bold focus outline.\n\n"
             + "Show USA Channels Only / English Movies & Series Only: filters by your provider's own "
             + "country and language tags, so it may not work for every provider.\n\n"
+            + "Groups in Provider Order: keeps the groups of Live, Movies and Providers in the order your "
+            + "provider sends them instead of A to Z. A Roost server sends its providers by name, so "
+            + "number their names there (1 …, 2 …) to choose which comes first, then refresh.\n\n"
             + "Show Movies/Series/Watching Tab: hides tabs you don't use; the content isn't deleted.\n\n"
             + "Auto-Clear Continue Watching: removes an in-progress title untouched for the chosen "
             + "number of days. It comes back if you resume it. Off by default.\n\n"
@@ -221,6 +224,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             e("Easy Mode (simple home, big buttons)", R.id.rowEasyMode),
             e("Show USA Channels Only", R.id.cbUsaOnlyChannels, "Channels & Tabs"),
             e("Show English Movies & Series Only", R.id.cbEnglishOnlyMovies),
+            e("Groups in provider order", R.id.cbProviderGroupOrder, "Group Order", "Sort groups by provider", "Category order"),
             e("Movie Channel Preferences", R.id.btnMovieChannelPrefs),
             e("Show Movies Tab", R.id.cbShowMovies),
             e("Show Series Tab", R.id.cbShowSeries),
@@ -713,6 +717,15 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.cbEnglishOnlyMovies.setOnCheckedChangeListener { _, isChecked ->
             if (isLoadingSettings) return@setOnCheckedChangeListener
             lifecycleScope.launch { prefs.setEnglishOnlyMovies(isChecked) }
+        }
+
+        binding.cbProviderGroupOrder.setOnCheckedChangeListener { _, isChecked ->
+            if (isLoadingSettings) return@setOnCheckedChangeListener
+            lifecycleScope.launch {
+                prefs.setProviderGroupOrder(isChecked)
+                if (isChecked && !repository.loadGroupOrder())
+                    Toast.makeText(this@SettingsActivity, "A provider didn't answer. Its groups stay A to Z until its next refresh.", Toast.LENGTH_LONG).show()
+            }
         }
 
         // Every phone-vs-TV routing decision (Splash's home-screen pick, Settings' own class
@@ -3324,6 +3337,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 )
                 binding.cbUsaOnlyChannels.isChecked = prefs.usaOnlyChannels.first()
                 binding.cbEnglishOnlyMovies.isChecked = prefs.englishOnlyMovies.first()
+                binding.cbProviderGroupOrder.isChecked = prefs.providerGroupOrder.first()
                 binding.switchForceTvMode.isChecked = isForceTvModeEnabled()
                 binding.switchSilentSelfUpdate.isChecked = prefs.silentSelfUpdateEnabled.first()
                 binding.cbShowMovies.isChecked = prefs.showMovies.first()

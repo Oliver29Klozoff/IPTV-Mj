@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.73
+
+- **Groups in provider order.** A new switch in **Settings**, under **Channels & tabs**, keeps the groups of Live, Movies and Providers in the order your provider sends them. Off, they are A to Z as before. It's for a server that joins several providers, such as Roost: each provider's groups now stay together instead of being mixed. Roost sends its providers by name, so number their names there (1 …, 2 …) to choose which comes first, then refresh.
+- Your favorite groups still come first in Live.
+
 ## v8.72
 
 You can now sign in a car box from your phone, even though the box has no camera. MKTV also no longer crashes when a provider's list is too big for the device.

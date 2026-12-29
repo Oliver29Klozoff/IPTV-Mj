@@ -252,11 +252,11 @@ class QuickPeekPanel(
     private suspend fun loadSources(server: Int, current: String?): List<QuickPeek.Source> {
         val usaOnly = prefs.usaOnlyChannels.first()
         val categories = if (server == -1) {
-            repository.getLiveCategories().first()
+            repository.inGroupOrder(repository.getLiveCategories(), -1, "live") { it.categoryId }.first()
                 .filter { !usaOnly || CategoryFilters.isUsCategory(it.categoryName) }
                 .map { it.categoryId to it.categoryName }
         } else {
-            repository.getMergedCategorySummaries(server).first()
+            repository.inGroupOrder(repository.getMergedCategorySummaries(server), server, "live") { it.categoryId }.first()
                 .filter { !usaOnly || CategoryFilters.isUsCategory(it.categoryName) }
                 .map { (it.categoryId ?: NO_CATEGORY) to (it.categoryName ?: "Other") }
         }

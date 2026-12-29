@@ -481,6 +481,7 @@ class PreferencesManager @Inject constructor(
         // Newline-separated team names, capped by SportsMode. Shortcuts on the sports list.
         val FAVORITE_TEAMS = stringPreferencesKey("favorite_teams")
         val ENGLISH_ONLY_MOVIES = booleanPreferencesKey("english_only_movies")
+        val PROVIDER_GROUP_ORDER = booleanPreferencesKey("provider_group_order")
         // Favorites' "Other" genre chip is user-renameable (long-press) — the internal genre
         // key GenreClassifier.OTHER never changes (matching/filtering still keys off it), this
         // just overrides the label shown on the chip itself.
@@ -1213,6 +1214,22 @@ class PreferencesManager @Inject constructor(
     val englishOnlyMovies: Flow<Boolean> = context.dataStore.data
         .map { it[Keys.ENGLISH_ONLY_MOVIES] ?: false }
     suspend fun setEnglishOnlyMovies(v: Boolean) = context.dataStore.edit { it[Keys.ENGLISH_ONLY_MOVIES] = v }
+
+    /** Groups in the order the provider sends them; off, A to Z. */
+    val providerGroupOrder: Flow<Boolean> = context.dataStore.data.map { it[Keys.PROVIDER_GROUP_ORDER] ?: false }
+    suspend fun setProviderGroupOrder(v: Boolean) = context.dataStore.edit { it[Keys.PROVIDER_GROUP_ORDER] = v }
+
+    /** The order a login's "live", "vod" or "series" groups came in, kept beside the database, which has none. */
+    fun saveGroupOrder(credentials: ServerCredentials, kind: String, ids: List<String>) {
+        val stored = context.getSharedPreferences("group_order", 0)
+        val key = launcherMissingKey(credentials, kind); val text = ids.joinToString("\n")
+        if (ids.isEmpty() || stored.getString(key, null) == text) return
+        stored.edit().putString(key, text).apply()
+        groupOrderChanged.value++
+    }
+    fun groupOrder(credentials: ServerCredentials, kind: String): List<String> =
+        context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind), null)?.split("\n").orEmpty()
+    val groupOrderChanged = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     val favoriteLiveCategoryIds: Flow<Set<String>> = context.dataStore.data
         .map { it[Keys.FAVORITE_LIVE_CATEGORY_IDS] ?: emptySet() }
