@@ -254,9 +254,16 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         if (isTv) {
             binding.btnLoginFromPhone.text = twoLine(getString(R.string.login_set_up_with_phone), getString(R.string.login_set_up_with_phone_desc))
             binding.btnEnterDetails.text = getString(R.string.login_enter_details)
+        } else if (!hasCamera) {
+            // A car box in the phone layout: it can't scan a code, so it shows one, like a TV.
+            binding.btnLoginFromPhone.text = twoLine(getString(R.string.login_set_up_with_phone), getString(R.string.login_set_up_with_phone_desc_touch))
+            binding.btnEnterDetails.text = getString(R.string.login_enter_or_paste)
         } else {
-            // A phone sets itself up: no "use your phone" step. Typing / pasting is the main way.
+            // A phone sets itself up: typing / pasting is the main way. Setting up from another phone
+            // stays under the other options, because some car boxes report a camera they don't have.
             binding.btnLoginFromPhone.visibility = View.GONE
+            binding.btnPhoneSetupOption.visibility = View.VISIBLE
+            binding.btnPhoneSetupOption.text = twoLine(getString(R.string.login_option_other_phone), getString(R.string.login_set_up_with_phone_desc_touch))
             binding.btnEnterDetails.text = getString(R.string.login_enter_or_paste)
             stylePrimary(binding.btnEnterDetails)
             (binding.btnEnterDetails.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = dp(20)
@@ -286,12 +293,13 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
 
     private fun setupListeners() {
         binding.btnLoginFromPhone.setOnClickListener { showLoginFromPhoneDialog() }
+        binding.btnPhoneSetupOption.setOnClickListener { showLoginFromPhoneDialog() }
         binding.btnEnterDetails.setOnClickListener { showPanel(Panel.FORM) }
         binding.btnScanQr.setOnClickListener { scanQrClicked() }
         binding.btnOtherOptions.setOnClickListener {
             val open = binding.panelOptions.visibility != View.VISIBLE
             setOptionsOpen(open)
-            if (open) binding.btnImportM3u.requestFocus()
+            if (open) firstVisible(binding.btnPhoneSetupOption, binding.btnImportM3u)?.requestFocus()
         }
         binding.btnImportM3u.setOnClickListener { showM3uUrlDialog() }
         binding.btnImportM3uFile.setOnClickListener { com.iptvapp.util.FilePicker.open(this, m3uFileLauncher, arrayOf("*/*", "text/*", "audio/x-mpegurl"), "Use the playlist's web address instead.") }
@@ -403,7 +411,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         }
         val buttons = listOf(
             binding.btnLoginFromPhone, binding.btnEnterDetails, binding.btnScanQr, binding.btnOtherOptions,
-            binding.btnImportM3u, binding.btnImportM3uFile, binding.btnRestoreFromBackup, binding.btnReceiveCast,
+            binding.btnPhoneSetupOption, binding.btnImportM3u, binding.btnImportM3uFile, binding.btnRestoreFromBackup, binding.btnReceiveCast,
             binding.btnHelp, binding.btnCopySetup, binding.btnPasteDetails, binding.btnAdvanced, binding.btnLogin, binding.btnFormBack,
             binding.btnWatchLive, binding.btnGoHome, binding.btnStartTour, binding.btnUseEasyMode, binding.btnUseDifferent, binding.btnProgressCancel,
         )
@@ -660,7 +668,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
      */
     private fun showLoginFromPhoneDialog() {
         if (importing || viewModel.isBusy || phoneDialog != null) return
-        val server = PhoneLoginServer(decodeShare = ::decodeShare)
+        val server = PhoneLoginServer(decodeShare = ::decodeShare, isTv = isTv)
         val status = TextView(this).apply {
             textSize = 16f
             setPadding(0, dp(14), 0, 0)
@@ -680,7 +688,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
                 if (isFinishing || isDestroyed || !server.isRunning || phoneServer !== server) return@runOnUiThread
                 fillForm(login.serverUrl, login.username, login.password)
                 if (!attemptLogin()) {
-                    val reason = if (importing) "This TV is busy adding a playlist. Wait a moment, then send again." else if (viewModel.isBusy) "This TV is already signing in. Wait a moment." else "Check the details and send again."
+                    val reason = if (importing) "${if (isTv) "This TV" else "MKTV"} is busy adding a playlist. Wait a moment, then send again." else if (viewModel.isBusy) "${if (isTv) "This TV" else "MKTV"} is already signing in. Wait a moment." else "Check the details and send again."
                     server.markFailed(reason)
                     status.text = "⚠ $reason"
                 }
@@ -701,9 +709,11 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
                 "Open your phone's camera and point it at this code",
                 "Tap the link that appears",
                 "Paste your provider's message, or type the server, username and password",
-                "Tap Send to TV",
+                if (isTv) "Tap Send to TV" else "Tap Send login",
             ),
-            note = "Your phone must be on the same Wi-Fi as this device. The code works for 15 minutes, only while it's on screen, and your login isn't stored anywhere else.",
+            note = "Already use MKTV on your phone? There, open Settings, Share login and tap Copy login, then paste it on the page. " +
+                (if (isTv) "Your phone must be on the same Wi-Fi as this device. " else "Your phone must be on the same Wi-Fi as this device, or be the hotspot it uses. ") +
+                "The code works for 15 minutes, only while it's on screen, and your login isn't stored anywhere else.",
             onClose = {
                 server.stop()
                 if (phoneServer === server) {
@@ -712,7 +722,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
                     phoneStatus = null
                 }
                 // Back where it was opened from (dialogs can drop focus on TVs).
-                if (!isFinishing && panel == Panel.WELCOME) binding.btnLoginFromPhone.requestFocus()
+                if (!isFinishing && panel == Panel.WELCOME) firstVisible(binding.btnLoginFromPhone, binding.btnPhoneSetupOption)?.requestFocus()
             },
             extra = status,
         )

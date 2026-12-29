@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.72
+
+You can now sign in a car box from your phone, even though the box has no camera.
+
+- **Set up with your phone works on car boxes.** On a device without a camera, the login screen now offers **Set up with your phone**, as it does on a TV. The box shows a code, you scan it with your phone, and the login goes across. On a phone or tablet it's under **Other setup options**.
+- **Copy login.** On the phone that's already signed in, open **Settings → Channels & Guide → Share login (QR)** and tap **Copy login**. Paste it on the page that opens after the scan, so there's nothing to type. It's your login, so paste it only on your own device's setup page.
+- Your phone must be on the same Wi-Fi as the other device, or be the hotspot it uses.
+
 ## v8.71
 
 - **Settings, Playback & Performance fits together again.** The Extra buffering setting left several screens of empty space under it, so you had to scroll a long way to reach everything below. Its text and its Auto / On / Off buttons now take a normal amount of room.
