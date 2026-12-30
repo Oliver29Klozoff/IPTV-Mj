@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -437,6 +438,10 @@ class HomeViewModel @Inject constructor(
     // Merges the primary provider's categories with every OTHER configured provider's
     // categories into one flat list (each category stays its own row, tagged by provider for
     // color-coding — categories are never combined across providers even if same-named).
+    /** Whose each group is, for the headings between providers one server joins. */
+    val groupHeadings: StateFlow<com.iptvapp.data.repository.GroupHeadings> = repository.groupHeadings()
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, com.iptvapp.data.repository.GroupHeadings())
+
     private val _combinedLiveCategories = MutableStateFlow<List<LiveCategoryRow>>(emptyList())
     val combinedLiveCategories: StateFlow<List<LiveCategoryRow>> = _combinedLiveCategories
 

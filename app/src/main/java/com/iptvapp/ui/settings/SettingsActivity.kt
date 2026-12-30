@@ -120,8 +120,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             + "Show USA Channels Only / English Movies & Series Only: filters by your provider's own "
             + "country and language tags, so it may not work for every provider.\n\n"
             + "Groups in Provider Order: keeps the groups of Live, Movies and Providers in the order your "
-            + "provider sends them instead of A to Z. A Roost server sends its providers by name, so "
-            + "number their names there (1 …, 2 …) to choose which comes first, then refresh.\n\n"
+            + "provider sends them instead of A to Z. With a Roost server, each of its providers gets a "
+            + "heading, in the order of Roost's Providers page. Turn on provider names in Roost to see "
+            + "them here instead of Provider 1, Provider 2. After a change in Roost, refresh.\n\n"
             + "Show Movies/Series/Watching Tab: hides tabs you don't use; the content isn't deleted.\n\n"
             + "Auto-Clear Continue Watching: removes an in-progress title untouched for the chosen "
             + "number of days. It comes back if you resume it. Off by default.\n\n"
@@ -224,7 +225,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             e("Easy Mode (simple home, big buttons)", R.id.rowEasyMode),
             e("Show USA Channels Only", R.id.cbUsaOnlyChannels, "Channels & Tabs"),
             e("Show English Movies & Series Only", R.id.cbEnglishOnlyMovies),
-            e("Groups in provider order", R.id.cbProviderGroupOrder, "Group Order", "Sort groups by provider", "Category order"),
+            e("Groups in provider order", R.id.cbProviderGroupOrder, "Group Order", "Provider headings", "Roost", "Sort groups by provider", "Category order"),
             e("Movie Channel Preferences", R.id.btnMovieChannelPrefs),
             e("Show Movies Tab", R.id.cbShowMovies),
             e("Show Series Tab", R.id.cbShowSeries),

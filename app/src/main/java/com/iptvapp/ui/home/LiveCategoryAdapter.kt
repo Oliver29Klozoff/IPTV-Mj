@@ -16,10 +16,23 @@ import com.iptvapp.ui.guide.providerColorFor
 class LiveCategoryAdapter(
     private val onCategoryClick: (LiveCategoryRow) -> Unit,
     private val onCategoryLongClick: (LiveCategoryRow) -> Unit = {}
-) : ListAdapter<LiveCategoryRow, LiveCategoryAdapter.ViewHolder>(DiffCallback()) {
+) : ListAdapter<LiveCategoryRow, LiveCategoryAdapter.ViewHolder>(DiffCallback()), HeadedGroups {
 
     private var selectedId: String? = null
     private var favoriteKeys: Set<String> = emptySet()
+
+    private val cache = HeadingCache()
+    private val shownIn = LinkedHashSet<RecyclerView>() // TV has it in two lists
+
+    fun submitHeadings(headings: com.iptvapp.data.repository.GroupHeadings) {
+        cache.headings = headings
+        shownIn.forEach { it.invalidateItemDecorations() }
+    }
+    override fun headingAt(position: Int): String? = cache.at(position, currentList, favoriteKeys) { com.iptvapp.data.repository.GroupHeadings.Group(it.serverIndex, "live", it.category?.categoryId ?: it.mergedCategoryId, it.favoriteKey in favoriteKeys) }
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) { shownIn += recyclerView }
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) { shownIn -= recyclerView }
+    // A row that stays can lose or gain its heading when its neighbours change.
+    override fun onCurrentListChanged(previousList: List<LiveCategoryRow>, currentList: List<LiveCategoryRow>) { shownIn.forEach { it.invalidateItemDecorations() } }
 
     fun setSelectedId(id: String?) {
         val old = selectedId

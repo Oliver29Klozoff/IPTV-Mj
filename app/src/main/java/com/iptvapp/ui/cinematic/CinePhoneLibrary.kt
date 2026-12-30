@@ -265,7 +265,10 @@ class CinePhoneLibrary(
         fun choice(id: String, label: String) = CineSheet.Choice(id, label, chosen = id == now)
         val seen = if (which == Kind.MOVIES) vm.watchHistoryVod.value.isNotEmpty() else vm.watchHistoryEpisodes.value.isNotEmpty()
         val own = listOf(choice(FAVORITES, ctx.getString(R.string.cp_favorites))) + seenChips(seen).map { choice(it.id, it.label) }
-        return own + if (which == Kind.MOVIES) listOf(choice(NEW, ctx.getString(R.string.cp_recently_added))) + vm.vodCategories.value.map { choice(CATEGORY + it.categoryId, it.categoryName) }
+        return own + if (which == Kind.MOVIES) listOf(choice(NEW, ctx.getString(R.string.cp_recently_added))) + vm.vodCategories.value.let { cats ->
+            CineSheet.underHeadings(cats.map { choice(CATEGORY + it.categoryId, it.categoryName) },
+                vm.groupHeadings.value.above(cats.map { com.iptvapp.data.repository.GroupHeadings.Group(-1, "vod", it.categoryId) }))
+        }
         else listOf(choice(EVERY, ctx.getString(R.string.cp_series))) + GenreBuckets.presentBuckets(vm.series.value.map { it.genre?.split(",").orEmpty() }).map { choice(GENRE + it, it) }
     }
 

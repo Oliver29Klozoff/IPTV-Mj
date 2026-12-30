@@ -336,7 +336,8 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         val now = vm.selectedCombinedCategoryRow()?.id
         val all = vm.combinedLiveCategories.value
         CineSheet.show(a, style, a.getString(R.string.cp_all_categories), a.getString(R.string.cp_find_category),
-            all.map { CineSheet.Choice(it.id, it.name, chosen = it.id == now, marked = it.favoriteKey in kept) },
+            CineSheet.underHeadings(all.map { CineSheet.Choice(it.id, it.name, chosen = it.id == now, marked = it.favoriteKey in kept) },
+                vm.groupHeadings.value.above(all.map { com.iptvapp.data.repository.GroupHeadings.Group(it.serverIndex, "live", it.category?.categoryId ?: it.mergedCategoryId, it.favoriteKey in kept) })),
             onHold = { c -> all.firstOrNull { it.id == c.id }?.let { vm.toggleCombinedCategoryFavorite(it); android.widget.Toast.makeText(a, "Category favorite updated", android.widget.Toast.LENGTH_SHORT).show() }; true },
         ) { c -> all.firstOrNull { it.id == c.id }?.let(host::pickCategory) }
     }

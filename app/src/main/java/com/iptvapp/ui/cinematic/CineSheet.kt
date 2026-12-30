@@ -24,6 +24,10 @@ object CineSheet {
     /** [marked]: kept (a favorite category). [header]: a line of text, not a choice. */
     data class Choice(val id: String, val label: String, val chosen: Boolean = false, val marked: Boolean = false, val header: Boolean = false)
 
+    /** [choices] with a line above each that starts another provider ([above]: one entry per choice). */
+    fun underHeadings(choices: List<Choice>, above: List<String?>): List<Choice> =
+        choices.flatMapIndexed { i, c -> listOfNotNull(above.getOrNull(i)?.let { Choice("heading:$i", it, header = true) }, c) }
+
     fun show(
         activity: Activity, style: CineStyle, title: String, hint: String, choices: List<Choice>,
         onHold: ((Choice) -> Boolean)? = null, onPick: (Choice) -> Unit,
