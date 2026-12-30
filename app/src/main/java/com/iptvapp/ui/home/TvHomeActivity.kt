@@ -1402,6 +1402,13 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
     private fun setupAdapters() {
         categoryAdapter = CategoryAdapter(
+            openServer = { kind ->
+                when (kind) {
+                    "vod" -> viewModel.selectedMergedVodServerIndex
+                    "series" -> viewModel.selectedMergedSeriesServerIndex
+                    else -> viewModel.selectedMergedServerIndex
+                }
+            },
             onCategoryClick = { cat ->
                 var showChannels = true
                 when (currentSection) {
@@ -1937,6 +1944,10 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
 
         binding.tvRvCategories.layoutManager = LinearLayoutManager(this)
         binding.tvRvCategories.adapter = categoryAdapter
+        com.iptvapp.util.RackAccent.now(prefs).start.let { color ->
+            GroupHeadingDecoration.attach(binding.tvRvCategories, color)
+            GroupHeadingDecoration.attach(binding.tvRvContent, color)
+        }
         setContentAdapter(channelAdapter, isGrid = false)
         binding.tvRvEpgGuide.layoutManager = LinearLayoutManager(this)
         binding.tvRvEpgGuide.adapter = epgGuideAdapter
@@ -5017,6 +5028,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
         lifecycleScope.launch {
             viewModel.providersDownCount.collect { downCount -> updateProvidersHealthBadge(downCount) }
+        }
+        lifecycleScope.launch {
+            viewModel.groupHeadings.collect { categoryAdapter.submitHeadings(it) }
         }
         lifecycleScope.launch {
             viewModel.liveCategories.collect { cats ->

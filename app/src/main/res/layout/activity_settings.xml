@@ -493,7 +493,7 @@
                                     style="@style/Rack.Helper"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="Off: A to Z. On: as your provider sends them, so providers joined by one server stay together." />
+                                    android:text="Off: A to Z. On: as your provider sends them. With a Roost server, each provider gets its own heading." />
                             </LinearLayout>
                             <CheckBox
                                 android:id="@+id/cbProviderGroupOrder"

@@ -10,11 +10,26 @@ import com.iptvapp.databinding.ItemCategoryBinding
 
 class CategoryAdapter(
     private val onCategoryClick: (CategoryEntity) -> Unit,
-    private val onCategoryLongClick: (CategoryEntity) -> Unit = {}
-) : ListAdapter<CategoryEntity, CategoryAdapter.ViewHolder>(DiffCallback()) {
+    private val onCategoryLongClick: (CategoryEntity) -> Unit = {},
+    /** TV: the extra provider whose groups are listed, by kind (see [asGroup]). */
+    private val openServer: ((String) -> Int?)? = null,
+) : ListAdapter<CategoryEntity, CategoryAdapter.ViewHolder>(DiffCallback()), HeadedGroups {
 
     private var selectedPosition = 0
     private var favoriteCategoryIds: Set<String> = emptySet()
+
+    private val cache = HeadingCache()
+    private val shownIn = LinkedHashSet<RecyclerView>() // TV has it in two lists
+
+    fun submitHeadings(headings: com.iptvapp.data.repository.GroupHeadings) {
+        cache.headings = headings
+        shownIn.forEach { it.invalidateItemDecorations() }
+    }
+    override fun headingAt(position: Int): String? = cache.at(position, currentList, favoriteCategoryIds) { it.asGroup(it.categoryId in favoriteCategoryIds, openServer) }
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) { shownIn += recyclerView }
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) { shownIn -= recyclerView }
+    // A row that stays can lose or gain its heading when its neighbours change.
+    override fun onCurrentListChanged(previousList: List<CategoryEntity>, currentList: List<CategoryEntity>) { shownIn.forEach { it.invalidateItemDecorations() } }
     // Providers > Movies/Series hidden categories — a separate concept from favoriting (see
     // HomeViewModel kdoc). Dimmed rather than removed here since this adapter only ever
     // receives hidden rows at all when the "show hidden" toggle is on (HomeActivity filters

@@ -1220,13 +1220,20 @@ class PreferencesManager @Inject constructor(
     suspend fun setProviderGroupOrder(v: Boolean) = context.dataStore.edit { it[Keys.PROVIDER_GROUP_ORDER] = v }
 
     /** The order a login's "live", "vod" or "series" groups came in, kept beside the database, which has none. */
-    fun saveGroupOrder(credentials: ServerCredentials, kind: String, ids: List<String>) {
+    fun saveGroupOrder(credentials: ServerCredentials, kind: String, groups: List<com.iptvapp.data.api.Category>) {
         val stored = context.getSharedPreferences("group_order", 0)
-        val key = launcherMissingKey(credentials, kind); val text = ids.joinToString("\n")
-        if (ids.isEmpty() || stored.getString(key, null) == text) return
-        stored.edit().putString(key, text).apply()
+        val key = launcherMissingKey(credentials, kind); val text = groups.joinToString("\n") { it.categoryId }
+        // Whose each group is, when the server says so of any.
+        val own = com.iptvapp.data.repository.GroupHeadings.SERVERS_OWN
+        val from = if (groups.none { it.providerName != null }) null else groups.joinToString("\n") { it.categoryId + "\t" + (it.providerName ?: own) }
+        if (groups.isEmpty() || (stored.getString(key, null) == text && stored.getString("$key:from", null) == from)) return
+        stored.edit().putString(key, text).putString("$key:from", from).apply()
         groupOrderChanged.value++
     }
+    /** Group id to the name of its provider; empty when the server doesn't say. */
+    fun groupProviders(credentials: ServerCredentials, kind: String): Map<String, String> =
+        context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind) + ":from", null)
+            ?.split("\n")?.associate { it.substringBefore('\t') to it.substringAfter('\t') }.orEmpty()
     fun groupOrder(credentials: ServerCredentials, kind: String): List<String> =
         context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind), null)?.split("\n").orEmpty()
     val groupOrderChanged = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -1606,6 +1613,9 @@ class PreferencesManager @Inject constructor(
     /** Indices of the extra providers that are switched on, as a live Flow (getExtraServersWithNick
      * is a one-shot read) — so lists built from merged data drop a provider the moment it's
      * disabled in Settings, not only on the next app start. Same "enabled" default as below. */
+    /** A new value each time the list of extra providers changes; never the logins themselves. */
+    val extraServersChanged: Flow<Int> = context.dataStore.data.map { it[Keys.EXTRA_SERVERS].hashCode() }.distinctUntilChanged()
+
     val enabledExtraServerIndices: Flow<Set<Int>> = context.dataStore.data.map { p ->
         val arr = org.json.JSONArray(p[Keys.EXTRA_SERVERS] ?: "[]")
         (0 until arr.length()).filter { arr.getJSONObject(it).optString("enabled", "true").toBoolean() }.toSet()

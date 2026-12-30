@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -407,7 +408,7 @@ class XtreamRepository @Inject constructor(
             liveCategoriesWrite.withLock {
                 // The provider changed while this downloaded: these belong to the old login.
                 if (!samePrimary(identity)) throw Exception(PROVIDER_CHANGED)
-                prefs.saveGroupOrder(c, "live", list.map { it.categoryId })
+                prefs.saveGroupOrder(c, "live", list)
                 db.categoryDao().deleteCategoriesByType("live")
                 db.categoryDao().upsertCategories(list.map {
                     CategoryEntity(it.categoryId, it.categoryName, it.parentId, "live")
@@ -454,8 +455,21 @@ class XtreamRepository @Inject constructor(
         }
 
     private fun noteGroupOrder(server: ConfiguredServer, kind: String, response: retrofit2.Response<List<Category>>) {
-        if (response.isSuccessful) response.body()?.let { list -> prefs.saveGroupOrder(server.login(), kind, list.map { it.categoryId }) }
+        if (response.isSuccessful) response.body()?.let { list -> prefs.saveGroupOrder(server.login(), kind, list) }
     }
+
+    /** Whose each group is, for the headings between them; empty while groups are A to Z. */
+    fun groupHeadings(): Flow<GroupHeadings> =
+        combine(prefs.providerGroupOrder.distinctUntilChanged(), prefs.groupOrderChanged, prefs.credentials.distinctUntilChanged(),
+            prefs.serverNickname.distinctUntilChanged(), prefs.extraServersChanged) { asSent, _, _, _, _ ->
+            if (!asSent) return@combine GroupHeadings()
+            val servers = allConfiguredServers()
+            GroupHeadings(
+                servers.flatMap { s -> listOf("live", "vod", "series").map { (s.serverIndex to it) to prefs.groupProviders(s.login(), it) } }
+                    .filter { it.second.isNotEmpty() }.toMap(),
+                servers.associate { it.serverIndex to it.nickname },
+            )
+        }.flowOn(Dispatchers.IO)
 
     /** Asks every provider for its groups, only to learn their order. False when one didn't answer. */
     suspend fun loadGroupOrder(): Boolean = withContext(Dispatchers.IO) {
@@ -1059,7 +1073,7 @@ class XtreamRepository @Inject constructor(
                     throw CatalogRefreshSuperseded()
                 }
                 checkActive()
-                prefs.saveGroupOrder(c, "vod", list.map { it.categoryId })
+                prefs.saveGroupOrder(c, "vod", list)
                 val wrote = primaryCatalog.replaceCategories("vod", list.map {
                     CategoryEntity(it.categoryId, it.categoryName, it.parentId, "vod")
                 }) { still() && samePrimary(identity) }
@@ -1637,7 +1651,7 @@ class XtreamRepository @Inject constructor(
                     throw CatalogRefreshSuperseded()
                 }
                 checkActive()
-                prefs.saveGroupOrder(c, "series", list.map { it.categoryId })
+                prefs.saveGroupOrder(c, "series", list)
                 val wrote = primaryCatalog.replaceCategories("series", list.map {
                     CategoryEntity(it.categoryId, it.categoryName, it.parentId, "series")
                 }) { still() && samePrimary(identity) }

@@ -3987,6 +3987,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
 
         binding.rvCategories.layoutManager = LinearLayoutManager(this)
         binding.rvCategories.adapter = categoryAdapter
+        GroupHeadingDecoration.attach(binding.rvCategories, com.iptvapp.util.RackAccent.now(prefs).start)
         binding.rvChannels.layoutManager = LinearLayoutManager(this)
         binding.rvChannels.adapter = channelAdapter
 
@@ -6021,6 +6022,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     binding.syncProgressBar?.progress = percent
                 }
             }
+        }
+        lifecycleScope.launch {
+            viewModel.groupHeadings.collect { liveCategoryAdapter.submitHeadings(it); categoryAdapter.submitHeadings(it) }
         }
         lifecycleScope.launch {
             viewModel.combinedLiveCategories.collect { rows ->

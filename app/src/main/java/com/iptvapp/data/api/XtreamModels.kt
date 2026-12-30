@@ -50,8 +50,19 @@ data class LiveStream(
 data class Category(
     @SerializedName("category_id") val categoryId: String,
     @SerializedName("category_name") val categoryName: String,
-    @SerializedName("parent_id") val parentId: Int
-)
+    @SerializedName("parent_id") val parentId: Int,
+    // Roost says which of its providers a group is from. Read raw, so an odd value never costs the list.
+    @SerializedName("roost_source") val roostSource: com.google.gson.JsonElement? = null,
+    @SerializedName("roost_source_name") val roostSourceName: com.google.gson.JsonElement? = null,
+) {
+    /** The provider's name, or "Provider 2" when the server keeps names to itself. Null: it doesn't say. */
+    val providerName: String?
+        get() {
+            fun text(e: com.google.gson.JsonElement?) = e?.takeIf { it.isJsonPrimitive }?.asString?.replace(Regex("\\s+"), " ")?.trim()?.ifEmpty { null }
+            val number = text(roostSource) ?: return null
+            return text(roostSourceName) ?: "Provider $number"
+        }
+}
 
 data class VodStream(
     @SerializedName("num") val num: Int,

@@ -49,12 +49,51 @@ class GroupOrderTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val r = chain.request()
             val body = if (nothing) "null" else sent["${r.url.host} ${r.url.queryParameter("action")}"].orEmpty().joinToString(",", "[", "]") {
-                """{"category_id":"${it.substringBefore(":")}","category_name":"${it.substringAfter(":")}","parent_id":0}"""
+                """{"category_id":"${it.substringBefore(":")}","category_name":"${it.substringAfter(":").substringBefore("@")}","parent_id":0${source(it)}}"""
             }
             Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(code).message("x").body(body.toResponseBody("application/json".toMediaType())).build()
         }.build()
         repo = XtreamRepository(Retrofit.Builder().baseUrl("http://localhost/").client(client)
             .addConverterFactory(GsonConverterFactory.create()).build().create(XtreamApiService::class.java), db, prefs, client)
+    }
+
+    /** "…@2" is from Roost's provider 2, "…@2=Acme TV" with its name. */
+    private fun source(group: String): String {
+        val from = group.substringAfter("@", "").ifEmpty { return "" }
+        val name = from.substringAfter("=", "")
+        return ",\"roost_source\":" + from.substringBefore("=") + if (name.isEmpty()) "" else ",\"roost_source_name\":\"$name\""
+    }
+
+    private suspend fun above(vararg ids: String, server: Int = -1, favorites: Set<String> = emptySet()) =
+        repo.groupHeadings().first().above(ids.map { id -> GroupHeadings.Group(server, "live", id, id in favorites) })
+
+    @Test fun eachProviderOfRoostGetsAHeading() = runBlocking {
+        sent["joined.test get_live_categories"] = listOf("1:Antenna", "11:NEWS@7=Acme TV", "12:SPORTS@7=Acme TV", "21:NEWS@2")
+        repo.fetchLiveCategories()
+        assertEquals("A to Z: none", listOf(null, null, null), above("11", "12", "21"))
+        prefs.setProviderGroupOrder(true)
+        assertEquals(listOf("Roost", "Acme TV", null, "Provider 2"), above("1", "11", "12", "21"))
+        assertEquals("favorites on top stay without one", listOf(null, "Acme TV", "Provider 2"), above("21", "11", "21", favorites = setOf("21")).let { it.take(2) + above("11", "21")[1] })
+        assertEquals("only favorites", listOf("Acme TV", "Provider 2"), above("11", "21", favorites = setOf("11", "21")))
+        assertEquals("one provider needs none", listOf(null, null), above("11", "12"))
+        assertEquals("a row that isn't a group", listOf(null, "Acme TV", "Provider 2"), above("x", "11", "21"))
+        // Another provider in MKTV after Roost's, so its groups don't look like Roost's last one's.
+        assertEquals(listOf("Acme TV", "Extra"), repo.groupHeadings().first().above(listOf(
+            GroupHeadings.Group(-1, "live", "11"), GroupHeadings.Group(0, "live", "3"))))
+        // A new name arrives though the order is the same; and one that stops saying loses its headings.
+        sent["joined.test get_live_categories"] = listOf("1:Antenna", "11:NEWS@7=Beta", "12:SPORTS@7=Beta", "21:NEWS@2")
+        repo.fetchLiveCategories()
+        assertEquals(listOf("Beta", "Provider 2"), above("11", "21"))
+        sent["joined.test get_live_categories"] = listOf("1:Antenna", "11:NEWS", "12:SPORTS", "21:NEWS")
+        repo.fetchLiveCategories()
+        assertEquals(listOf(null, null), above("11", "21"))
+    }
+
+    @Test fun anOddProviderNeverCostsTheList() = runBlocking {
+        sent["joined.test get_live_categories"] = listOf("""11:NEWS@{"a":1}""", "12:SPORTS@null", "21:MORE@\"x\"")
+        repo.fetchLiveCategories(); prefs.setProviderGroupOrder(true)
+        assertEquals(listOf("11", "12", "21"), live())
+        assertEquals(listOf("Roost", null, "Provider x"), above("11", "12", "21"))
     }
 
     @After fun tearDown() { runBlocking { prefs.setProviderGroupOrder(false); prefs.saveExtraServersWithNick(emptyList()) }; db.close() }
