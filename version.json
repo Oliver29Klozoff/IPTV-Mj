@@ -1,7 +1,7 @@
 {
-  "versionCode": 711,
-  "versionName": "8.73",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.73/MKTV.apk",
-  "apkSha256": "2345d221c9fec27e15c5fa742300923f142f3bba1fdb724edc21944c698e92b4",
-  "changelog": "New switch in Settings, under Channels & tabs: Groups in provider order. It keeps the groups of Live, Movies and Providers in the order your provider sends them instead of A to Z, so when one server joins several providers (such as Roost), each provider's groups stay together. In Roost, number the providers' names to choose which comes first, then refresh. Off, everything is as before."
+  "versionCode": 712,
+  "versionName": "8.74",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.74/MKTV.apk",
+  "apkSha256": "a9bd413332a360c75b0f15af0ed865d08314a69a0484b9aa05e1ada72c337346",
+  "changelog": "With a Roost server, each provider it joins now gets its own heading in Live, Movies and Providers, in the order of Roost's Providers page. Turn on Groups in provider order in Settings, under Channels & tabs, then refresh. Turn on provider names in Roost to see them instead of Provider 1, Provider 2. Without a Roost server, nothing changes."
 }
