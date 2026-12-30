@@ -298,6 +298,31 @@ class XtreamRepository @Inject constructor(
         }
     }
 
+    /** A provider as the Move favorites screen needs it. [login] only tells whether it is still the same one. */
+    class ChannelServer internal constructor(
+        val index: Int,
+        val name: String,
+        /** Group id to the provider it's from, for a server that joins several (Roost). */
+        val providers: Map<String?, String>,
+        internal val login: String,
+        /** Every provider at that moment: removing one renumbers the rest. */
+        internal val all: List<Pair<Int, String>>,
+    )
+
+    suspend fun channelServers(): List<ChannelServer> = withContext(Dispatchers.IO) {
+        val servers = allConfiguredServers().filter { it.serverUrl.isNotBlank() || it.type == "m3u" }
+        fun login(s: ConfiguredServer) = "${s.serverUrl}\n${s.username}"
+        val all = servers.map { it.serverIndex to login(it) }
+        servers.map { s -> ChannelServer(s.serverIndex, s.nickname, prefs.groupProviders(s.login(), "live").map { (id, from) -> id to from.name }.toMap(), login(s), all) }
+    }
+
+    /**
+     * Runs [block] while no channel list is being replaced: a refresh copies favorites from the
+     * rows it read before, so one under way would undo changes made meanwhile.
+     */
+    suspend fun <T> withChannelListsStill(block: suspend () -> T): T =
+        primaryChannelsMutex.withLock { mergedChannelsRefreshMutex.withLock { block() } }
+
     // supersede() cancels movie and series downloads so a switch does not wait on the old
     // provider, and the channel-list download is cancelled for the same reason. A write that has
     // already started finishes or stops, then the tables are cleared.
@@ -3111,6 +3136,7 @@ class XtreamRepository @Inject constructor(
                                     favoriteFolderId = prev?.favoriteFolderId,
                                     epgChannelId = it.epgChannelId,
                                     manualGenre = prev?.manualGenre,
+                                    favOrder = prev?.favOrder ?: 0,
                                     tvArchive = it.tvArchive,
                                     tvArchiveDuration = it.tvArchiveDuration?.trim()?.toIntOrNull() ?: 0
                                 )

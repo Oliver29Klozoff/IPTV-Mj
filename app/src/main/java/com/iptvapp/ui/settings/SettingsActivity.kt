@@ -154,6 +154,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             + "Guide (EPG): refresh now, an automatic schedule, Fix TV Guide, reminders and show "
             + "alerts, and your own guide link.\n\n"
             + "Catalog: re-download live channels, movies or series now; bring back hidden channels.\n\n"
+            + "Move favorites: finds your favorite channels on another provider, such as a Roost server, "
+            + "and moves them there with their folders and order. You check any it isn't sure about, and "
+            + "can undo it before leaving the screen.\n\n"
             + "Duplicate channels & backup streams:\n"
             + "• Combine duplicate channels shows one row per channel in a category.\n"
             + "• Smart Channels group copies that share a guide identity. They need Combine duplicate "
@@ -285,6 +288,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             e("Default US Guide", R.id.cbUseDefaultUsEpg, header = R.id.hdrEpgUrl),
             e("Refresh Channels, Movies or Series", R.id.btnRefreshChannels),
             e("Hidden Channels", R.id.rowHiddenChannels),
+            e("Move Favorites to Another Provider", R.id.rowMoveFavorites, "Copy favorites", "Roost favorites"),
             e("Combine Duplicate Channels", R.id.switchCombineDuplicates),
             e("Smart Channels", R.id.rowSmartChannels),
             e("Preferred Source", R.id.rowSmartPreferred),
@@ -4792,6 +4796,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         }
         binding.rowTuningEngine.setOnClickListener { showTuningEngineDialog() }
         binding.rowHiddenChannels.setOnClickListener { showHiddenChannelsDialog() }
+        binding.rowMoveFavorites.setOnClickListener { startActivity(com.iptvapp.ui.favorites.MoveFavoritesActivity.intent(this)) }
         refreshHiddenChannelsCount()
         binding.rowReminderLeadTime.setOnClickListener { showReminderLeadTimeDialog() }
         binding.rowShowAlerts.setOnClickListener { showShowAlertsDialog() }
