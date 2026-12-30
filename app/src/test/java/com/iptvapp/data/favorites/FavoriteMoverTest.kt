@@ -164,6 +164,7 @@ class FavoriteMoverTest {
         prefs.switchProfilePrefs("kid", kids = true, removeNames = emptySet()) {}
         assertFalse(510 in mover.plan(home()).first().options.map { it.streamId })
         prefs.switchProfilePrefs(com.iptvapp.data.profile.Profile.PRIMARY_ID, kids = false, removeNames = emptySet()) {}
+        Unit
     }
 
     @Test fun aServerThatJoinsProvidersSaysWhoseAChannelIs() = runBlocking {

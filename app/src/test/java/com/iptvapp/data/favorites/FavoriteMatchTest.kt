@@ -17,10 +17,20 @@ class FavoriteMatchTest {
         assertEquals("country from the group", Verdict.SURE to listOf(1), match(Channel(9, "ESPN", "USA SPORTS"), Channel(1, "US| ESPN", "Sports")))
     }
 
+    @Test fun copiesOfOneChannelAreNotAsked() {
+        assertEquals("qualities", Verdict.SURE to listOf(2, 1), match(Channel(9, "US| ESPN HD", "Sports"), Channel(1, "US| ESPN SD", "US| SPORT"), Channel(2, "US| ESPN HD", "US| SPORT")))
+        assertEquals("one from each joined provider", Verdict.SURE, match(Channel(9, "US| ESPN HD", "US| SPORTS"),
+            Channel(1, "US| ESPN HD", "US| SPORTS", "e1", provider = "A"), Channel(2, "US| ESPN HD", "US| SPORTS", "e2", provider = "B")).first)
+    }
+
     @Test fun lookAlikesAreAsked() {
         assertEquals("another country", Verdict.CHECK to listOf(1), match(Channel(9, "TLC", "US| REALITY"), Channel(1, "TLC", "DE| GENERAL")))
         assertEquals("no country on one side", Verdict.CHECK to listOf(1), match(Channel(9, "US| TLC"), Channel(1, "TLC HD")))
         assertEquals("two, and nothing to tell them apart", Verdict.CHECK, match(Channel(9, "TLC"), Channel(1, "TLC", "One"), Channel(2, "TLC", "Two")).first)
+        val abc = Channel(9, "US| ABC", "US| LOCALS", "abcny.us")
+        assertEquals("each city's ABC", Verdict.CHECK, match(abc, Channel(1, "US| ABC", "US| CHICAGO"), Channel(2, "US| ABC", "US| BOSTON")).first)
+        assertEquals("told apart only by guide", Verdict.CHECK, match(abc, Channel(1, "US| ABC", "US| LOCALS", "abcla.us"), Channel(2, "US| ABC", "US| LOCALS", "abcchi.us")).first)
+        assertEquals("and this is the one", Verdict.SURE to listOf(2, 1), match(abc, Channel(1, "US| ABC", "US| LOCALS", "abcla.us"), Channel(2, "US| ABC", "US| LOCALS", "abcny.us")))
         assertEquals("only the guide says so", Verdict.CHECK to listOf(1), match(Channel(9, "Fox Sports 1", epgId = "FS1.us"), Channel(1, "FS1", epgId = "fs1.US")))
     }
 

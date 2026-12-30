@@ -45,7 +45,8 @@ class MoveFavoritesViewModel @Inject constructor(private val mover: FavoriteMove
         val servers: List<ChannelServer> = emptyList(),
         val target: ChannelServer? = null,
         val items: List<Item> = emptyList(),
-        val done: FavoriteMover.Done? = null,
+        /** Every move since the screen opened, for Undo: the last one goes back first. */
+        val done: List<FavoriteMover.Done> = emptyList(),
         val note: String? = null,
     ) {
         val ready get() = items.filter { it.chosen != null }
@@ -63,7 +64,7 @@ class MoveFavoritesViewModel @Inject constructor(private val mover: FavoriteMove
         // A server that joins several providers is what this is for, so it's suggested first.
         val target = (if (wanted != null) servers.firstOrNull { it.index == wanted.index } else servers.firstOrNull { it.providers.isNotEmpty() } ?: servers.lastOrNull())
             ?.takeIf { servers.size > 1 }
-        _state.update { it.copy(servers = servers, target = target, items = emptyList(), done = null, note = null) }
+        _state.update { it.copy(servers = servers, target = target, items = emptyList(), note = null) }
         val rows = target?.let { mover.plan(it) }.orEmpty()
         _state.update { s -> s.copy(items = rows.map { Item(it, it.options.firstOrNull()?.takeIf { _ -> it.verdict == FavoriteMatch.Verdict.SURE }, false) }) }
     }
@@ -85,17 +86,17 @@ class MoveFavoritesViewModel @Inject constructor(private val mover: FavoriteMove
         val left = mover.plan(target).associateBy { it.favorite.place }
         val skipped = if (done.skipped == 0) "" else " ${done.skipped} couldn't be moved: the channel is gone or was no longer a favorite."
         _state.update { now ->
-            now.copy(done = done, note = "${count(done.moved)} now on ${target.name}.$skipped",
+            now.copy(done = if (done.moved > 0) now.done + done else now.done, note = "${count(done.moved)} now on ${target.name}.$skipped",
                 items = if (keepOld) emptyList() else now.items.filter { it.chosen == null && it.row.favorite.place in left })
         }
     }
 
     fun undo() = work("Putting them back…") {
         val s = _state.value
-        val done = s.done ?: return@work
-        if (!mover.undo(done)) { _state.update { it.copy(done = null, note = CHANGED) }; return@work }
+        val done = s.done.lastOrNull() ?: return@work
+        if (!mover.undo(done)) { _state.update { it.copy(done = emptyList(), note = CHANGED) }; return@work }
         val rows = mover.plan(s.target ?: return@work)
-        _state.update { now -> now.copy(done = null, note = "Your favorites are back as they were.",
+        _state.update { now -> now.copy(done = now.done.dropLast(1), note = "${count(done.moved)} back as before.",
             items = rows.map { Item(it, it.options.firstOrNull()?.takeIf { _ -> it.verdict == FavoriteMatch.Verdict.SURE }, false) }) }
     }
 
@@ -138,9 +139,9 @@ class MoveFavoritesActivity : com.iptvapp.ui.MktvActivity() {
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
         binding.btnBack.setOnClickListener { finish() }
-        binding.btnTarget.setOnClickListener { pickTarget() }
-        binding.btnAccept.setOnClickListener { vm.acceptSuggestions() }
-        binding.btnMove.setOnClickListener { confirmMove() }
+        binding.btnTarget.setOnClickListener { if (idle()) pickTarget() }
+        binding.btnAccept.setOnClickListener { if (idle()) vm.acceptSuggestions() }
+        binding.btnMove.setOnClickListener { if (idle()) confirmMove() }
         binding.btnUndo.setOnClickListener { vm.undo() }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.state.collect(::show) } }
     }
@@ -150,20 +151,18 @@ class MoveFavoritesActivity : com.iptvapp.ui.MktvActivity() {
         super.onDestroy()
     }
 
+    // Not by disabling the buttons: a remote would lose its place each time.
+    private fun idle() = vm.state.value.busy == null
+
     private fun show(s: MoveFavoritesViewModel.State) {
-        val idle = s.busy == null
         val hadFocus = currentFocus
         binding.btnTarget.text = "To: ${s.target?.name ?: "choose"}"
         binding.btnTarget.visibility = if (s.servers.size > 1) View.VISIBLE else View.GONE
-        binding.btnTarget.isEnabled = idle
         binding.btnMove.text = "Move ${s.ready.size}"
         binding.btnMove.visibility = if (s.ready.isNotEmpty()) View.VISIBLE else View.GONE
-        binding.btnMove.isEnabled = idle
-        binding.btnAccept.text = "Accept all ${s.unsure.size} suggestions"
+        binding.btnAccept.text = if (s.unsure.size == 1) "Accept suggestion" else "Accept ${s.unsure.size} suggestions"
         binding.btnAccept.visibility = if (s.unsure.isNotEmpty()) View.VISIBLE else View.GONE
-        binding.btnAccept.isEnabled = idle
-        binding.btnUndo.visibility = if (s.done != null && s.done.moved > 0) View.VISIBLE else View.GONE
-        binding.btnUndo.isEnabled = idle
+        binding.btnUndo.visibility = if (s.done.isNotEmpty()) View.VISIBLE else View.GONE
         binding.status.text = s.busy ?: s.note ?: when {
             s.servers.size < 2 -> "This needs two providers. Add the new one next to the old one first, under Providers & sources, and download its channels."
             s.items.isEmpty() -> "No favorite channels to move: everything in Favorites is already on ${s.target?.name}, or there are none yet."
@@ -171,8 +170,8 @@ class MoveFavoritesActivity : com.iptvapp.ui.MktvActivity() {
         }
         adapter.submit(rowsOf(s))
         // A remote must not be left with nothing in focus when its button goes away.
-        if (hadFocus != null && (!hadFocus.isShown || !hadFocus.isEnabled)) {
-            listOf(binding.btnUndo, binding.btnMove, binding.btnTarget).firstOrNull { it.isShown && it.isEnabled }?.requestFocus() ?: binding.btnBack.requestFocus()
+        if (hadFocus != null && !hadFocus.isShown) {
+            listOf(binding.btnUndo, binding.btnMove, binding.btnTarget).firstOrNull { it.isShown }?.requestFocus() ?: binding.btnBack.requestFocus()
         }
     }
 
@@ -220,7 +219,7 @@ class MoveFavoritesActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     private fun pickMatch(anchor: View, item: MoveFavoritesViewModel.Item) {
-        if (vm.state.value.busy != null) return
+        if (!idle()) return
         val options = item.row.options
         choose(anchor, item, item.row.favorite.channel.name, options)
     }
@@ -284,6 +283,7 @@ class MoveFavoritesActivity : com.iptvapp.ui.MktvActivity() {
             val channel = line as? Line.Channel
             b.root.isFocusable = channel != null
             b.root.isClickable = channel != null
+            b.title.setTextColor(getColor(if (channel != null) com.iptvapp.R.color.rack_text else com.iptvapp.R.color.rack_text_secondary))
             b.detail.visibility = if (channel != null) View.VISIBLE else View.GONE
             when (line) {
                 is Line.Header -> { b.title.text = line.title; b.root.setOnClickListener(null); b.root.isClickable = false }

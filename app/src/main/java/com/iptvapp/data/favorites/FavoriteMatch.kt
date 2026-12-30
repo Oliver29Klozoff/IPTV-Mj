@@ -79,10 +79,17 @@ object FavoriteMatch {
         }
         val all = candidates.map { Scored(it) }.filter { it.sameKey || it.sameGuide }
         val named = all.count { it.sameKey }
+        // Copies in other qualities or from other providers are one channel. The same name in several
+        // groups, or with several guides in one provider's group, may be several: each city's ABC.
+        val alike = all.filter { it.sameKey && !it.conflict }
+        val several = alike.distinctBy { it.c.category.letters() }.size > 1
+        fun guides(s: Scored) = alike.filter { it.c.provider == s.c.provider && it.c.category == s.c.category }.mapNotNull { epg(it.c.epgId) }.distinct().size
         fun sure(s: Scored) = s.sameKey && !s.conflict && when {
-            s.sameGuide || s.sameGroup -> true
+            s.sameGuide -> true
+            guides(s) > 1 -> false
+            s.sameGroup -> true
             country.isEmpty() && s.theirs.isEmpty() -> named == 1
-            country == s.theirs -> true
+            country == s.theirs -> !several
             else -> s.sameName && named == 1
         }
         val ranked = all.sortedWith(

@@ -312,8 +312,10 @@ class XtreamRepository @Inject constructor(
     suspend fun channelServers(): List<ChannelServer> = withContext(Dispatchers.IO) {
         val servers = allConfiguredServers().filter { it.serverUrl.isNotBlank() || it.type == "m3u" }
         fun login(s: ConfiguredServer) = "${s.serverUrl}\n${s.username}"
+        // Without a nickname, not the login's name.
+        fun name(s: ConfiguredServer) = s.nickname.takeIf { it.isNotBlank() && it != s.username } ?: if (s.serverIndex == -1) "Main provider" else "Provider ${s.serverIndex + 2}"
         val all = servers.map { it.serverIndex to login(it) }
-        servers.map { s -> ChannelServer(s.serverIndex, s.nickname, prefs.groupProviders(s.login(), "live").map { (id, from) -> id to from.name }.toMap(), login(s), all) }
+        servers.map { s -> ChannelServer(s.serverIndex, name(s), prefs.groupProviders(s.login(), "live").map { (id, from) -> id to from.name }.toMap(), login(s), all) }
     }
 
     /**
