@@ -1225,15 +1225,17 @@ class PreferencesManager @Inject constructor(
         val key = launcherMissingKey(credentials, kind); val text = groups.joinToString("\n") { it.categoryId }
         // Whose each group is, when the server says so of any.
         val own = com.iptvapp.data.repository.GroupHeadings.SERVERS_OWN
-        val from = if (groups.none { it.providerName != null }) null else groups.joinToString("\n") { it.categoryId + "\t" + (it.providerName ?: own) }
+        val from = if (groups.none { it.provider != null }) null
+            else groups.joinToString("\n") { g -> g.provider.let { listOf(g.categoryId, it?.source.orEmpty(), it?.name ?: own).joinToString("\t") } }
         if (groups.isEmpty() || (stored.getString(key, null) == text && stored.getString("$key:from", null) == from)) return
         stored.edit().putString(key, text).putString("$key:from", from).apply()
         groupOrderChanged.value++
     }
-    /** Group id to the name of its provider; empty when the server doesn't say. */
-    fun groupProviders(credentials: ServerCredentials, kind: String): Map<String, String> =
+    /** Group id to its provider; empty when the server doesn't say. */
+    fun groupProviders(credentials: ServerCredentials, kind: String): Map<String, com.iptvapp.data.repository.GroupHeadings.From> =
         context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind) + ":from", null)
-            ?.split("\n")?.associate { it.substringBefore('\t') to it.substringAfter('\t') }.orEmpty()
+            ?.split("\n")?.map { it.split("\t", limit = 3) }?.filter { it.size == 3 }
+            ?.associate { (id, source, name) -> id to com.iptvapp.data.repository.GroupHeadings.From(source, name) }.orEmpty()
     fun groupOrder(credentials: ServerCredentials, kind: String): List<String> =
         context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind), null)?.split("\n").orEmpty()
     val groupOrderChanged = kotlinx.coroutines.flow.MutableStateFlow(0)

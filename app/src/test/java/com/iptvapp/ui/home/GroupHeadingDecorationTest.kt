@@ -23,8 +23,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class GroupHeadingDecorationTest {
     private val context: Context = ContextThemeWrapper(ApplicationProvider.getApplicationContext(), R.style.Theme_IptvApp)
-    private val roost = GroupHeadings(mapOf((-1 to "live") to mapOf("1" to "Acme", "2" to "Acme", "3" to "Beta"),
-        (0 to "vod") to mapOf("7" to "Acme", "8" to "Beta")), mapOf(-1 to "Home", 0 to "Other"))
+    private val acme = GroupHeadings.From("1", "Acme")
+    private val beta = GroupHeadings.From("2", "Beta")
+    private val roost = GroupHeadings(mapOf((-1 to "live") to mapOf("1" to acme, "2" to acme, "3" to beta),
+        (0 to "vod") to mapOf("7" to acme, "8" to beta)), mapOf(-1 to "Home", 0 to "Other"))
 
     private fun list(adapter: RecyclerView.Adapter<*>, orientation: Int = RecyclerView.VERTICAL) = RecyclerView(context).apply {
         layoutManager = LinearLayoutManager(context, orientation, false)

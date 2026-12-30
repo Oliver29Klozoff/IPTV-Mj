@@ -55,12 +55,12 @@ data class Category(
     @SerializedName("roost_source") val roostSource: com.google.gson.JsonElement? = null,
     @SerializedName("roost_source_name") val roostSourceName: com.google.gson.JsonElement? = null,
 ) {
-    /** The provider's name, or "Provider 2" when the server keeps names to itself. Null: it doesn't say. */
-    val providerName: String?
+    /** The provider, named "Provider 2" when the server keeps names to itself. Null: it doesn't say. */
+    val provider: com.iptvapp.data.repository.GroupHeadings.From?
         get() {
             fun text(e: com.google.gson.JsonElement?) = e?.takeIf { it.isJsonPrimitive }?.asString?.replace(Regex("\\s+"), " ")?.trim()?.ifEmpty { null }
             val number = text(roostSource) ?: return null
-            return text(roostSourceName) ?: "Provider $number"
+            return com.iptvapp.data.repository.GroupHeadings.From(number, text(roostSourceName) ?: "Provider $number")
         }
 }
 

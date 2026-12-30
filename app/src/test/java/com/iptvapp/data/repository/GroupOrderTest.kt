@@ -89,6 +89,12 @@ class GroupOrderTest {
         assertEquals(listOf(null, null), above("11", "21"))
     }
 
+    @Test fun twoProvidersOfOneNameStayTwo() = runBlocking {
+        sent["joined.test get_live_categories"] = listOf("11:NEWS@1=Acme", "12:SPORTS@1=Acme", "21:NEWS@2=Acme")
+        repo.fetchLiveCategories(); prefs.setProviderGroupOrder(true)
+        assertEquals(listOf("Acme", null, "Acme"), above("11", "12", "21"))
+    }
+
     @Test fun anOddProviderNeverCostsTheList() = runBlocking {
         sent["joined.test get_live_categories"] = listOf("""11:NEWS@{"a":1}""", "12:SPORTS@null", "21:MORE@\"x\"")
         repo.fetchLiveCategories(); prefs.setProviderGroupOrder(true)
