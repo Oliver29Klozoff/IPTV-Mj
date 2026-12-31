@@ -521,7 +521,7 @@ class XtreamRepository @Inject constructor(
             movies -> db.mergedVodDao().countInCategory(serverIndex, categoryId)
             else -> db.mergedSeriesDao().countInCategory(serverIndex, categoryId)
         }
-        val key = listOf(server.serverUrl, server.username, kind, categoryId).joinToString("\u0000")
+        val key = listOf(server.serverUrl, server.username, server.password, kind, categoryId).joinToString("\u0000")
         val now = android.os.SystemClock.elapsedRealtime()
         if (stored > 0 && groupsLoaded[key]?.let { now - it < GROUP_FRESH_MS } == true) return@withContext null
         try {
@@ -554,7 +554,7 @@ class XtreamRepository @Inject constructor(
 
     /** Whether [server] is still the provider at its place: a switch or a removal while a group loaded makes it write nothing. */
     private suspend fun stillThere(server: ConfiguredServer): Boolean =
-        allConfiguredServers().any { it.serverIndex == server.serverIndex && it.serverUrl == server.serverUrl && it.username == server.username }
+        allConfiguredServers().any { it.serverIndex == server.serverIndex && it.serverUrl == server.serverUrl && it.username == server.username && it.password == server.password }
 
     private suspend fun storeMovieGroup(server: ConfiguredServer, categoryId: String, list: List<VodStream>): Boolean {
         if (server.serverIndex == -1) {

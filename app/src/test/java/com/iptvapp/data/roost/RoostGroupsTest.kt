@@ -128,6 +128,25 @@ class RoostGroupsTest {
         assertFalse("known groups aren't downloaded again within the day", repository.refreshExtraCatalogs(force = false).stored)
     }
 
+    @Test fun groupsTheServerNoLongerHasAreNotListed() = runBlocking {
+        extra()
+        repository.refreshMergedVod(0)
+        assertEquals(2, repository.getMergedVodCategorySummaries(0).first().size)
+        home.movieGroups = "[]"
+        repository.refreshMergedVod(0)
+        assertTrue(repository.getMergedVodCategorySummaries(0).first().isEmpty())
+        assertTrue(repository.getMergedVodServerSummaries().first().isEmpty())
+    }
+
+    @Test fun aChangedPasswordLoadsAnOpenedGroupAgain() = runBlocking {
+        main()
+        repository.fetchVodCategories()
+        repository.openGroup(-1, "vod", "10")
+        prefs.saveCredentials(home.address, "u", "changed")
+        repository.openGroup(-1, "vod", "10")
+        assertEquals(2, titlesAsked().size)
+    }
+
     @Test fun offOrAnotherProviderDownloadsTheWholeList() = runBlocking {
         main()
         repository.fetchVodCategories()

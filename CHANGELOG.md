@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.78
+
+- **Movies and series from Roost load one group at a time.** Roost joins all your providers, which can be over a million titles: too many for a TV box. MKTV now lists the groups and loads a group's titles when you open it. In Movies and Series, choose Groups to pick one. Favorites and your place in a title are kept.
+- Search, Movie Channels, Recently added and the genre buttons only know titles in groups you have opened on that device.
+- To download everything as before, turn off "Load movies and series one group at a time" in Connect to Roost. Other providers work as they did.
+- **Refresh Channels and Test on every provider.** In Settings, Channels & Guide, your main provider now has both buttons, and the other providers have Test on the card too, without opening Edit.
+
 ## v8.77
 
 - **Frozen channels recover faster with Roost.** When the picture freezes, MKTV now tells your Roost server. If the channel is a virtual channel with another source, Roost moves to it and MKTV opens it again at once, instead of trying the frozen one several times. It works in the full-screen player, Multi-View and Mosaic.

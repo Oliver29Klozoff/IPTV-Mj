@@ -4342,7 +4342,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         // A phone in Cinematic has the categories themselves above Live TV, and its own way into Movies and Series.
         val visible = wanted && (phone == null || binding.tabLayout.selectedTabPosition == TAB_FAVORITES)
         binding.genreFilterScroll?.visibility = if (visible) View.VISIBLE else View.GONE
-        val showColumn = visible && isLandscapeMode() && binding.tabLayout.selectedTabPosition == TAB_FAVORITES
+        val tab = binding.tabLayout.selectedTabPosition
+        // Series too where Roost's load by group: the column is then the only way to open one (a car box is always landscape).
+        val opensGroups = tab == TAB_SERIES && viewModel.loadsByGroup.value && viewModel.seriesGroups.value.isNotEmpty()
+        val showColumn = visible && isLandscapeMode() && (tab == TAB_FAVORITES || opensGroups)
         binding.root.findViewById<View?>(R.id.genreFilterColumn)?.visibility =
             if (showColumn) View.VISIBLE else View.GONE
         if (showColumn) applyGenreFilterColumnCollapsedState()
@@ -4589,6 +4592,9 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                 updateSeriesGenreChips(viewModel.series.value)
                 submitFilteredSeries(viewModel.series.value)
             }
+        }.also {
+            // A long name doesn't take its room from the player beside it.
+            (it as? android.widget.TextView)?.apply { maxWidth = ((if (vertical) 120 else 240) * resources.displayMetrics.density).toInt(); maxLines = if (vertical) 2 else 1; ellipsize = android.text.TextUtils.TruncateAt.END }
         }
 
     private fun buildWatchedSeriesChip(selected: Boolean, vertical: Boolean = false): View {

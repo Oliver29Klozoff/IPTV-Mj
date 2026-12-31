@@ -1241,8 +1241,9 @@ class PreferencesManager @Inject constructor(
         val stored = context.getSharedPreferences("group_order", 0)
         val key = launcherMissingKey(credentials, kind) + ":names"
         val text = groups.joinToString("\n") { g -> g.categoryId + "\t" + (g.categoryName as String?).orEmpty().replace('\n', ' ') }
-        if (groups.isEmpty() || stored.getString(key, null) == text) return
-        stored.edit().putString(key, text).apply()
+        if (stored.getString(key, null).orEmpty() == text) return
+        // No groups any more: none are listed.
+        stored.edit().putString(key, text.ifEmpty { null }).apply()
         groupOrderChanged.value++
     }
     /** Group id to its name, in the server's order. */
