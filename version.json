@@ -1,7 +1,7 @@
 {
-  "versionCode": 713,
-  "versionName": "8.75",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.75/MKTV.apk",
-  "apkSha256": "8f08264970b83ba8196429e4c2d341574073d00246339d10a61c47295eb4befb",
-  "changelog": "Move your favorite channels to another provider, such as a Roost server that joins your old ones. In Settings, under Channels & Guide, choose Move favorites to another provider. MKTV finds the same channels, keeps your folders and order, asks about any it isn't sure of, and has an Undo. Favorites on an extra provider also keep their order when its channels are refreshed."
+  "versionCode": 714,
+  "versionName": "8.76",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.76/MKTV.apk",
+  "apkSha256": "2b6af5ca61e8b16ba29f4085b746d4d4d61d5d92eb3781a5f7bda4f6503c0a2c",
+  "changelog": "Connect to Roost: set up your own Roost server once, with an address at home and one for when you're away, and MKTV switches between them by itself. It's in Settings, under Channels & Guide, and on the login screen under Other setup options. Your favorites and folders stay. Also fixed: channels you hid on an extra provider no longer come back when its channels are refreshed."
 }
