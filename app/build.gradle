@@ -100,8 +100,8 @@ android {
         applicationId "com.iptvapp"
         minSdk 25
         targetSdk 35
-        versionCode 712
-        versionName "8.74"
+        versionCode 713
+        versionName "8.75"
 
         // Trakt.tv API app — create one free at https://trakt.tv/oauth/applications
         // (any redirect_uri works, e.g. urn:ietf:wg:oauth:2.0:oob; the device-code flow used
@@ -187,7 +187,7 @@ android {
             maxHeapSize = "1536m"
             // Each test leaves some memory behind: near the end two thirds was taken, and the player
             // (rightly) held less ahead. A new process now and then starts clean.
-            forkEvery = 80
+            forkEvery = 40
         }
     }
 

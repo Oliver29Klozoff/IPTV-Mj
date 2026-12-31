@@ -192,7 +192,18 @@ interface ChannelDao {
     suspend fun clearFolderFromChannels(folderId: Int)
     @Query("UPDATE channels SET manualGenre = :genre WHERE streamId IN (:streamIds)")
     suspend fun bulkSetManualGenre(streamIds: List<Int>, genre: String?)
+
+    // Moving favorites to another provider (FavoriteMover): the list in parts, by id.
+    @Query("""SELECT streamId, name, categoryId, epgChannelId, num,
+        (SELECT categoryName FROM categories WHERE categories.categoryId = channels.categoryId AND type = 'live') AS categoryName
+        FROM channels WHERE isHidden = 0 AND streamId > :after ORDER BY streamId LIMIT :limit""")
+    suspend fun matchPage(after: Long, limit: Int): List<ChannelMatchRow>
+    @Query("UPDATE channels SET isFavorite = :favorite, favoriteFolderId = :folderId, favOrder = :order, manualGenre = :genre WHERE streamId = :streamId")
+    suspend fun putFavorite(streamId: Int, favorite: Boolean, folderId: Int?, order: Int, genre: String?)
 }
+
+/** A channel as far as matching names needs it. */
+data class ChannelMatchRow(val streamId: Int, val name: String, val categoryId: String?, val categoryName: String?, val epgChannelId: String?, val num: Int)
 
 data class FavoriteFolderCount(val favoriteFolderId: Int?, val channelCount: Int)
 
@@ -1104,7 +1115,7 @@ interface MergedChannelDao {
     // Favorites/folders for merged channels, same shape as ChannelDao's — reuses the same
     // FavoriteFolderEntity rows (shared folder names) so "the way favorites work for the
     // primary provider" applies here too, just scoped to this table.
-    @Query("SELECT serverIndex, streamId, isFavorite, favoriteFolderId, manualGenre FROM merged_channels")
+    @Query("SELECT serverIndex, streamId, isFavorite, favoriteFolderId, manualGenre, favOrder FROM merged_channels")
     suspend fun getUserDataRaw(): List<MergedChannelUserData>
     suspend fun getUserData(): List<MergedChannelUserData> = rereadIfTorn { getUserDataRaw() }
     @Query("SELECT * FROM merged_channels WHERE isFavorite = 1 AND isHidden = 0 ORDER BY favOrder ASC, name ASC")
@@ -1132,9 +1143,14 @@ interface MergedChannelDao {
     suspend fun unhide(serverIndex: Int, streamId: Int)
     @Query("UPDATE merged_channels SET manualGenre = :genre WHERE serverIndex = :serverIndex AND streamId IN (:streamIds)")
     suspend fun bulkSetManualGenre(serverIndex: Int, streamIds: List<Int>, genre: String?)
+    // As ChannelDao's, for moving favorites (FavoriteMover).
+    @Query("SELECT streamId, name, categoryId, categoryName, epgChannelId, num FROM merged_channels WHERE serverIndex = :serverIndex AND isHidden = 0 AND streamId > :after ORDER BY streamId LIMIT :limit")
+    suspend fun matchPage(serverIndex: Int, after: Long, limit: Int): List<ChannelMatchRow>
+    @Query("UPDATE merged_channels SET isFavorite = :favorite, favoriteFolderId = :folderId, favOrder = :order, manualGenre = :genre WHERE serverIndex = :serverIndex AND streamId = :streamId")
+    suspend fun putFavorite(serverIndex: Int, streamId: Int, favorite: Boolean, folderId: Int?, order: Int, genre: String?)
 }
 
-data class MergedChannelUserData(val serverIndex: Int, val streamId: Int, val isFavorite: Boolean, val favoriteFolderId: Int?, val manualGenre: String?)
+data class MergedChannelUserData(val serverIndex: Int, val streamId: Int, val isFavorite: Boolean, val favoriteFolderId: Int?, val manualGenre: String?, val favOrder: Int = 0)
 
 // Movies-tab equivalent of MergedChannelDao — same shape throughout (per-server clear on
 // refresh, favorites/folders reusing FavoriteFolderEntity), see MergedVodEntity kdoc.

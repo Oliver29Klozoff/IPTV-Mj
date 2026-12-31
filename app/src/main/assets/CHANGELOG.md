@@ -1,5 +1,17 @@
 # IPTV App - Changelog
 
+## v8.75
+
+- **Move favorites to another provider.** New in **Settings**, under **Channels & Guide**. MKTV looks up your favorite channels on the provider you choose, such as a Roost server that joins your old ones, and moves them there with their folders and order. It asks about any it isn't sure of, and you can search for one yourself.
+- **Move** takes the old channels out of Favorites, **Keep both** leaves them in, and **Undo** puts everything back as long as you stay on the screen. Add the new provider next to the old one first. Movies and series aren't moved.
+- Favorites on an extra provider now keep the order you gave them when its channels are refreshed.
+
+## v8.74
+
+- **A heading for each provider of a Roost server.** Roost joins several providers into one. With **Groups in provider order** on (**Settings**, **Channels & tabs**), each of them now gets its own heading in Live, Movies and Providers, in the order of Roost's Providers page. The headings need Roost build 277 or newer.
+- They show the providers' names if you turn on provider names in Roost, and "Provider 1", "Provider 2" if you don't. After a change in Roost, refresh the provider in MKTV.
+- Your favorite groups still come first in Live. Without a Roost server, nothing changes.
+
 ## v8.73
 
 - **Groups in provider order.** A new switch in **Settings**, under **Channels & tabs**, keeps the groups of Live, Movies and Providers in the order your provider sends them. Off, they are A to Z as before. It's for a server that joins several providers, such as Roost: each provider's groups now stay together instead of being mixed. Roost sends its providers by name, so number their names there (1 …, 2 …) to choose which comes first, then refresh.

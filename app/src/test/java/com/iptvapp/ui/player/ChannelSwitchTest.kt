@@ -362,10 +362,14 @@ class ChannelSwitchTest : OnFakeTv() {
         launched(); open(103)
         val had = r.provider.live.size
         val p = screens.track(Robolectric.buildActivity(PlayerActivity::class.java, launched().single())).setup().visible().get()
-        run(300)
+        // The button needs the channel list, which a busy computer is slow to read. No clock passes meanwhile.
+        repeat(5_000) { if (list(p).size < 2) { Thread.sleep(1); ShadowLooper.idleMainLooper() } }
+        assertTrue("the list is there", list(p).size > 1)
+        carryOn(); run(100)
+        assertEquals("nothing asked for yet", had, r.provider.live.size)
         press(p, up); run(100)
         val id = f(p, "streamId") as Int
-        assertTrue(id != 103)
+        assertTrue("$id", id != 103)
         run(1_500)
         assertEquals(listOf(id), r.provider.live.drop(had).map { it.id })
     }

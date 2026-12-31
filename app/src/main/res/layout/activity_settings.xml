@@ -2299,6 +2299,28 @@
                                     android:layout_height="wrap_content"
                                     android:text="None" />
                             </LinearLayout>
+                            <LinearLayout
+                                android:id="@+id/rowMoveFavorites"
+                                style="@style/Rack.Row.Tappable"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content">
+                                <LinearLayout
+                                    style="@style/Rack.RowText"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
+                                    android:layout_height="wrap_content">
+                                    <TextView
+                                        style="@style/Rack.Label"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="Move favorites to another provider" />
+                                    <TextView
+                                        style="@style/Rack.Helper"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="Finds your favorite channels on it, such as a Roost server" />
+                                </LinearLayout>
+                            </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
 
