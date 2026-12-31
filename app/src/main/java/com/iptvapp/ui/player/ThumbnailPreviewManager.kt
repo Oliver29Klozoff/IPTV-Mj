@@ -671,7 +671,7 @@ class ThumbnailPreviewManager(private val context: Context) {
             /** When the provider was last asked for a piece (elapsedRealtime): the one-stream experiment watches it. */
             @Volatile var lastRequestAt = 0L
             val client: OkHttpClient by lazy {
-                OkHttpClient.Builder().connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
+                OkHttpClient.Builder().addInterceptor(com.iptvapp.data.roost.ServerRoutes.interceptor).connectTimeout(6, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).build()
             }
         }
     }

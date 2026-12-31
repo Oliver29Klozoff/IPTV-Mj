@@ -44,7 +44,7 @@ class EmptyCatalogKept(kind: String, kept: Int) :
 
 /** What to tell the user when this refresh kept the stored catalog, or the list was too big; null otherwise. */
 fun com.iptvapp.util.Resource<*>.keptCatalogMessage(): String? =
-    (this as? com.iptvapp.util.Resource.Error)?.cause?.takeIf { it is EmptyCatalogKept || it is com.iptvapp.data.api.CatalogTooBig }?.message
+    (this as? com.iptvapp.util.Resource.Error)?.cause?.takeIf { it is EmptyCatalogKept || it is com.iptvapp.data.api.CatalogTooBig || it is com.iptvapp.data.roost.AwayFromHome }?.message
 
 /**
  * Primary movie and series catalog writes.

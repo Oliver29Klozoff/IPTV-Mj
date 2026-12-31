@@ -1115,7 +1115,7 @@ interface MergedChannelDao {
     // Favorites/folders for merged channels, same shape as ChannelDao's — reuses the same
     // FavoriteFolderEntity rows (shared folder names) so "the way favorites work for the
     // primary provider" applies here too, just scoped to this table.
-    @Query("SELECT serverIndex, streamId, isFavorite, favoriteFolderId, manualGenre, favOrder FROM merged_channels")
+    @Query("SELECT serverIndex, streamId, isFavorite, favoriteFolderId, manualGenre, favOrder, isHidden FROM merged_channels")
     suspend fun getUserDataRaw(): List<MergedChannelUserData>
     suspend fun getUserData(): List<MergedChannelUserData> = rereadIfTorn { getUserDataRaw() }
     @Query("SELECT * FROM merged_channels WHERE isFavorite = 1 AND isHidden = 0 ORDER BY favOrder ASC, name ASC")
@@ -1150,7 +1150,7 @@ interface MergedChannelDao {
     suspend fun putFavorite(serverIndex: Int, streamId: Int, favorite: Boolean, folderId: Int?, order: Int, genre: String?)
 }
 
-data class MergedChannelUserData(val serverIndex: Int, val streamId: Int, val isFavorite: Boolean, val favoriteFolderId: Int?, val manualGenre: String?, val favOrder: Int = 0)
+data class MergedChannelUserData(val serverIndex: Int, val streamId: Int, val isFavorite: Boolean, val favoriteFolderId: Int?, val manualGenre: String?, val favOrder: Int = 0, val isHidden: Boolean = false)
 
 // Movies-tab equivalent of MergedChannelDao — same shape throughout (per-server clear on
 // refresh, favorites/folders reusing FavoriteFolderEntity), see MergedVodEntity kdoc.

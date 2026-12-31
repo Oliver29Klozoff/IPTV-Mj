@@ -278,6 +278,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             e("New Episode Notifications", R.id.switchNewEpisodeNotifications),
             // Channels & Guide
             e("Add Provider", R.id.btnAddServer),
+            e("Connect to Roost", R.id.btnConnectRoost, "Home server", "Away address", "Outside address"),
             e("Share login (QR)", R.id.btnShareLogin),
             e("EPG Refresh", R.id.btnRefreshEpg, "Refresh guide"),
             e("EPG Health / Fix TV Guide", R.id.rowEpgHealth),
@@ -3512,6 +3513,23 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
 
     private val extraServers = mutableListOf<List<String>>()
 
+    private val roostLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        val d = result.data?.takeIf { result.resultCode == RESULT_OK } ?: return@registerForActivityResult
+        val index = d.getIntExtra(com.iptvapp.ui.roost.ConnectRoostActivity.INDEX, -1)
+        lifecycleScope.launch {
+            // The list this screen saves from: it must have the new one before anything else is changed.
+            val fresh = prefs.getExtraServersWithNick()
+            extraServers.clear()
+            extraServers.addAll(fresh)
+            val name = fresh.getOrNull(index)?.get(3)?.ifBlank { null } ?: "Roost"
+            val isNew = d.getBooleanExtra(com.iptvapp.ui.roost.ConnectRoostActivity.IS_NEW, false)
+            Toast.makeText(this@SettingsActivity, if (isNew) "$name added. Downloading its channels…" else "$name saved. Checking its channels…", Toast.LENGTH_LONG).show()
+            updateServerList()
+            if (index == -1) reloadListsInBackground(d.getBooleanExtra(com.iptvapp.ui.roost.ConnectRoostActivity.RELOAD_MAIN, false))
+            else loadAddedProviderInBackground(index, name)
+        }
+    }
+
     private fun setupServers() {
         lifecycleScope.launch {
             extraServers.clear()
@@ -3519,6 +3537,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             updateServerList()
         }
         binding.btnAddServer.setOnClickListener { showAddSourceTypeDialog() }
+        binding.btnConnectRoost.setOnClickListener { roostLauncher.launch(com.iptvapp.ui.roost.ConnectRoostActivity.intent(this)) }
         binding.btnShareLogin.setOnClickListener { showShareLoginDialog() }
     }
 
@@ -4174,7 +4193,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 smartChannels.scheduleRebuild(this)
             }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                val msg = if (error == null) "$name: channels ready" else "$name: couldn't download channels ($error). Try Refresh Channels on its card."
+                val msg = if (error == null) "$name: channels ready" else if (error.startsWith("You're away")) "$name: $error" else "$name: couldn't download channels ($error). Try Refresh Channels on its card."
                 Toast.makeText(app, msg, Toast.LENGTH_LONG).show()
                 if (!isFinishing && !isDestroyed) updateServerList()
             }

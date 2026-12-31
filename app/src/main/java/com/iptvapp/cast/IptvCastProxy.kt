@@ -165,8 +165,10 @@ class IptvCastProxy(
 
     /** The cast URL for an upstream stream MKTV chose to cast; the URL itself unchanged when it
      * isn't http(s) (nothing to proxy). */
-    fun proxyUrl(originalUrl: String): String =
-        guard.registerUpstream(originalUrl, castSource = true)?.let { baseUrl + it } ?: originalUrl
+    fun proxyUrl(originalUrl: String): String {
+        val url = com.iptvapp.data.roost.ServerRoutes.resolve(originalUrl)
+        return guard.registerUpstream(url, castSource = true)?.let { baseUrl + it } ?: url
+    }
 
     /** Entry point for casting a locally recorded file (content:// or file:// path) — unlike
      * proxyUrl(), there's no upstream HTTP server to forward to, so the proxy reads the local
@@ -179,7 +181,8 @@ class IptvCastProxy(
     /** Entry point for a raw/live .ts channel — starts a LiveHlsSession for this upstream URL and
      * returns the URL to hand to the Cast receiver as its MediaInfo content URL: a live-updating
      * .m3u8 manifest instead of the raw stream URL proxyUrl() would give. */
-    fun proxyLiveUrl(originalUrl: String, userAgent: String?): String {
+    fun proxyLiveUrl(liveUrl: String, userAgent: String?): String {
+        val originalUrl = com.iptvapp.data.roost.ServerRoutes.resolve(liveUrl)
         if (!guard.allowCastSource(originalUrl)) return proxyUrl(originalUrl)
         val (id, path) = guard.registerLive() ?: return originalUrl
         val session = LiveHlsSession(id, originalUrl, userAgent, client, { lastUpstreamStatus = it }) { n -> baseUrl + guard.segmentPath(id, n) }

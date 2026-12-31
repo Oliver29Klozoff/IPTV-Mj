@@ -261,6 +261,12 @@
             android:windowSoftInputMode="stateHidden|adjustResize" />
 
         <activity
+            android:name=".ui.roost.ConnectRoostActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
             android:name=".ui.favorites.MoveFavoritesActivity"
             android:exported="false"
             android:screenOrientation="unspecified"

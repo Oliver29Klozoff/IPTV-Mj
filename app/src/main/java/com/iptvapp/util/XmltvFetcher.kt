@@ -77,7 +77,7 @@ object XmltvFetcher {
     /** Returns (channels, programs). Empty pair on any network/parse error — never throws. */
     fun fetch(url: String): Pair<List<XmltvChannel>, List<XmltvProgram>> {
         return try {
-            val conn = URL(url).openConnection() as HttpURLConnection
+            val conn = URL(com.iptvapp.data.roost.ServerRoutes.resolve(url)).openConnection() as HttpURLConnection
             conn.connectTimeout = 15_000
             conn.readTimeout    = 90_000
             conn.instanceFollowRedirects = true

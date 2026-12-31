@@ -99,6 +99,15 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         }
     }
 
+    private val roostLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val d = result.data?.takeIf { result.resultCode == RESULT_OK } ?: return@registerForActivityResult
+        // Checked there already; signing in from here loads the channels and finishes setup as usual.
+        fillForm(d.getStringExtra(com.iptvapp.ui.roost.ConnectRoostActivity.HOME).orEmpty(), d.getStringExtra(com.iptvapp.ui.roost.ConnectRoostActivity.USERNAME).orEmpty(),
+            d.getStringExtra(com.iptvapp.ui.roost.ConnectRoostActivity.PASSWORD).orEmpty())
+        if (binding.etNickname.text.isNullOrBlank()) binding.etNickname.setText("Roost")
+        attemptLogin()
+    }
+
     private val qrScanLauncher = registerForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@registerForActivityResult
         if (!applyShareCode(text)) {
@@ -271,6 +280,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         // No camera (most TVs): nothing to scan with.
         binding.btnScanQr.visibility = if (hasCamera) View.VISIBLE else View.GONE
         if (hasCamera) binding.btnScanQr.text = twoLine(getString(R.string.login_scan_qr), getString(R.string.login_option_scan_desc))
+        binding.btnConnectRoost.text = twoLine(getString(R.string.login_option_roost), getString(R.string.login_option_roost_desc))
         binding.btnImportM3u.text = twoLine(getString(R.string.login_option_m3u_url), getString(R.string.login_option_m3u_url_desc))
         binding.btnImportM3uFile.text = twoLine(getString(R.string.login_option_m3u_file), getString(R.string.login_option_m3u_file_desc))
         binding.btnRestoreFromBackup.text = twoLine(getString(R.string.login_option_backup), getString(R.string.login_option_backup_desc))
@@ -299,8 +309,9 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         binding.btnOtherOptions.setOnClickListener {
             val open = binding.panelOptions.visibility != View.VISIBLE
             setOptionsOpen(open)
-            if (open) firstVisible(binding.btnPhoneSetupOption, binding.btnImportM3u)?.requestFocus()
+            if (open) firstVisible(binding.btnPhoneSetupOption, binding.btnConnectRoost)?.requestFocus()
         }
+        binding.btnConnectRoost.setOnClickListener { roostLauncher.launch(com.iptvapp.ui.roost.ConnectRoostActivity.intent(this, forLogin = true)) }
         binding.btnImportM3u.setOnClickListener { showM3uUrlDialog() }
         binding.btnImportM3uFile.setOnClickListener { com.iptvapp.util.FilePicker.open(this, m3uFileLauncher, arrayOf("*/*", "text/*", "audio/x-mpegurl"), "Use the playlist's web address instead.") }
         binding.btnRestoreFromBackup.setOnClickListener { com.iptvapp.util.FilePicker.open(this, restoreFromBackupLauncher, arrayOf("*/*")) }
@@ -411,7 +422,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         }
         val buttons = listOf(
             binding.btnLoginFromPhone, binding.btnEnterDetails, binding.btnScanQr, binding.btnOtherOptions,
-            binding.btnPhoneSetupOption, binding.btnImportM3u, binding.btnImportM3uFile, binding.btnRestoreFromBackup, binding.btnReceiveCast,
+            binding.btnPhoneSetupOption, binding.btnConnectRoost, binding.btnImportM3u, binding.btnImportM3uFile, binding.btnRestoreFromBackup, binding.btnReceiveCast,
             binding.btnHelp, binding.btnCopySetup, binding.btnPasteDetails, binding.btnAdvanced, binding.btnLogin, binding.btnFormBack,
             binding.btnWatchLive, binding.btnGoHome, binding.btnStartTour, binding.btnUseEasyMode, binding.btnUseDifferent, binding.btnProgressCancel,
         )
