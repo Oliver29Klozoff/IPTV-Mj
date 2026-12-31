@@ -108,11 +108,11 @@ class PersonalizeStudioTest {
     }
 
     @Test
-    fun settingsHasSevenPanelsWithTheStudioCardFirst() {
+    fun settingsHasEightPanelsWithTheStudioCardFirst() {
         val b = ActivitySettingsBinding.inflate(activity().layoutInflater)
         val panels = listOf(b.sectionPersonalize, b.sectionPlayback, b.sectionProviders, b.sectionDevices, b.sectionBackup,
-            b.sectionHelpDiag, b.sectionAdvanced)
-        // Exactly these seven share the panel frame (v8.59 added Help & Diagnostics and Advanced).
+            b.sectionHelpDiag, b.sectionAdvanced, b.sectionRoost)
+        // Exactly these eight share the panel frame (v8.79 added Roost).
         assertEquals(panels.toSet<View>(), (0 until (b.sectionPersonalize.parent as ViewGroup).childCount)
             .map { (b.sectionPersonalize.parent as ViewGroup).getChildAt(it) }.toSet())
         assertEquals(View.VISIBLE, b.sectionPersonalize.visibility)

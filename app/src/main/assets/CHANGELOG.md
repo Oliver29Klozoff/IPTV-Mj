@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.79
+
+- **A Roost tab in Settings.** Everything for a Roost server is now in one place, next to Channels & Guide: its addresses, connecting or changing them, checking the connection, and refreshing its channels and groups.
+- Connect to Roost moved there from Channels & Guide, and "Load movies and series one group at a time" moved there from the Connect to Roost screen. Your choices are kept.
+- Headings for Roost's providers and Move favorites to Roost are there too. The headings switch is the same one as Groups in provider order in Personalization.
+
 ## v8.78
 
 - **Movies and series from Roost load one group at a time.** Roost joins all your providers, which can be over a million titles: too many for a TV box. MKTV now lists the groups and loads a group's titles when you open it. In Movies and Series, choose Groups to pick one. Favorites and your place in a title are kept.
