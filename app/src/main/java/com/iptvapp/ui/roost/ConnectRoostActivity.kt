@@ -115,7 +115,6 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
     private lateinit var binding: ActivityConnectRoostBinding
     private val vm: ConnectRoostViewModel by viewModels()
     private var dialog: AlertDialog? = null
-    @Inject lateinit var prefs: com.iptvapp.data.local.PreferencesManager
     private val forLogin get() = intent.getBooleanExtra(FOR_LOGIN, false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,8 +128,6 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
             binding.etPassword.transformationMethod = if (on) null else android.text.method.PasswordTransformationMethod.getInstance()
             binding.etPassword.setSelection(binding.etPassword.text.length)
         }
-        binding.cbByGroup.isChecked = prefs.roostByGroup
-        binding.cbByGroup.setOnCheckedChangeListener { _, on -> prefs.roostByGroup = on }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { vm.state.collect(::show) } }
     }
 

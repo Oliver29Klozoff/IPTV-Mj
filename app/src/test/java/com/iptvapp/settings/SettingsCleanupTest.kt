@@ -93,15 +93,15 @@ class SettingsCleanupTest {
         "Android TV Home Integration", "Feature Tour",
     )
 
-    @Test fun eightDestinationsInTabOrderAndEachTabOpensItsPanel() {
+    @Test fun nineDestinationsInTabOrderAndEachTabOpensItsPanel() {
         val a = open()
-        val tabs = listOf(R.id.headerPersonalize, R.id.headerPlayback, R.id.headerProviders, R.id.headerRecordings,
+        val tabs = listOf(R.id.headerPersonalize, R.id.headerPlayback, R.id.headerProviders, R.id.headerRoost, R.id.headerRecordings,
             R.id.headerDevices, R.id.headerBackup, R.id.headerHelpDiag, R.id.headerAdvanced)
         assertEquals(
-            listOf("Personalization", "Playback & Performance", "Channels & Guide", "Recordings", "Devices & Family",
+            listOf("Personalization", "Playback & Performance", "Channels & Guide", "Roost", "Recordings", "Devices & Family",
                 "Backup & Updates", "Help & Diagnostics", "Advanced"),
             tabs.map { a.findViewById<TextView>(it).text.toString() })
-        val panels = listOf(R.id.sectionPersonalize, R.id.sectionPlayback, R.id.sectionProviders, R.id.sectionDevices,
+        val panels = listOf(R.id.sectionPersonalize, R.id.sectionPlayback, R.id.sectionProviders, R.id.sectionRoost, R.id.sectionDevices,
             R.id.sectionBackup, R.id.sectionHelpDiag, R.id.sectionAdvanced)
         val panelTabs = tabs - R.id.headerRecordings
         panelTabs.forEachIndexed { i, tab ->
@@ -120,7 +120,7 @@ class SettingsCleanupTest {
         for (screen in listOf("w411dp-h891dp-port", "w891dp-h411dp-land", "w960dp-h540dp-land")) {
             org.robolectric.RuntimeEnvironment.setQualifiers(screen)
             val a = open()
-            for (tab in listOf(R.id.headerPersonalize, R.id.headerPlayback, R.id.headerProviders, R.id.headerDevices,
+            for (tab in listOf(R.id.headerPersonalize, R.id.headerPlayback, R.id.headerProviders, R.id.headerRoost, R.id.headerDevices,
                 R.id.headerBackup, R.id.headerHelpDiag, R.id.headerAdvanced)) {
                 a.findViewById<View>(tab).performClick()
                 idle()
@@ -160,6 +160,7 @@ class SettingsCleanupTest {
             R.id.rgFormat to 6, R.id.rgPlayer to 6, R.id.cbDohEnabled to 6, R.id.switchTunneledPlayback to 6,
             R.id.switchDv7Fallback to 6, R.id.switchAudioPassthroughFallback to 6, R.id.switchSeekPreviewOneStream to 6,
             R.id.btnLanExport to 6, R.id.switchSilentSelfUpdate to 6,
+            R.id.btnConnectRoost to 7, R.id.cbRoostByGroup to 7, R.id.cbRoostHeadings to 7,
         )
         for ((id, panel) in expect) assertEquals(a.resources.getResourceEntryName(id), panel, a.panelIndexForTest(id))
         // Provider health and the weather map sit together.

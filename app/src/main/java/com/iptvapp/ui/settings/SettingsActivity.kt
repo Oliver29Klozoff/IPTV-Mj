@@ -92,15 +92,17 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
     private var isLoadingSettings = false
     private var currentPanelIndex = 0
 
-    // The seven panels, in tab order (Recordings, between Channels & Guide and Devices & Family,
-    // opens its own screen). Indexes 0–4 are unchanged since v8.58 (EXTRA_OPEN_PANEL callers).
+    // The eight panels, in tab order but for Roost, whose tab follows Channels & Guide (Recordings, before
+    // Devices & Family, opens its own screen). Indexes 0–4 are unchanged since v8.58 (EXTRA_OPEN_PANEL callers).
     private val panelViews get() = listOf(
         binding.sectionPersonalize, binding.sectionPlayback, binding.sectionProviders,
-        binding.sectionDevices, binding.sectionBackup, binding.sectionHelpDiag, binding.sectionAdvanced
+        binding.sectionDevices, binding.sectionBackup, binding.sectionHelpDiag, binding.sectionAdvanced,
+        binding.sectionRoost
     )
     private val navButtonViews get() = listOf(
         binding.headerPersonalize, binding.headerPlayback, binding.headerProviders,
-        binding.headerDevices, binding.headerBackup, binding.headerHelpDiag, binding.headerAdvanced
+        binding.headerDevices, binding.headerBackup, binding.headerHelpDiag, binding.headerAdvanced,
+        binding.headerRoost
     )
 
     // Explains what each control in the currently-open section actually does, in tab order
@@ -209,7 +211,20 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             + "connection; some providers drop the movie for it.\n\n"
             + "LAN export: download MKTV data to another device on your network by QR code.\n\n"
             + "Silent self-update (Android 12+): skips the install confirmation when Android allows "
-            + "it. Off by default, since it bypasses a normal Android prompt."
+            + "it. Off by default, since it bypasses a normal Android prompt.",
+        // 7: Roost
+        "Roost is a program on a computer in your home that joins all your providers into one.\n\n"
+            + "Connect to Roost: its address at home, one for away if you have it, and your username and "
+            + "password from Roost. MKTV uses whichever address works where you are.\n\n"
+            + "Check connection tries the addresses you saved. Refresh gets Roost's channels again, and its "
+            + "movie and series groups while they load one group at a time.\n\n"
+            + "One group at a time: Roost can list over a million titles. On, a group's titles load when you "
+            + "open it, and search finds titles in groups you've opened on this device. Off, everything is "
+            + "downloaded.\n\n"
+            + "Headings: turn on provider names in Roost to see them here instead of Provider 1, Provider 2. "
+            + "After a change in Roost, refresh.\n\n"
+            + "Move favorites: moves your favorite channels to Roost with their folders and order. You can "
+            + "undo it before leaving the screen."
     )
 
     // ─── Search ─────────────────────────────────────────────────────────────
@@ -297,6 +312,12 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             e("Freeze recovery: switch to a backup copy", R.id.switchAutoBackupStream,
                 "Use the Most Reliable Copy", "Switch to Backup Stream on Freeze", "Automatic Backup Feed", "Backup stream"),
             e("Verified-group backup (Smart Channels)", R.id.rowSmartBackup, "Automatic Backup"),
+            // Roost
+            e("Load Roost movies and series one group at a time", R.id.cbRoostByGroup, "Whole library"),
+            e("Headings for Roost's providers", R.id.cbRoostHeadings),
+            e("Check Roost connection", R.id.btnRoostCheck),
+            e("Refresh Roost channels and groups", R.id.btnRoostRefresh),
+            e("Move Favorites to Roost", R.id.rowRoostMoveFavorites),
             // Devices & Family
             e("Family Support (get help / help someone)", R.id.rowFamilySupport, "Device Center (trusted devices, health, help requests)"),
             e("Move & sync between devices (which one do I need?)", R.id.rowDeviceTransferGuide, "Transfer"),
@@ -725,14 +746,20 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             lifecycleScope.launch { prefs.setEnglishOnlyMovies(isChecked) }
         }
 
-        binding.cbProviderGroupOrder.setOnCheckedChangeListener { _, isChecked ->
-            if (isLoadingSettings) return@setOnCheckedChangeListener
+        // One setting with a switch in two places: here and under Roost.
+        fun groupOrderSwitch(it: android.widget.CompoundButton, other: android.widget.CompoundButton) = it.setOnCheckedChangeListener { _, isChecked ->
+            // The other one follows; it finds this one already there, so this is saved once.
+            if (isLoadingSettings || other.isChecked == isChecked) return@setOnCheckedChangeListener
+            other.isChecked = isChecked
             lifecycleScope.launch {
                 prefs.setProviderGroupOrder(isChecked)
                 if (isChecked && !repository.loadGroupOrder())
                     Toast.makeText(this@SettingsActivity, "A provider didn't answer. Its groups stay A to Z until its next refresh.", Toast.LENGTH_LONG).show()
             }
         }
+        groupOrderSwitch(binding.cbProviderGroupOrder, binding.cbRoostHeadings)
+        groupOrderSwitch(binding.cbRoostHeadings, binding.cbProviderGroupOrder)
+        setupRoost()
 
         // Every phone-vs-TV routing decision (Splash's home-screen pick, Settings' own class
         // pick, PlayerActivity's fullscreen-return target, the Feature Tour) reads
@@ -958,6 +985,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 panel.visibility = if (i == index) View.VISIBLE else View.GONE
             }
             navButtonViews.forEachIndexed { i, btn -> styleNavTab(btn, active = i == index) }
+            // Its provider may have been edited in another tab.
+            if (panelViews[index] === binding.sectionRoost) lifecycleScope.launch { renderRoost() }
         }
         navButtonViews.forEachIndexed { i, btn -> btn.setOnClickListener { selectPanel(i) } }
         binding.headerRecordings.setOnClickListener {
@@ -3327,6 +3356,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 binding.cbUsaOnlyChannels.isChecked = prefs.usaOnlyChannels.first()
                 binding.cbEnglishOnlyMovies.isChecked = prefs.englishOnlyMovies.first()
                 binding.cbProviderGroupOrder.isChecked = prefs.providerGroupOrder.first()
+                binding.cbRoostHeadings.isChecked = binding.cbProviderGroupOrder.isChecked
                 binding.switchForceTvMode.isChecked = isForceTvModeEnabled()
                 binding.switchSilentSelfUpdate.isChecked = prefs.silentSelfUpdateEnabled.first()
                 binding.cbShowMovies.isChecked = prefs.showMovies.first()
@@ -3508,6 +3538,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             val isNew = d.getBooleanExtra(com.iptvapp.ui.roost.ConnectRoostActivity.IS_NEW, false)
             Toast.makeText(this@SettingsActivity, if (isNew) "$name added. Downloading its channels…" else "$name saved. Checking its channels…", Toast.LENGTH_LONG).show()
             updateServerList()
+            renderRoost()
             if (index == -1) reloadListsInBackground(d.getBooleanExtra(com.iptvapp.ui.roost.ConnectRoostActivity.RELOAD_MAIN, false))
             else loadAddedProviderInBackground(index, name)
         }
@@ -3520,8 +3551,94 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             updateServerList()
         }
         binding.btnAddServer.setOnClickListener { showAddSourceTypeDialog() }
-        binding.btnConnectRoost.setOnClickListener { roostLauncher.launch(com.iptvapp.ui.roost.ConnectRoostActivity.intent(this)) }
         binding.btnShareLogin.setOnClickListener { showShareLoginDialog() }
+    }
+
+    // ─── Roost ──────────────────────────────────────────────────────────────
+    @Inject lateinit var roostConnector: com.iptvapp.data.roost.RoostConnector
+
+    private fun setupRoost() {
+        binding.btnConnectRoost.setOnClickListener { roostLauncher.launch(com.iptvapp.ui.roost.ConnectRoostActivity.intent(this)) }
+        binding.rowRoostMoveFavorites.setOnClickListener { startActivity(com.iptvapp.ui.favorites.MoveFavoritesActivity.intent(this)) }
+        binding.cbRoostByGroup.isChecked = prefs.roostByGroup
+        binding.cbRoostByGroup.setOnCheckedChangeListener { _, on -> prefs.roostByGroup = on }
+        hideWhileEmpty(binding.tvRoostResult)
+        binding.btnRoostCheck.setOnClickListener { withRoost("Checking…", ::checkRoost) }
+        binding.btnRoostRefresh.setOnClickListener { withRoost("Refreshing…") { refreshRoost(it).also { updateServerList() } } }
+        lifecycleScope.launch { renderRoost() }
+    }
+
+    /** Runs one of the tab's two buttons on the Roost saved here, and says under them how it went. */
+    private fun withRoost(busy: String, work: suspend (com.iptvapp.data.roost.RoostConnector.Existing) -> String) {
+        val buttons = listOf(binding.btnRoostCheck, binding.btnRoostRefresh)
+        buttons.forEach { it.isEnabled = false }
+        binding.tvRoostResult.text = busy
+        lifecycleScope.launch {
+            binding.tvRoostResult.text = try {
+                roostConnector.existing()?.let { work(it) } ?: "Connect to Roost first."
+            } catch (e: Exception) {
+                com.iptvapp.util.rethrowIfCancelled(e)
+                // Never its message: that can hold the address with the login.
+                android.util.Log.w("RoostSettings", "failed: ${e.javaClass.simpleName}")
+                "That didn't work. Try again."
+            } finally {
+                buttons.forEach { it.isEnabled = true }
+            }
+            renderRoost()
+        }
+    }
+
+    private suspend fun checkRoost(roost: com.iptvapp.data.roost.RoostConnector.Existing): String {
+        // With one address, that one may be the one for away: asked as any provider is.
+        if (roost.away.isBlank()) return repository.testProviderConnection(roost.home, roost.username, roost.password)
+            .let { if (it.reachable) "✓ Connected (${it.responseMs} ms)" else "✗ Failed: ${it.error}" }
+        val t = roostConnector.test(roost.home, roost.away, roost.username, roost.password)
+        return "At home: ${com.iptvapp.ui.roost.ConnectRoostViewModel.words(t.home.answer, atHome = true)}\n" +
+            "Away: ${t.away?.let { com.iptvapp.ui.roost.ConnectRoostViewModel.words(it.answer, atHome = false) }}"
+    }
+
+    private suspend fun refreshRoost(roost: com.iptvapp.data.roost.RoostConnector.Existing): String {
+        val i = roost.index
+        val channels = if (i == -1) refreshMainChannels() else refreshExtraChannels(i)
+        // Only their groups: a whole library is downloaded where Movies and Series are refreshed.
+        if (!prefs.loadsByGroup(com.iptvapp.data.local.ServerCredentials(roost.home, roost.username, roost.password, true))) return channels
+        val ok = if (i == -1) listOf(repository.fetchVodCategories(), repository.fetchSeriesCategories()).all { it is com.iptvapp.util.Resource.Success }
+            else (repository.refreshMergedVod(i) + repository.refreshMergedSeries(i)).isEmpty()
+        return channels + if (ok) "\nMovie and series groups refreshed" else "\nIts movie and series groups didn't load. Try again."
+    }
+
+    private suspend fun renderRoost() {
+        val roost = roostConnector.existing()
+        val nick = roost?.takeIf { it.index >= 0 }?.let { prefs.getExtraServersWithNick().getOrNull(it.index)?.getOrNull(3) }?.ifBlank { null }
+        binding.tvRoostName.text = when {
+            roost == null -> "Not connected"
+            roost.index == -1 -> "Your main provider"
+            else -> nick ?: "Provider ${roost.index + 2}"
+        }
+        binding.tvRoostHome.text = when {
+            roost == null -> "Roost joins all your providers on a computer in your home. Connect once, and MKTV uses it at home and away."
+            roost.away.isBlank() -> "Address: ${roost.home}"
+            else -> "At home: ${roost.home}"
+        }
+        binding.tvRoostAway.text = if (roost?.away.isNullOrBlank()) "Away: no second address saved" else "Away: ${roost?.away}"
+        val here = if (roost == null) View.GONE else View.VISIBLE
+        listOf(binding.tvRoostAway, binding.btnRoostCheck, binding.btnRoostRefresh, binding.rowRoostMoveFavorites.parent.parent as View).forEach { it.visibility = here }
+        binding.btnConnectRoost.text = if (roost == null) "Connect to Roost" else "Change addresses or login"
+    }
+
+    private suspend fun refreshExtraChannels(index: Int): String {
+        val errors = repository.refreshMergedChannels(index)
+        // This call went straight to the repository, bypassing
+        // HomeViewModel.refreshMergedChannels() entirely — which was the only
+        // place stamping lastMergedChannelsRefresh, so a refresh triggered from
+        // here never used to count toward that timestamp at all. Stamped here
+        // too now, same as HomeViewModel does: unconditionally, attempt or not,
+        // since that's this field's existing meaning everywhere else it's
+        // read (see PreferencesManager.lastMergedChannelsRefresh's callers) —
+        // not changing that meaning here, just making this entry point
+        // contribute to it like the other one already does.
+        prefs.setLastMergedChannelsRefresh(System.currentTimeMillis())
+        return errors[index]?.let { err -> "Failed: $err" } ?: "Channels refreshed"
     }
 
     /**
@@ -4072,20 +4189,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 // refreshMergedChannels() intentionally skips them (see its own kdoc) — there's
                 // no Xtream API to re-fetch from, and showing a button that always silently does
                 // nothing is worse than not showing it.
-                if (!isM3u) refreshAndTest(row, url, user, server[2]) {
-                    val errors = repository.refreshMergedChannels(i)
-                    // This call went straight to the repository, bypassing
-                    // HomeViewModel.refreshMergedChannels() entirely — which was the only
-                    // place stamping lastMergedChannelsRefresh, so a refresh triggered from
-                    // here never used to count toward that timestamp at all. Stamped here
-                    // too now, same as HomeViewModel does: unconditionally, attempt or not,
-                    // since that's this field's existing meaning everywhere else it's
-                    // read (see PreferencesManager.lastMergedChannelsRefresh's callers) —
-                    // not changing that meaning here, just making this entry point
-                    // contribute to it like the other one already does.
-                    prefs.setLastMergedChannelsRefresh(System.currentTimeMillis())
-                    errors[i]?.let { err -> "Failed: $err" } ?: "Channels refreshed"
-                }
+                if (!isM3u) refreshAndTest(row, url, user, server[2]) { refreshExtraChannels(i) }
                 cards.add(rank(active = activeIndex == i, enabled = enabled) to row)
             }
             ll.removeAllViews()

@@ -1251,7 +1251,7 @@ class PreferencesManager @Inject constructor(
         context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind) + ":names", null)
             ?.split("\n")?.associate { it.substringBefore('\t') to it.substringAfter('\t', "") }.orEmpty()
 
-    /** Settings, Connect to Roost: movies and series from Roost load when their group is opened. This device's own choice. */
+    /** Settings, Roost: movies and series from Roost load when their group is opened. This device's own choice. */
     var roostByGroup: Boolean
         get() = context.getSharedPreferences("roost_library", 0).getBoolean("by_group", true)
         set(value) {
