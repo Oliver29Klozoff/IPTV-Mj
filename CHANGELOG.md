@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.76
+
+- **Connect to Roost.** Set up your own Roost server once, with an address at home and one for when you're away. MKTV uses the home address when Roost answers there and the away address everywhere else, and switches by itself when you leave or come back. It's in **Settings**, under **Channels & Guide**, and on the login screen under **Other setup options**.
+- If Roost is already in MKTV, the screen fills in what it knows, so you only add the away address. Your favorites, folders and history stay. The away address is optional.
+- Away from home, Roost can leave out some channels, such as an antenna's. MKTV then keeps the lists it has, so those channels don't lose their place in Favorites, and refreshes them when you're home again.
+- **Hidden channels stay hidden.** Channels you hid on an extra provider came back each time its channels were refreshed.
+
 ## v8.75
 
 - **Move favorites to another provider.** New in **Settings**, under **Channels & Guide**. MKTV looks up your favorite channels on the provider you choose, such as a Roost server that joins your old ones, and moves them there with their folders and order. It asks about any it isn't sure of, and you can search for one yourself.

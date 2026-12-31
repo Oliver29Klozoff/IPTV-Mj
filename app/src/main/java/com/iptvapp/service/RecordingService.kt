@@ -522,7 +522,7 @@ class RecordingService : Service() {
             // re-hitting the original URL, getting the same 301, forever, until this whole
             // recording eventually gets killed by the foreground-service timeout with zero
             // bytes written. Resolve redirects manually, up to a small hop cap.
-            var resolvedUrl = streamUrl
+            var resolvedUrl = com.iptvapp.data.roost.ServerRoutes.resolve(streamUrl)
             var conn: HttpURLConnection? = null
             try {
                 var hops = 0
@@ -655,7 +655,7 @@ class RecordingService : Service() {
     }
 
     private fun fetchText(url: String, capture: Capture): String {
-        val conn = capture.open(URL(url).openConnection() as HttpURLConnection)
+        val conn = capture.open(URL(com.iptvapp.data.roost.ServerRoutes.resolve(url)).openConnection() as HttpURLConnection)
         return try {
             conn.instanceFollowRedirects = true
             conn.connectTimeout = 10_000
@@ -673,7 +673,7 @@ class RecordingService : Service() {
     }
 
     private fun downloadSegment(url: String, output: OutputStream, deadline: Long = 0L, capture: Capture): Long {
-        val conn = capture.open(URL(url).openConnection() as HttpURLConnection)
+        val conn = capture.open(URL(com.iptvapp.data.roost.ServerRoutes.resolve(url)).openConnection() as HttpURLConnection)
         var written = 0L
 
         try {

@@ -1871,6 +1871,15 @@
                         android:layout_marginEnd="@dimen/rack_inset"
                         android:text="Add provider"
                         app:icon="@drawable/ic_settings_plus" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnConnectRoost"
+                        style="@style/Rack.Button.Outline"
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="@dimen/rack_inset"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginEnd="@dimen/rack_inset"
+                        android:text="Connect to Roost" />
                     <!-- A QR of this device's main login, for the login screen's "Scan a login QR" on
                          another phone or tablet in the house (LoginShareCode). -->
                     <com.google.android.material.button.MaterialButton

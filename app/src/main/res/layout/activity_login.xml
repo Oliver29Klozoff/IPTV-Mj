@@ -127,6 +127,10 @@
                             android:visibility="gone" />
 
                         <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnConnectRoost"
+                            style="@style/LoginOptionButton" />
+
+                        <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnImportM3u"
                             style="@style/LoginOptionButton" />
 

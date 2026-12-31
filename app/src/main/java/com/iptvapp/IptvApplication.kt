@@ -55,6 +55,8 @@ class IptvApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // The home and away addresses of a Roost server, before anything connects.
+        com.iptvapp.data.roost.ServerRoutes.install(this)
         // Playback handoff between paired devices; listens only once a TV is paired (phones).
         com.iptvapp.handoff.Handoff.init(this)
         // Counts MKTV screens on show from the start, for the car box pairing listener.

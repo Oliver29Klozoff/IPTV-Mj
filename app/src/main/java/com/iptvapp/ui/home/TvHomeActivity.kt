@@ -1387,7 +1387,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         preWarmJob = lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val url = viewModel.getLiveStreamUrl(channel.streamId)
-                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                val conn = java.net.URL(com.iptvapp.data.roost.ServerRoutes.resolve(url)).openConnection() as java.net.HttpURLConnection
                 conn.requestMethod = "HEAD"
                 conn.connectTimeout = 3000
                 conn.readTimeout = 2000

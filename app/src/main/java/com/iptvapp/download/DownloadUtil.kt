@@ -54,7 +54,10 @@ object DownloadUtil {
     @Synchronized
     fun getDownloadManager(context: Context): DownloadManager {
         return downloadManager ?: run {
-            val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            // The address is chosen as it connects: the download itself keeps the one it was saved with.
+            val httpDataSourceFactory = androidx.media3.datasource.ResolvingDataSource.Factory(DefaultHttpDataSource.Factory()) { spec ->
+                spec.withUri(android.net.Uri.parse(com.iptvapp.data.roost.ServerRoutes.resolve(spec.uri.toString())))
+            }
             DownloadManager(
                 context,
                 StandaloneDatabaseProvider(context),

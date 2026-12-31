@@ -248,10 +248,10 @@ class CastRelayManager @Inject constructor() {
         // — but it IS more credential-bearing material on that device, which is why the pack is
         // opt-in per cast rather than always sent.
         val box = try {
-            val payload = JSONObject().put("url", rawUrl).put("title", title)
+            val payload = JSONObject().put("url", com.iptvapp.data.roost.ServerRoutes.resolve(rawUrl)).put("title", title)
             if (channels.isNotEmpty()) {
                 val arr = org.json.JSONArray()
-                channels.forEach { arr.put(encodeChannel(it)) }
+                channels.forEach { arr.put(encodeChannel(it.copy(url = com.iptvapp.data.roost.ServerRoutes.resolve(it.url)))) }
                 payload.put("channels", arr)
             }
             CastBox.seal(key, payload.toString())

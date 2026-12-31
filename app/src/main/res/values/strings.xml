@@ -249,6 +249,8 @@
     <string name="login_scan_qr">Scan a login QR code from another MKTV device</string>
     <string name="login_other_options">Other setup options</string>
     <string name="login_other_options_open">Hide other setup options</string>
+    <string name="login_option_roost">Connect to a Roost server</string>
+    <string name="login_option_roost_desc">Your own server at home, with a second address for when you\'re away</string>
     <string name="login_option_m3u_url">Add a playlist link (M3U)</string>
     <string name="login_option_m3u_url_desc">If your provider sent one web link instead of a username and password</string>
     <string name="login_option_m3u_file">Open a playlist file</string>

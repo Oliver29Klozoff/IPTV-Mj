@@ -4990,7 +4990,9 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
             // player-fallback path, or a merged/secondary-provider channel) — repository lookups
             // by streamId would resolve against the wrong (primary) server's credentials in that
             // case, so fall back to the already-resolved streamUrl instead.
-            val directUrl = if (!isVod && streamId != -1) repository.getLiveStreamUrlForCast(streamId) else streamUrl
+            val savedUrl = if (!isVod && streamId != -1) repository.getLiveStreamUrlForCast(streamId) else streamUrl
+            // Asked off the main thread: finding out whether this is home can take a moment.
+            val directUrl = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.iptvapp.data.roost.ServerRoutes.resolve(savedUrl) }
 
             // Start local CORS proxy — Chromecast Default Media Receiver runs in a browser
             // context and enforces CORS; most IPTV servers don't send CORS headers.

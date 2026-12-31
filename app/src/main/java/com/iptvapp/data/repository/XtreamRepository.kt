@@ -352,6 +352,7 @@ class XtreamRepository @Inject constructor(
         stopProviderEditReload()
         val old = creds()
         val otherAccount = user != old.username
+        com.iptvapp.data.roost.ServerRoutes.moved(old.serverUrl, url, stillUsed = prefs.getExtraServersWithNick().any { com.iptvapp.data.roost.ServerRoutes.sameServer(it[0], old.serverUrl) })
         if (otherAccount) {
             clearPrimaryProviderData { prefs.saveCredentials(url, user, pass) }
             clearMergedProviderData(-1)
@@ -371,6 +372,7 @@ class XtreamRepository @Inject constructor(
         val old = servers.getOrNull(index) ?: return
         servers[index] = listOf(url, user, pass, nick, epgUrl) + old.drop(5)
         prefs.saveExtraServersWithNick(servers)
+        com.iptvapp.data.roost.ServerRoutes.moved(old[0], url, stillUsed = (servers.map { it[0] } + creds().serverUrl).any { com.iptvapp.data.roost.ServerRoutes.sameServer(it, old[0]) })
         if (user != old[1]) clearMergedProviderData(index)
         else watch.accountMoved(accountOf(old[0], old[1]), accountOf(url, user))
     }
@@ -427,6 +429,7 @@ class XtreamRepository @Inject constructor(
         val b = urlBuilder(); val c = creds()
         val identity = primaryGuideIdentity()
         return safeApiCall {
+            keepWhileAway(c.serverUrl, "groups") { db.categoryDao().countByType("live") }
             val response = api.getLiveCategories(b.apiUrl(), c.username, c.password)
             if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
             val list = response.body() ?: emptyList()
@@ -556,6 +559,7 @@ class XtreamRepository @Inject constructor(
         val usaOnly = prefs.usaOnlyChannels.first()
         return@run safeApiCall {
             val startMs = android.os.SystemClock.elapsedRealtime()
+            keepWhileAway(c.serverUrl, "channels") { db.channelDao().getCount() }
             val response = api.getLiveStreams(b.apiUrl(), c.username, c.password)
             if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
             val fetchedMs = android.os.SystemClock.elapsedRealtime()
@@ -685,7 +689,14 @@ class XtreamRepository @Inject constructor(
         }
     }
 
+    /** Away from home Roost leaves its own channels out of its lists, and a refresh drops what's missing, favorites too. */
+    private suspend fun keepWhileAway(serverUrl: String, what: String, stored: suspend () -> Int) {
+        if (stored() > 0 && withContext(Dispatchers.IO) { com.iptvapp.data.roost.ServerRoutes.listsAreShort(serverUrl) }) throw com.iptvapp.data.roost.AwayFromHome(what)
+    }
+
     suspend fun isChannelCacheStale(maxAgeMs: Long = 4 * 60 * 60 * 1000L): Boolean {
+        // Nothing is refreshed away from home (keepWhileAway); it's due as soon as you're back.
+        if (withContext(Dispatchers.IO) { com.iptvapp.data.roost.ServerRoutes.listsAreShort(creds().serverUrl) }) return false
         val lastFetch = prefs.lastChannelsFetchTime.first()
         // Downloaded under a different USA Only setting (or before it filtered at all): reload.
         if (prefs.listsUsaOnlyPrimary() != usaOnlyTag()) return true
@@ -1027,6 +1038,7 @@ class XtreamRepository @Inject constructor(
             // building their rows ran on the caller's thread — Main from the home screens.
             withContext(Dispatchers.Default) { safeApiCall {
                 val startMs = android.os.SystemClock.elapsedRealtime()
+                keepWhileAway(c.serverUrl, "movies") { db.vodDao().getCount() }
                 val response = api.getVodStreams(b.apiUrl(), c.username, c.password)
                 if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
                 // Null is a bad body, not an empty catalog.
@@ -1091,6 +1103,7 @@ class XtreamRepository @Inject constructor(
         val b = urlBuilder(); val c = creds()
         val outcome = primaryCatalog.runVodCategories { still ->
             safeApiCall {
+                keepWhileAway(c.serverUrl, "groups") { db.categoryDao().countByType("vod") }
                 val response = api.getVodCategories(b.apiUrl(), c.username, c.password)
                 if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
                 val list = response.body() ?: throw Exception("Empty response")
@@ -1595,6 +1608,7 @@ class XtreamRepository @Inject constructor(
             // Dispatchers.Default (v7.21) — same reason as fetchVodStreams.
             withContext(Dispatchers.Default) { safeApiCall {
                 val startMs = android.os.SystemClock.elapsedRealtime()
+                keepWhileAway(c.serverUrl, "series") { db.seriesDao().getCount() }
                 val response = api.getSeries(b.apiUrl(), c.username, c.password)
                 if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
                 val list = response.body() ?: throw Exception("Empty response")
@@ -1671,6 +1685,7 @@ class XtreamRepository @Inject constructor(
         val b = urlBuilder(); val c = creds()
         val outcome = primaryCatalog.runSeriesCategories { still ->
             safeApiCall {
+                keepWhileAway(c.serverUrl, "groups") { db.categoryDao().countByType("series") }
                 val response = api.getSeriesCategories(b.apiUrl(), c.username, c.password)
                 if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
                 val list = response.body() ?: throw Exception("Empty response")
@@ -2630,6 +2645,7 @@ class XtreamRepository @Inject constructor(
         // playlist URL of each; not the on/off flag or the type.
         val c = creds()
         val saved = listOf(c.serverUrl, c.username, c.password, prefs.serverNickname.first(), prefs.epgUrl.first()) +
+            com.iptvapp.data.roost.ServerRoutes.all().map { it.away } +
             prefs.getExtraServersWithNick().flatMap { s -> listOf(0, 1, 2, 3, 4, 7).map { s.getOrElse(it) { "" } } }
         return saved.flatMap { v -> listOf(v.trim()) + urlParts(v.trim()) }
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
@@ -2882,6 +2898,7 @@ class XtreamRepository @Inject constructor(
     ): Double? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         try {
             val client = okhttp3.OkHttpClient.Builder()
+                .addInterceptor(com.iptvapp.data.roost.ServerRoutes.interceptor)
                 .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout((maxDurationMs + 3000L), java.util.concurrent.TimeUnit.MILLISECONDS)
                 .build()
@@ -2937,11 +2954,11 @@ class XtreamRepository @Inject constructor(
         // real host to TCP/HTTP-test against (it would just report "Could not parse host").
         allConfiguredServers().filter { it.type != "m3u" }.map { server ->
             async(Dispatchers.IO) {
-                val uri = try { java.net.URI(server.serverUrl) } catch (_: Exception) {
+                val uri = try { java.net.URI(com.iptvapp.data.roost.ServerRoutes.resolve(server.serverUrl)) } catch (_: Exception) {
                     return@async ProviderSpeedTestResult(server.serverIndex, server.nickname, server.serverUrl, null, 0, null, "Invalid server URL")
                 }
                 val host = uri.host ?: return@async ProviderSpeedTestResult(server.serverIndex, server.nickname, server.serverUrl, null, 0, null, "Could not parse host")
-                val port = if (uri.port > 0) uri.port else 80
+                val port = if (uri.port > 0) uri.port else if (uri.scheme == "https") 443 else 80
 
                 val tcpTimes = mutableListOf<Long>()
                 repeat(3) {
@@ -3072,6 +3089,7 @@ class XtreamRepository @Inject constructor(
         val completedCount = java.util.concurrent.atomic.AtomicInteger(0)
         // Written by each provider's async block, which now run in parallel on Dispatchers.Default.
         val errors = java.util.Collections.synchronizedMap(mutableMapOf<Int, String>())
+        val keptAway = java.util.concurrent.atomic.AtomicBoolean(false)
         val results = mutableListOf<MergedChannelEntity>()
         // Wholesale re-fetch must not silently un-favorite/un-folder every merged channel —
         // same class of bug just fixed for the primary provider's ChannelEntity table.
@@ -3098,6 +3116,7 @@ class XtreamRepository @Inject constructor(
                         // (confirmed via a real device test: login succeeded through a VPN, only
                         // the channel-list fetch itself timed out), just not fast enough. Raised
                         // to give that case a real chance while still bounded.
+                        keepWhileAway(server.serverUrl, "channels") { mergedUserData.keys.count { it.first == server.serverIndex } }
                         kotlinx.coroutines.withTimeout(45_000) {
                         val builder = XtreamUrlBuilder(server.serverUrl, server.username, server.password)
                         // Categories are fetched too — a single provider can itself have tens
@@ -3116,7 +3135,7 @@ class XtreamRepository @Inject constructor(
                             customized = { s ->
                                 val u = mergedUserData[server.serverIndex to s.streamId]
                                 "${server.serverUrl}|${s.streamId}" in pendingMerged ||
-                                    u != null && (u.isFavorite || u.favoriteFolderId != null || u.manualGenre != null)
+                                    u != null && (u.isFavorite || u.isHidden || u.favoriteFolderId != null || u.manualGenre != null)
                             }
                         ) { categoryNames }
                         succeeded += server.serverIndex
@@ -3139,12 +3158,16 @@ class XtreamRepository @Inject constructor(
                                     epgChannelId = it.epgChannelId,
                                     manualGenre = prev?.manualGenre,
                                     favOrder = prev?.favOrder ?: 0,
+                                    isHidden = prev?.isHidden ?: false,
                                     tvArchive = it.tvArchive,
                                     tvArchiveDuration = it.tvArchiveDuration?.trim()?.toIntOrNull() ?: 0
                                 )
                             })
                         }
                         } // withTimeout
+                    } catch (e: com.iptvapp.data.roost.AwayFromHome) {
+                        // Not a failure, unless it was asked for by itself.
+                        if (targetServerIndex != null) errors[server.serverIndex] = e.message.orEmpty() else keptAway.set(true)
                     } catch (e: Exception) {
                         // This provider timing out is its failure; the whole refresh being cancelled is not.
                         com.iptvapp.util.rethrowIfCancelled(e)
@@ -3199,7 +3222,7 @@ class XtreamRepository @Inject constructor(
             applyPendingMergedRestoreData(servers)
         }
         // A full pass with every provider through: these lists match the setting they were fetched under.
-        if (targetServerIndex == null && errors.isEmpty()) prefs.setListsUsaOnlyMerged(if (usaOnly) "on" else "off")
+        if (targetServerIndex == null && errors.isEmpty() && !keptAway.get()) prefs.setListsUsaOnlyMerged(if (usaOnly) "on" else "off")
         errors
     } }
 
@@ -3455,6 +3478,7 @@ class XtreamRepository @Inject constructor(
                         // though the request was genuinely still in flight, not actually stuck.
                         kotlinx.coroutines.withTimeout(timeoutMs) {
                             val builder = XtreamUrlBuilder(server.serverUrl, server.username, server.password)
+                            keepWhileAway(server.serverUrl, "movies") { mergedUserData.keys.count { it.first == server.serverIndex } }
                             val catResponse = api.getVodCategories(builder.apiUrl(), server.username, server.password)
                         noteGroupOrder(server, "vod", catResponse)
                             val categoryNames = if (catResponse.isSuccessful) {
@@ -3487,6 +3511,8 @@ class XtreamRepository @Inject constructor(
                                 })
                             }
                         }
+                    } catch (e: com.iptvapp.data.roost.AwayFromHome) {
+                        if (targetServerIndex != null) errors[server.serverIndex] = e.message.orEmpty()
                     } catch (e: Exception) {
                         // This provider timing out is its failure; the whole refresh being cancelled is not.
                         com.iptvapp.util.rethrowIfCancelled(e)
@@ -3589,6 +3615,7 @@ class XtreamRepository @Inject constructor(
                         // real, still-in-flight requests rather than catching genuinely stuck ones.
                         kotlinx.coroutines.withTimeout(timeoutMs) {
                             val builder = XtreamUrlBuilder(server.serverUrl, server.username, server.password)
+                            keepWhileAway(server.serverUrl, "series") { mergedUserData.keys.count { it.first == server.serverIndex } }
                             val catResponse = api.getSeriesCategories(builder.apiUrl(), server.username, server.password)
                         noteGroupOrder(server, "series", catResponse)
                             val categoryNames = if (catResponse.isSuccessful) {
@@ -3620,6 +3647,8 @@ class XtreamRepository @Inject constructor(
                                 })
                             }
                         }
+                    } catch (e: com.iptvapp.data.roost.AwayFromHome) {
+                        if (targetServerIndex != null) errors[server.serverIndex] = e.message.orEmpty()
                     } catch (e: Exception) {
                         // This provider timing out is its failure; the whole refresh being cancelled is not.
                         com.iptvapp.util.rethrowIfCancelled(e)
