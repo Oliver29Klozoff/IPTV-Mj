@@ -1,7 +1,7 @@
 {
-  "versionCode": 714,
-  "versionName": "8.76",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.76/MKTV.apk",
-  "apkSha256": "2b6af5ca61e8b16ba29f4085b746d4d4d61d5d92eb3781a5f7bda4f6503c0a2c",
-  "changelog": "Connect to Roost: set up your own Roost server once, with an address at home and one for when you're away, and MKTV switches between them by itself. It's in Settings, under Channels & Guide, and on the login screen under Other setup options. Your favorites and folders stay. Also fixed: channels you hid on an extra provider no longer come back when its channels are refreshed."
+  "versionCode": 715,
+  "versionName": "8.77",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.77/MKTV.apk",
+  "apkSha256": "8a20e2d1799ff587faf9a8e7b96875a66e734a744b67adcb111a5a71f627cd91",
+  "changelog": "Frozen channels recover faster with Roost: when the picture freezes, MKTV tells your Roost server, and a virtual channel with another source is opened again from there at once. MKTV also tells Roost which formats each device can play. This works on your home network; with other providers nothing changes."
 }
