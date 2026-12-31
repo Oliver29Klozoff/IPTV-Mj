@@ -485,8 +485,203 @@ class XtreamRepository @Inject constructor(
         }
 
     private fun noteGroupOrder(server: ConfiguredServer, kind: String, response: retrofit2.Response<List<Category>>) {
-        if (response.isSuccessful) response.body()?.let { list -> prefs.saveGroupOrder(server.login(), kind, list) }
+        if (!response.isSuccessful) return
+        val list = response.body() ?: return
+        prefs.saveGroupOrder(server.login(), kind, list)
+        // The main provider's groups have a table; an extra one's are otherwise only known from its stored titles.
+        if (kind != "live" && server.serverIndex >= 0 && prefs.loadsByGroup(server.login())) prefs.saveGroupNames(server.login(), kind, list)
     }
+
+    // ── Movies and series from Roost, one group at a time ──
+    // Roost joins several providers: over a million titles, more than a TV box can hold or should
+    // download. Its groups are listed as always, and a group's titles load when it is opened.
+
+    /** When each group was last loaded (login, kind, group), while MKTV runs: opened again soon after, it isn't asked again. */
+    private val groupsLoaded = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Whether the main provider's movies and series load one group at a time. */
+    fun loadsByGroup(): Flow<Boolean> = combine(prefs.credentials.distinctUntilChanged(), prefs.groupOrderChanged) { c, _ -> prefs.loadsByGroup(c) }
+        .distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    /** Whether opening this group loads it: for a screen to say it's loading. */
+    suspend fun opensByGroup(serverIndex: Int): Boolean =
+        withContext(Dispatchers.IO) { allConfiguredServers().firstOrNull { it.serverIndex == serverIndex }?.let { it.type != "m3u" && prefs.loadsByGroup(it.login()) } == true }
+
+    /**
+     * Loads one group's movies ("vod") or shows ("series") from a server that loads by group. Does nothing for
+     * any other. What is stored is shown meanwhile, and stays when the server doesn't answer. Returns what to
+     * tell the viewer when the group couldn't be loaded and nothing of it is stored; null otherwise.
+     */
+    suspend fun openGroup(serverIndex: Int, kind: String, categoryId: String): String? = withContext(Dispatchers.Default) {
+        val server = allConfiguredServers().firstOrNull { it.serverIndex == serverIndex } ?: return@withContext null
+        if (server.type == "m3u" || !prefs.loadsByGroup(server.login())) return@withContext null
+        val movies = kind == "vod"
+        val stored = when {
+            serverIndex == -1 -> if (movies) db.vodDao().countInCategory(categoryId) else db.seriesDao().countInCategory(categoryId)
+            movies -> db.mergedVodDao().countInCategory(serverIndex, categoryId)
+            else -> db.mergedSeriesDao().countInCategory(serverIndex, categoryId)
+        }
+        val key = listOf(server.serverUrl, server.username, server.password, kind, categoryId).joinToString("\u0000")
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (stored > 0 && groupsLoaded[key]?.let { now - it < GROUP_FRESH_MS } == true) return@withContext null
+        try {
+            keepWhileAway(server.serverUrl, if (movies) "movies" else "series") { stored }
+            val url = XtreamUrlBuilder(server.serverUrl, server.username, server.password).apiUrl()
+            val done = if (movies) {
+                val list = titles(api.getVodStreams(url, server.username, server.password, categoryId = categoryId)).filter { it.categoryId == categoryId }
+                // An empty answer while titles are stored is a hiccup, as in a whole refresh.
+                list.isEmpty() || storeMovieGroup(server, categoryId, list)
+            } else {
+                val list = titles(api.getSeries(url, server.username, server.password, categoryId = categoryId)).filter { it.categoryId == categoryId }
+                list.isEmpty() || storeSeriesGroup(server, categoryId, list)
+            }
+            if (done) groupsLoaded[key] = now
+            null
+        } catch (_: com.iptvapp.data.roost.AwayFromHome) {
+            null
+        } catch (e: Exception) {
+            com.iptvapp.util.rethrowIfCancelled(e)
+            // Never the address: it holds the login.
+            android.util.Log.w("RoostGroup", "$kind group didn't load: ${e.javaClass.simpleName}")
+            if (stored > 0) null else (e as? com.iptvapp.data.api.CatalogTooBig)?.message ?: "Couldn't load this group. Check that Roost is running, then open it again."
+        }
+    }
+
+    private fun <T> titles(response: retrofit2.Response<List<T>>): List<T> {
+        if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
+        return response.body() ?: throw Exception("Empty response")
+    }
+
+    /** Whether [server] is still the provider at its place: a switch or a removal while a group loaded makes it write nothing. */
+    private suspend fun stillThere(server: ConfiguredServer): Boolean =
+        allConfiguredServers().any { it.serverIndex == server.serverIndex && it.serverUrl == server.serverUrl && it.username == server.username && it.password == server.password }
+
+    private suspend fun storeMovieGroup(server: ConfiguredServer, categoryId: String, list: List<VodStream>): Boolean {
+        if (server.serverIndex == -1) {
+            if (!primaryCatalog.replaceVodGroup(categoryId, list, { stillThere(server) }, { it.streamId }, ::movieRowOf)) return false
+            applyPendingPrimaryVodFavorites()
+        } else mergedVodRefreshMutex.withLock {
+            if (!stillThere(server)) return false
+            val name = prefs.groupNames(server.login(), "vod")[categoryId]?.ifBlank { null } ?: "Uncategorized"
+            for (chunk in list.chunked(500)) db.withTransaction {
+                val had = db.mergedVodDao().getUserDataByIds(server.serverIndex, chunk.map { it.streamId }).associateBy { it.streamId }
+                db.mergedVodDao().upsertAll(chunk.map { mergedMovieOf(server, it, name, had[it.streamId]) })
+            }
+            val keep = list.mapTo(HashSet()) { it.streamId }
+            db.mergedVodDao().idsInCategory(server.serverIndex, categoryId).filter { it !in keep }.chunked(500).forEach { db.mergedVodDao().deleteStaleByIds(server.serverIndex, it) }
+            applyPendingMergedVodRestoreData(listOf(server))
+        }
+        // Progress that came before its movie did.
+        watch.showWaiting()
+        return true
+    }
+
+    private suspend fun storeSeriesGroup(server: ConfiguredServer, categoryId: String, list: List<Series>): Boolean {
+        if (server.serverIndex == -1) {
+            if (!primaryCatalog.replaceSeriesGroup(categoryId, list, { stillThere(server) }, { it.seriesId }, ::seriesRowOf)) return false
+            applyPendingPrimarySeriesFavorites()
+            watch.showWaiting()
+        } else mergedSeriesRefreshMutex.withLock {
+            if (!stillThere(server)) return false
+            val name = prefs.groupNames(server.login(), "series")[categoryId]?.ifBlank { null } ?: "Uncategorized"
+            for (chunk in list.chunked(500)) db.withTransaction {
+                val had = db.mergedSeriesDao().getUserDataByIds(server.serverIndex, chunk.map { it.seriesId }).associateBy { it.seriesId }
+                db.mergedSeriesDao().upsertAll(chunk.map { mergedSeriesOf(server, it, name, had[it.seriesId]) })
+            }
+            val keep = list.mapTo(HashSet()) { it.seriesId }
+            db.mergedSeriesDao().idsInCategory(server.serverIndex, categoryId).filter { it !in keep }.chunked(500).forEach { db.mergedSeriesDao().deleteStaleByIds(server.serverIndex, it) }
+            applyPendingMergedSeriesRestoreData(listOf(server))
+        }
+        return true
+    }
+
+    private fun movieRowOf(item: VodStream, prev: com.iptvapp.data.local.dao.VodUserData?) = VodEntity(
+        streamId = item.streamId,
+        name = item.name,
+        streamIcon = item.streamIcon,
+        categoryId = item.categoryId,
+        rating = item.rating,
+        containerExtension = item.containerExtension,
+        added = item.added,
+        isFavorite = prev?.isFavorite ?: false,
+        watchedMs = prev?.watchedMs ?: 0L,
+        durationMs = prev?.durationMs ?: 0L,
+        dismissedFromContinueWatching = prev?.dismissedFromContinueWatching ?: false,
+        lastWatchedAt = prev?.lastWatchedAt ?: 0L
+    )
+
+    private fun seriesRowOf(item: Series, prev: com.iptvapp.data.local.dao.SeriesUserData?) = SeriesEntity(
+        seriesId = item.seriesId,
+        name = item.name,
+        cover = item.cover,
+        // Some providers return a corrupted/duplicated `plot` field that's
+        // absurdly long (megabytes) — one such row is enough to blow past
+        // SQLite's CursorWindow limit and crash the whole series list query
+        // with SQLiteBlobTooBigException. A plot summary has no legitimate
+        // reason to exceed a few thousand characters.
+        plot = item.plot?.take(4000),
+        genre = item.genre,
+        rating = item.rating,
+        categoryId = item.categoryId,
+        isFavorite = prev?.isFavorite ?: false,
+        watchedMs = prev?.watchedMs ?: 0L,
+        durationMs = prev?.durationMs ?: 0L,
+        isHidden = prev?.isHidden ?: false,
+        dismissedFromContinueWatching = prev?.dismissedFromContinueWatching ?: false,
+        lastWatchedAt = prev?.lastWatchedAt ?: 0L
+    )
+
+    private fun mergedMovieOf(server: ConfiguredServer, item: VodStream, group: String, prev: com.iptvapp.data.local.dao.MergedVodUserData?) = MergedVodEntity(
+        serverIndex = server.serverIndex,
+        streamId = item.streamId,
+        name = item.name,
+        streamIcon = item.streamIcon,
+        serverNickname = server.nickname,
+        categoryId = item.categoryId,
+        categoryName = group,
+        rating = item.rating,
+        containerExtension = item.containerExtension,
+        added = item.added,
+        isFavorite = prev?.isFavorite ?: false,
+        favoriteFolderId = prev?.favoriteFolderId,
+        watchedMs = prev?.watchedMs ?: 0L,
+        durationMs = prev?.durationMs ?: 0L,
+        isHidden = prev?.isHidden ?: false
+    )
+
+    private fun mergedSeriesOf(server: ConfiguredServer, item: Series, group: String, prev: com.iptvapp.data.local.dao.MergedSeriesUserData?) = MergedSeriesEntity(
+        serverIndex = server.serverIndex,
+        seriesId = item.seriesId,
+        name = item.name,
+        cover = item.cover,
+        // Same corrupted-oversized-plot guard as the main provider's.
+        plot = item.plot?.take(4000),
+        genre = item.genre,
+        rating = item.rating,
+        serverNickname = server.nickname,
+        categoryId = item.categoryId,
+        categoryName = group,
+        isFavorite = prev?.isFavorite ?: false,
+        favoriteFolderId = prev?.favoriteFolderId,
+        isHidden = prev?.isHidden ?: false
+    )
+
+    /** An extra provider's groups with those not opened yet, which have no titles stored to be known by. */
+    private fun <T> withUnopened(stored: Flow<List<T>>, serverIndex: Int, kind: String, id: (T) -> String?, name: (T) -> String?, unopened: (String, String) -> T): Flow<List<T>> =
+        combine(stored, prefs.groupOrderChanged) { rows, _ ->
+            val login = allConfiguredServers().firstOrNull { it.serverIndex == serverIndex && serverIndex >= 0 }?.login() ?: return@combine rows
+            if (!prefs.loadsByGroup(login)) return@combine rows
+            val have = rows.mapTo(HashSet(), id)
+            (rows + prefs.groupNames(login, kind).filterKeys { it !in have }.map { (i, n) -> unopened(i, n) }).sortedBy { name(it).orEmpty() }
+        }.flowOn(Dispatchers.IO)
+
+    /** The extra providers of a list, with those whose groups are known but none opened yet. */
+    private fun <T> withUnopenedServers(stored: Flow<List<T>>, kind: String, index: (T) -> Int, unopened: (Int, String) -> T): Flow<List<T>> =
+        combine(stored, prefs.groupOrderChanged) { rows, _ ->
+            val have = rows.mapTo(HashSet(), index)
+            (rows + allConfiguredServers().filter { it.serverIndex >= 0 && it.serverIndex !in have && prefs.loadsByGroup(it.login()) && prefs.groupNames(it.login(), kind).isNotEmpty() }
+                .map { unopened(it.serverIndex, it.nickname) }).sortedBy(index)
+        }.flowOn(Dispatchers.IO)
 
     /** Whose each group is, for the headings between them; empty while groups are A to Z. */
     fun groupHeadings(): Flow<GroupHeadings> =
@@ -663,8 +858,9 @@ class XtreamRepository @Inject constructor(
     /**
      * Whether the main provider's movies ("movie") or shows ("series") were too many for this device
      * lately. Loading on its own then waits: each try downloads a lot before it stops. Refresh always tries.
+     * Also true for one that loads by group, which has no whole list to load.
      */
-    suspend fun catalogWasTooBig(kind: String): Boolean = prefs.catalogWasTooBig(creds(), kind)
+    suspend fun catalogWasTooBig(kind: String): Boolean = creds().let { prefs.catalogWasTooBig(it, kind) || prefs.loadsByGroup(it) }
 
     private fun noteCatalogSize(login: com.iptvapp.data.local.ServerCredentials, kind: String, result: Resource<*>?) {
         if (result is Resource.Success) prefs.noteCatalogSize(login, kind, null)
@@ -1030,6 +1226,7 @@ class XtreamRepository @Inject constructor(
         getMergedLiveStreamUrl(serverIndex, streamId)
 
     suspend fun fetchVodStreams(onProgress: (saved: Int, total: Int) -> Unit = { _, _ -> }): Resource<List<VodStream>> {
+        if (prefs.loadsByGroup(creds())) return groupsAgain()
         val identity = primaryGuideIdentity()
         val b = urlBuilder(); val c = creds()
         // One movie refresh at a time. A newer one, or a provider switch, makes this write nothing.
@@ -1065,21 +1262,7 @@ class XtreamRepository @Inject constructor(
                 // (refreshMergedChannels); VOD/series were the two remaining spots.
                 val userData = db.vodDao().getUserData().associateBy { it.streamId }
                 val wrote = primaryCatalog.replaceVod(list, { still() && samePrimary(identity) }, { item ->
-                    val prev = userData[item.streamId]
-                    VodEntity(
-                        streamId = item.streamId,
-                        name = item.name,
-                        streamIcon = item.streamIcon,
-                        categoryId = item.categoryId,
-                        rating = item.rating,
-                        containerExtension = item.containerExtension,
-                        added = item.added,
-                        isFavorite = prev?.isFavorite ?: false,
-                        watchedMs = prev?.watchedMs ?: 0L,
-                        durationMs = prev?.durationMs ?: 0L,
-                        dismissedFromContinueWatching = prev?.dismissedFromContinueWatching ?: false,
-                        lastWatchedAt = prev?.lastWatchedAt ?: 0L
-                    )
+                    movieRowOf(item, userData[item.streamId])
                 }, onProgress)
                 // Pending favorites are wiped when their owner is not the current login. A refresh
                 // that already lost its turn must not call that, or a switch loses the carryover.
@@ -1096,6 +1279,12 @@ class XtreamRepository @Inject constructor(
         }
         noteCatalogSize(c, "movie", outcome)
         return outcome ?: Resource.Error(CatalogRefreshSuperseded.MESSAGE, CatalogRefreshSuperseded())
+    }
+
+    /** A refresh where groups load by themselves: each is asked for anew when it's opened next. */
+    private fun <T> groupsAgain(): Resource<T> {
+        groupsLoaded.clear()
+        return LoadsByGroup().let { Resource.Error(it.message.orEmpty(), it) }
     }
 
     suspend fun fetchVodCategories(): Resource<List<Category>> {
@@ -1278,8 +1467,11 @@ class XtreamRepository @Inject constructor(
         val servers = movieChannelExtraServers()
         if (servers.isEmpty()) return@withLock ExtraCatalogResult(ran = false)
         val now = System.currentTimeMillis()
-        val haveMovies = db.mergedVodDao().serverIndexesStored().toSet()
-        val haveSeries = db.mergedSeriesDao().serverIndexesStored().toSet()
+        // One that loads by group has what it needs once its groups are known; the daily refresh keeps those current.
+        val byGroup = allConfiguredServers().filter { it.serverIndex >= 0 && prefs.loadsByGroup(it.login()) }
+        fun known(kind: String) = byGroup.filter { prefs.groupNames(it.login(), kind).isNotEmpty() }.map { it.serverIndex }
+        val haveMovies = db.mergedVodDao().serverIndexesStored().toSet() + known("vod")
+        val haveSeries = db.mergedSeriesDao().serverIndexesStored().toSet() + known("series")
         // Lists not worth trying again yet, as "index kind".
         val tooBig = if (force) emptySet() else allConfiguredServers().flatMap { s ->
             listOf("movie", "series").filter { prefs.catalogWasTooBig(s.login(), it) }.map { "${s.serverIndex} $it" }
@@ -1300,14 +1492,14 @@ class XtreamRepository @Inject constructor(
             if ("${s.index} movie" !in tooBig) {
                 var moviesNow = 0
                 val vodError = refreshMergedVod(s.index, timeoutMs) { _, _, n -> moviesNow = n }[s.index]
-                if (vodError != null) failed[s.nickname] = "movies " + shortReason(vodError) else movies[s.nickname] = moviesNow
+                if (vodError != null) failed[s.nickname] = "movies " + shortReason(vodError) else if (byGroup.none { it.serverIndex == s.index }) movies[s.nickname] = moviesNow
             }
             if ("${s.index} series" in tooBig) continue
             var seriesNow = 0
             val seriesError = refreshMergedSeries(s.index, timeoutMs) { _, _, n -> seriesNow = n }[s.index]
             if (seriesError != null) {
                 failed[s.nickname] = listOfNotNull(failed[s.nickname], "series " + shortReason(seriesError)).joinToString(", ")
-            } else series[s.nickname] = seriesNow
+            } else if (byGroup.none { it.serverIndex == s.index }) series[s.nickname] = seriesNow
         }
         if (failed.isEmpty()) prefs.setLastExtraCatalogRefresh(now)
         ExtraCatalogResult(ran = true, movies = movies, series = series, failed = failed)
@@ -1601,6 +1793,7 @@ class XtreamRepository @Inject constructor(
     fun searchSeries(query: String): Flow<List<SeriesEntity>> = db.seriesDao().searchSeries(ftsQuery(query)).kidsSafeIn("series", { it.name }, { it.categoryId })
 
     suspend fun fetchSeries(onProgress: (saved: Int, total: Int) -> Unit = { _, _ -> }): Resource<List<Series>> {
+        if (prefs.loadsByGroup(creds())) { fetchSeriesCategories(); return groupsAgain() }
         val identity = primaryGuideIdentity()
         val b = urlBuilder(); val c = creds()
         // One series refresh at a time. A newer one, or a provider switch, makes this write nothing.
@@ -1629,27 +1822,7 @@ class XtreamRepository @Inject constructor(
                 // series refresh silently un-favorited every show and reset watch progress.
                 val userData = db.seriesDao().getUserData().associateBy { it.seriesId }
                 val wrote = primaryCatalog.replaceSeries(list, { still() && samePrimary(identity) }, { item ->
-                    val prev = userData[item.seriesId]
-                    SeriesEntity(
-                        seriesId = item.seriesId,
-                        name = item.name,
-                        cover = item.cover,
-                        // Some providers return a corrupted/duplicated `plot` field that's
-                        // absurdly long (megabytes) — one such row is enough to blow past
-                        // SQLite's CursorWindow limit and crash the whole series list query
-                        // with SQLiteBlobTooBigException. A plot summary has no legitimate
-                        // reason to exceed a few thousand characters.
-                        plot = item.plot?.take(4000),
-                        genre = item.genre,
-                        rating = item.rating,
-                        categoryId = item.categoryId,
-                        isFavorite = prev?.isFavorite ?: false,
-                        watchedMs = prev?.watchedMs ?: 0L,
-                        durationMs = prev?.durationMs ?: 0L,
-                        isHidden = prev?.isHidden ?: false,
-                        dismissedFromContinueWatching = prev?.dismissedFromContinueWatching ?: false,
-                        lastWatchedAt = prev?.lastWatchedAt ?: 0L
-                    )
+                    seriesRowOf(item, userData[item.seriesId])
                 }, onProgress)
                 // Same as movies: do not consume pending series favorites after this refresh lost its turn.
                 if (!wrote || !still() || !samePrimary(identity)) {
@@ -3443,6 +3616,11 @@ class XtreamRepository @Inject constructor(
         }
     }
 
+    private fun groupsKnown(groups: retrofit2.Response<List<Category>>) {
+        if (!groups.isSuccessful) throw Exception("Server returned ${groups.code()}")
+        groupsLoaded.clear()
+    }
+
     /** Movies-tab equivalent of refreshMergedChannels — same per-server fetch/timeout/
      * clear-only-successful-servers/preserve-favorites shape, sourced from get_vod_categories
      * and get_vod_streams instead of the live-channel endpoints. Deliberately a separate
@@ -3481,6 +3659,7 @@ class XtreamRepository @Inject constructor(
                             keepWhileAway(server.serverUrl, "movies") { mergedUserData.keys.count { it.first == server.serverIndex } }
                             val catResponse = api.getVodCategories(builder.apiUrl(), server.username, server.password)
                         noteGroupOrder(server, "vod", catResponse)
+                            if (prefs.loadsByGroup(server.login())) { groupsKnown(catResponse); return@withTimeout }
                             val categoryNames = if (catResponse.isSuccessful) {
                                 (catResponse.body() ?: emptyList()).associate { it.categoryId to it.categoryName }
                             } else emptyMap()
@@ -3490,24 +3669,7 @@ class XtreamRepository @Inject constructor(
                             prefs.noteCatalogSize(server.login(), "movie", null)
                             synchronized(results) {
                                 results.addAll(list.map {
-                                    val prev = mergedUserData[server.serverIndex to it.streamId]
-                                    MergedVodEntity(
-                                        serverIndex = server.serverIndex,
-                                        streamId = it.streamId,
-                                        name = it.name,
-                                        streamIcon = it.streamIcon,
-                                        serverNickname = server.nickname,
-                                        categoryId = it.categoryId,
-                                        categoryName = it.categoryId?.let { id -> categoryNames[id] } ?: "Uncategorized",
-                                        rating = it.rating,
-                                        containerExtension = it.containerExtension,
-                                        added = it.added,
-                                        isFavorite = prev?.isFavorite ?: false,
-                                        favoriteFolderId = prev?.favoriteFolderId,
-                                        watchedMs = prev?.watchedMs ?: 0L,
-                                        durationMs = prev?.durationMs ?: 0L,
-                                        isHidden = prev?.isHidden ?: false
-                                    )
+                                    mergedMovieOf(server, it, it.categoryId?.let { id -> categoryNames[id] } ?: "Uncategorized", mergedUserData[server.serverIndex to it.streamId])
                                 })
                             }
                         }
@@ -3540,10 +3702,12 @@ class XtreamRepository @Inject constructor(
         errors
     } }
 
-    fun getMergedVodServerSummaries(): Flow<List<MergedVodServerSummary>> = db.mergedVodDao().getServerSummaries()
+    fun getMergedVodServerSummaries(): Flow<List<MergedVodServerSummary>> =
+        withUnopenedServers(db.mergedVodDao().getServerSummaries(), "vod", { it.serverIndex }) { i, name -> MergedVodServerSummary(i, name, 0) }
 
     fun getMergedVodCategorySummaries(serverIndex: Int): Flow<List<MergedVodCategorySummary>> =
-        db.mergedVodDao().getCategorySummaries(serverIndex).kidsSafe({ it.categoryName })
+        withUnopened(db.mergedVodDao().getCategorySummaries(serverIndex), serverIndex, "vod", { it.categoryId }, { it.categoryName }) { id, name -> MergedVodCategorySummary(id, name, 0) }
+            .kidsSafe({ it.categoryName })
 
     fun getMergedVodByCategory(serverIndex: Int, categoryId: String?): Flow<List<MergedVodEntity>> =
         db.mergedVodDao().getByServerAndCategory(serverIndex, categoryId)
@@ -3618,6 +3782,7 @@ class XtreamRepository @Inject constructor(
                             keepWhileAway(server.serverUrl, "series") { mergedUserData.keys.count { it.first == server.serverIndex } }
                             val catResponse = api.getSeriesCategories(builder.apiUrl(), server.username, server.password)
                         noteGroupOrder(server, "series", catResponse)
+                            if (prefs.loadsByGroup(server.login())) { groupsKnown(catResponse); return@withTimeout }
                             val categoryNames = if (catResponse.isSuccessful) {
                                 (catResponse.body() ?: emptyList()).associate { it.categoryId to it.categoryName }
                             } else emptyMap()
@@ -3627,23 +3792,7 @@ class XtreamRepository @Inject constructor(
                             prefs.noteCatalogSize(server.login(), "series", null)
                             synchronized(results) {
                                 results.addAll(list.map {
-                                    val prev = mergedUserData[server.serverIndex to it.seriesId]
-                                    MergedSeriesEntity(
-                                        serverIndex = server.serverIndex,
-                                        seriesId = it.seriesId,
-                                        name = it.name,
-                                        cover = it.cover,
-                                        // Same corrupted-oversized-plot guard as fetchSeries.
-                                        plot = it.plot?.take(4000),
-                                        genre = it.genre,
-                                        rating = it.rating,
-                                        serverNickname = server.nickname,
-                                        categoryId = it.categoryId,
-                                        categoryName = it.categoryId?.let { id -> categoryNames[id] } ?: "Uncategorized",
-                                        isFavorite = prev?.isFavorite ?: false,
-                                        favoriteFolderId = prev?.favoriteFolderId,
-                                        isHidden = prev?.isHidden ?: false
-                                    )
+                                    mergedSeriesOf(server, it, it.categoryId?.let { id -> categoryNames[id] } ?: "Uncategorized", mergedUserData[server.serverIndex to it.seriesId])
                                 })
                             }
                         }
@@ -3675,10 +3824,12 @@ class XtreamRepository @Inject constructor(
         errors
     } }
 
-    fun getMergedSeriesServerSummaries(): Flow<List<MergedSeriesServerSummary>> = db.mergedSeriesDao().getServerSummaries()
+    fun getMergedSeriesServerSummaries(): Flow<List<MergedSeriesServerSummary>> =
+        withUnopenedServers(db.mergedSeriesDao().getServerSummaries(), "series", { it.serverIndex }) { i, name -> MergedSeriesServerSummary(i, name, 0) }
 
     fun getMergedSeriesCategorySummaries(serverIndex: Int): Flow<List<MergedSeriesCategorySummary>> =
-        db.mergedSeriesDao().getCategorySummaries(serverIndex).kidsSafe({ it.categoryName })
+        withUnopened(db.mergedSeriesDao().getCategorySummaries(serverIndex), serverIndex, "series", { it.categoryId }, { it.categoryName }) { id, name -> MergedSeriesCategorySummary(id, name, 0) }
+            .kidsSafe({ it.categoryName })
 
     fun getMergedSeriesByCategory(serverIndex: Int, categoryId: String?): Flow<List<MergedSeriesEntity>> =
         db.mergedSeriesDao().getByServerAndCategory(serverIndex, categoryId)
@@ -4410,6 +4561,9 @@ class XtreamRepository @Inject constructor(
     }
 
     companion object {
+        /** A group opened again within this isn't asked for again. */
+        private const val GROUP_FRESH_MS = 30 * 60 * 1000L
+
         /** Whether the extra providers' movies and series should download now. */
         fun extraCatalogDue(now: Long, lastSuccess: Long, lastAttempt: Long, missing: Boolean): Boolean {
             val day = 24 * 60 * 60 * 1000L

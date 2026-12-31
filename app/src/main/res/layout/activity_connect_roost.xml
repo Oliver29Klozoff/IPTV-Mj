@@ -147,9 +147,24 @@
                 android:id="@+id/cbShow"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:nextFocusDown="@id/btnConnect"
+                android:nextFocusDown="@id/cbByGroup"
                 android:text="Show password"
                 android:textColor="@color/rack_text" />
+
+            <CheckBox
+                android:id="@+id/cbByGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:nextFocusDown="@id/btnConnect"
+                android:text="Load movies and series one group at a time"
+                android:textColor="@color/rack_text" />
+
+            <TextView
+                style="@style/Rack.Label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="On: a group loads when you open it, and search finds titles in groups you've opened. Off: this device downloads the whole library when you refresh Movies or Series. A very large one may not fit." />
 
             <Button
                 android:id="@+id/btnConnect"

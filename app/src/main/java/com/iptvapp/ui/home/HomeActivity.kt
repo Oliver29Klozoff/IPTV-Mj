@@ -4342,7 +4342,10 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         // A phone in Cinematic has the categories themselves above Live TV, and its own way into Movies and Series.
         val visible = wanted && (phone == null || binding.tabLayout.selectedTabPosition == TAB_FAVORITES)
         binding.genreFilterScroll?.visibility = if (visible) View.VISIBLE else View.GONE
-        val showColumn = visible && isLandscapeMode() && binding.tabLayout.selectedTabPosition == TAB_FAVORITES
+        val tab = binding.tabLayout.selectedTabPosition
+        // Series too where Roost's load by group: the column is then the only way to open one (a car box is always landscape).
+        val opensGroups = tab == TAB_SERIES && viewModel.loadsByGroup.value && viewModel.seriesGroups.value.isNotEmpty()
+        val showColumn = visible && isLandscapeMode() && (tab == TAB_FAVORITES || opensGroups)
         binding.root.findViewById<View?>(R.id.genreFilterColumn)?.visibility =
             if (showColumn) View.VISIBLE else View.GONE
         if (showColumn) applyGenreFilterColumnCollapsedState()
@@ -4516,6 +4519,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             return list.filter { it.seriesId in watchedIds }
         }
         val genre = activeSeriesGenre ?: return list
+        LibraryGroups.idOf(genre)?.let { id -> return list.filter { it.categoryId == id } }
         return list.filter { genre in seriesBuckets(it) }
     }
 
@@ -4531,11 +4535,13 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         val genres = seriesGenres(allSeries)
         val hasWatched = viewModel.watchHistoryEpisodes.value.isNotEmpty()
         val hasRecommendations = hasWatched && viewModel.computeBecauseYouWatchedSeries().isNotEmpty()
-        if (genres.isEmpty() && !hasWatched) {
+        val groups = if (viewModel.loadsByGroup.value) viewModel.seriesGroups.value else emptyList()
+        if (genres.isEmpty() && !hasWatched && groups.isEmpty()) {
             setGenreFilterVisible(false)
             return
         }
-        if (activeSeriesGenre != null && genres.none { it.equals(activeSeriesGenre, ignoreCase = true) }) {
+        val openGroup = LibraryGroups.idOf(activeSeriesGenre)
+        if (activeSeriesGenre != null && genres.none { it.equals(activeSeriesGenre, ignoreCase = true) } && groups.none { it.categoryId == openGroup }) {
             activeSeriesGenre = null
         }
         if (!hasWatched) showWatchedSeriesOnly = false
@@ -4545,6 +4551,11 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         val allChip = buildSeriesGenreChip("All", noPseudoChipSelected)
         horizontalContainer?.addView(allChip)
         verticalContainer?.addView(buildSeriesGenreChip("All", noPseudoChipSelected, vertical = true))
+        if (groups.isNotEmpty()) {
+            val open = openGroup != null && !showWatchedSeriesOnly && !showBecauseYouWatchedSeries
+            horizontalContainer?.addView(buildSeriesGroupsChip(groups, open, vertical = false))
+            verticalContainer?.addView(buildSeriesGroupsChip(groups, open, vertical = true))
+        }
         if (hasWatched) {
             horizontalContainer?.addView(buildWatchedSeriesChip(showWatchedSeriesOnly))
             verticalContainer?.addView(buildWatchedSeriesChip(showWatchedSeriesOnly, vertical = true))
@@ -4569,6 +4580,22 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             submitFilteredSeries(viewModel.series.value)
         }
     }
+
+    /** Roost's series groups, whose shows load when one is chosen. */
+    private fun buildSeriesGroupsChip(groups: List<CategoryEntity>, selected: Boolean, vertical: Boolean): View =
+        buildGenreChipView(LibraryGroups.chipLabel(activeSeriesGenre.takeIf { selected }, groups), selected, vertical) {
+            LibraryGroups.pick(this, prefs, "series", groups, viewModel.groupHeadings.value, activeSeriesGenre) { genre ->
+                activeSeriesGenre = genre
+                showWatchedSeriesOnly = false
+                showBecauseYouWatchedSeries = false
+                LibraryGroups.idOf(genre)?.let { viewModel.openGroup("series", it) }
+                updateSeriesGenreChips(viewModel.series.value)
+                submitFilteredSeries(viewModel.series.value)
+            }
+        }.also {
+            // A long name doesn't take its room from the player beside it.
+            (it as? android.widget.TextView)?.apply { maxWidth = ((if (vertical) 120 else 240) * resources.displayMetrics.density).toInt(); maxLines = if (vertical) 2 else 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        }
 
     private fun buildWatchedSeriesChip(selected: Boolean, vertical: Boolean = false): View {
         return buildGenreChipView("Watched", selected, vertical) {
@@ -4961,7 +4988,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         return listOf(favoritesRow) + list.filter { it.serverIndex != -1 }.map {
             CategoryEntity(
                 categoryId = it.serverIndex.toString(),
-                categoryName = "${it.serverNickname} Movies (${it.vodCount})",
+                categoryName = "${it.serverNickname} Movies${LibraryGroups.count(it.vodCount)}",
                 parentId = 0,
                 type = "merged_vod_server"
             )
@@ -4975,7 +5002,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         val visibleRows = visible.map {
             CategoryEntity(
                 categoryId = "$serverIndex:${it.categoryId ?: NO_CATEGORY_ID}",
-                categoryName = "${it.categoryName ?: "Uncategorized"} (${it.vodCount})",
+                categoryName = "${it.categoryName ?: "Uncategorized"}${LibraryGroups.count(it.vodCount)}",
                 parentId = 0,
                 type = "merged_vod_category"
             )
@@ -4983,7 +5010,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         val hiddenRows = if (showingHiddenVodCategories) hidden.map {
             CategoryEntity(
                 categoryId = "$serverIndex:${it.categoryId ?: NO_CATEGORY_ID}",
-                categoryName = "${it.categoryName ?: "Uncategorized"} (${it.vodCount})",
+                categoryName = "${it.categoryName ?: "Uncategorized"}${LibraryGroups.count(it.vodCount)}",
                 parentId = 0,
                 type = "merged_vod_category"
             )
@@ -5010,7 +5037,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         return listOf(favoritesRow) + list.filter { it.serverIndex != -1 }.map {
             CategoryEntity(
                 categoryId = it.serverIndex.toString(),
-                categoryName = "${it.serverNickname} Series (${it.seriesCount})",
+                categoryName = "${it.serverNickname} Series${LibraryGroups.count(it.seriesCount)}",
                 parentId = 0,
                 type = "merged_series_server"
             )
@@ -5024,7 +5051,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         val visibleRows = visible.map {
             CategoryEntity(
                 categoryId = "$serverIndex:${it.categoryId ?: NO_CATEGORY_ID}",
-                categoryName = "${it.categoryName ?: "Uncategorized"} (${it.seriesCount})",
+                categoryName = "${it.categoryName ?: "Uncategorized"}${LibraryGroups.count(it.seriesCount)}",
                 parentId = 0,
                 type = "merged_series_category"
             )
@@ -5032,7 +5059,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         val hiddenRows = if (showingHiddenSeriesCategories) hidden.map {
             CategoryEntity(
                 categoryId = "$serverIndex:${it.categoryId ?: NO_CATEGORY_ID}",
-                categoryName = "${it.categoryName ?: "Uncategorized"} (${it.seriesCount})",
+                categoryName = "${it.categoryName ?: "Uncategorized"}${LibraryGroups.count(it.seriesCount)}",
                 parentId = 0,
                 type = "merged_series_category"
             )
@@ -6170,6 +6197,12 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             }
         }
         var lastSeriesList: List<com.iptvapp.data.local.entities.SeriesEntity> = emptyList()
+        // The Groups chip of a server that loads by group, once it's known to be one.
+        lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(viewModel.loadsByGroup, viewModel.seriesGroups) { on, _ -> on }.collect {
+                if (phone == null && binding.tabLayout.selectedTabPosition == TAB_SERIES) updateSeriesGenreChips(viewModel.series.value)
+            }
+        }
         lifecycleScope.launch {
             viewModel.series.collect {
                 lastSeriesList = it

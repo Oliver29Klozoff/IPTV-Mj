@@ -420,6 +420,13 @@ interface VodDao {
     @Query("SELECT streamId, isFavorite, watchedMs, durationMs, dismissedFromContinueWatching, lastWatchedAt FROM vod_streams")
     suspend fun getUserDataRaw(): List<VodUserData>
     suspend fun getUserData(): List<VodUserData> = rereadIfTorn { getUserDataRaw() }
+    // One group's movies loaded by themselves (Roost): what is the user's on them, and what is stored of the group.
+    @Query("SELECT streamId, isFavorite, watchedMs, durationMs, dismissedFromContinueWatching, lastWatchedAt FROM vod_streams WHERE streamId IN (:ids)")
+    suspend fun getUserDataByIds(ids: List<Int>): List<VodUserData>
+    @Query("SELECT streamId FROM vod_streams WHERE categoryId = :categoryId")
+    suspend fun idsInCategory(categoryId: String): List<Int>
+    @Query("SELECT COUNT(*) FROM vod_streams WHERE categoryId = :categoryId")
+    suspend fun countInCategory(categoryId: String): Int
     // Rows the provider no longer returns. Chunked by the caller: SQLite bounds ~999 variables.
     // Only rows with nothing of the user's on them, checked here at delete time: a title favorited,
     // started or watched since the candidates were read keeps its row.
@@ -512,6 +519,12 @@ interface SeriesDao {
     @Query("SELECT seriesId, isFavorite, watchedMs, durationMs, isHidden, dismissedFromContinueWatching, lastWatchedAt FROM series")
     suspend fun getUserDataRaw(): List<SeriesUserData>
     suspend fun getUserData(): List<SeriesUserData> = rereadIfTorn { getUserDataRaw() }
+    @Query("SELECT seriesId, isFavorite, watchedMs, durationMs, isHidden, dismissedFromContinueWatching, lastWatchedAt FROM series WHERE seriesId IN (:ids)")
+    suspend fun getUserDataByIds(ids: List<Int>): List<SeriesUserData>
+    @Query("SELECT seriesId FROM series WHERE categoryId = :categoryId")
+    suspend fun idsInCategory(categoryId: String): List<Int>
+    @Query("SELECT COUNT(*) FROM series WHERE categoryId = :categoryId")
+    suspend fun countInCategory(categoryId: String): Int
     // Same rule as VodDao.deleteStaleByIds. Episode progress lives in episode_watched, not on the
     // series row, so a show with any watched or started episode keeps its row too.
     @Query("""
@@ -1171,6 +1184,18 @@ interface MergedVodDao {
     suspend fun clearAll()
     @Query("DELETE FROM merged_vod WHERE serverIndex = :serverIndex")
     suspend fun clearForServer(serverIndex: Int)
+    // One group's movies loaded by themselves (Roost).
+    @Query("SELECT serverIndex, streamId, isFavorite, favoriteFolderId, watchedMs, durationMs, isHidden FROM merged_vod WHERE serverIndex = :serverIndex AND streamId IN (:ids)")
+    suspend fun getUserDataByIds(serverIndex: Int, ids: List<Int>): List<MergedVodUserData>
+    @Query("SELECT streamId FROM merged_vod WHERE serverIndex = :serverIndex AND categoryId = :categoryId")
+    suspend fun idsInCategory(serverIndex: Int, categoryId: String): List<Int>
+    @Query("SELECT COUNT(*) FROM merged_vod WHERE serverIndex = :serverIndex AND categoryId = :categoryId")
+    suspend fun countInCategory(serverIndex: Int, categoryId: String): Int
+    @Query("""
+        DELETE FROM merged_vod WHERE serverIndex = :serverIndex AND streamId IN (:ids)
+        AND isFavorite = 0 AND favoriteFolderId IS NULL AND watchedMs = 0 AND durationMs = 0 AND isHidden = 0
+    """)
+    suspend fun deleteStaleByIds(serverIndex: Int, ids: List<Int>)
     /** The providers with any movies stored. */
     @Query("SELECT DISTINCT serverIndex FROM merged_vod")
     suspend fun serverIndexesStored(): List<Int>
@@ -1285,6 +1310,18 @@ interface MergedSeriesDao {
     suspend fun clearAll()
     @Query("DELETE FROM merged_series WHERE serverIndex = :serverIndex")
     suspend fun clearForServer(serverIndex: Int)
+    // One group's series loaded by themselves (Roost).
+    @Query("SELECT serverIndex, seriesId, isFavorite, favoriteFolderId, isHidden FROM merged_series WHERE serverIndex = :serverIndex AND seriesId IN (:ids)")
+    suspend fun getUserDataByIds(serverIndex: Int, ids: List<Int>): List<MergedSeriesUserData>
+    @Query("SELECT seriesId FROM merged_series WHERE serverIndex = :serverIndex AND categoryId = :categoryId")
+    suspend fun idsInCategory(serverIndex: Int, categoryId: String): List<Int>
+    @Query("SELECT COUNT(*) FROM merged_series WHERE serverIndex = :serverIndex AND categoryId = :categoryId")
+    suspend fun countInCategory(serverIndex: Int, categoryId: String): Int
+    @Query("""
+        DELETE FROM merged_series WHERE serverIndex = :serverIndex AND seriesId IN (:ids)
+        AND isFavorite = 0 AND favoriteFolderId IS NULL AND isHidden = 0
+    """)
+    suspend fun deleteStaleByIds(serverIndex: Int, ids: List<Int>)
     /** The providers with any series stored. */
     @Query("SELECT DISTINCT serverIndex FROM merged_series")
     suspend fun serverIndexesStored(): List<Int>

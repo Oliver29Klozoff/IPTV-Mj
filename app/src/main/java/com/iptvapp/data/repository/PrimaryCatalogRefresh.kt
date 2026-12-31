@@ -1,6 +1,9 @@
 package com.iptvapp.data.repository
 
+import androidx.room.withTransaction
 import com.iptvapp.data.local.IptvDatabase
+import com.iptvapp.data.local.dao.SeriesUserData
+import com.iptvapp.data.local.dao.VodUserData
 import com.iptvapp.data.local.entities.CategoryEntity
 import com.iptvapp.data.local.entities.SeriesEntity
 import com.iptvapp.data.local.entities.VodEntity
@@ -42,9 +45,12 @@ fun com.iptvapp.util.Resource<*>.wasSuperseded(): Boolean =
 class EmptyCatalogKept(kind: String, kept: Int) :
     Exception("Your provider listed no $kind this time, so your $kept $kind were kept. Try again later.")
 
+/** Movies and series from Roost load when their group is opened (PreferencesManager.loadsByGroup): there is no whole list to refresh. */
+class LoadsByGroup : Exception("Roost's movies and series load when you open a group. Open one to get its newest titles.")
+
 /** What to tell the user when this refresh kept the stored catalog, or the list was too big; null otherwise. */
 fun com.iptvapp.util.Resource<*>.keptCatalogMessage(): String? =
-    (this as? com.iptvapp.util.Resource.Error)?.cause?.takeIf { it is EmptyCatalogKept || it is com.iptvapp.data.api.CatalogTooBig || it is com.iptvapp.data.roost.AwayFromHome }?.message
+    (this as? com.iptvapp.util.Resource.Error)?.cause?.takeIf { it is EmptyCatalogKept || it is com.iptvapp.data.api.CatalogTooBig || it is com.iptvapp.data.roost.AwayFromHome || it is LoadsByGroup }?.message
 
 /**
  * Primary movie and series catalog writes.
@@ -184,6 +190,41 @@ class PrimaryCatalogRefresh(private val db: IptvDatabase) {
             },
             db.seriesDao()::deleteStaleByIds
         )
+    }
+
+    /** One group's movies in place of those stored for it; the other groups stay as they are. */
+    suspend fun <T> replaceVodGroup(
+        categoryId: String, items: List<T>, stillCurrent: suspend () -> Boolean, idOf: (T) -> Int, toRow: (T, VodUserData?) -> VodEntity
+    ): Boolean = vodTitles.write.withLock {
+        replaceGroup(items, stillCurrent, idOf, { ids ->
+            val had = db.vodDao().getUserDataByIds(ids.map(idOf)).associateBy { it.streamId }
+            db.vodDao().upsertVod(ids.map { toRow(it, had[idOf(it)]) })
+        }, { db.vodDao().idsInCategory(categoryId) }, db.vodDao()::deleteStaleByIds)
+    }
+
+    /** Series counterpart of [replaceVodGroup]. */
+    suspend fun <T> replaceSeriesGroup(
+        categoryId: String, items: List<T>, stillCurrent: suspend () -> Boolean, idOf: (T) -> Int, toRow: (T, SeriesUserData?) -> SeriesEntity
+    ): Boolean = seriesTitles.write.withLock {
+        replaceGroup(items, stillCurrent, idOf, { ids ->
+            val had = db.seriesDao().getUserDataByIds(ids.map(idOf)).associateBy { it.seriesId }
+            db.seriesDao().upsertSeries(ids.map { toRow(it, had[idOf(it)]) })
+        }, { db.seriesDao().idsInCategory(categoryId) }, db.seriesDao()::deleteStaleByIds)
+    }
+
+    /** [save] reads what is the user's on the titles and stores them in one step, so a favorite set meanwhile isn't lost. */
+    private suspend fun <T> replaceGroup(
+        items: List<T>, stillCurrent: suspend () -> Boolean, idOf: (T) -> Int,
+        save: suspend (List<T>) -> Unit, storedIds: suspend () -> List<Int>, deleteIds: suspend (List<Int>) -> Unit
+    ): Boolean {
+        for (chunk in items.chunked(500)) {
+            if (!stillCurrent()) return false
+            db.withTransaction { save(chunk) }
+        }
+        if (!stillCurrent()) return false
+        val keep = items.mapTo(HashSet(), idOf)
+        storedIds().filter { it !in keep }.chunked(500).forEach { deleteIds(it) }
+        return true
     }
 
     suspend fun replaceCategories(
