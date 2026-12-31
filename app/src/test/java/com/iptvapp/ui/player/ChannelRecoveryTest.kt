@@ -45,7 +45,7 @@ class ChannelRecoveryTest : OnFakeTv() {
         }
     }
 
-    @After fun forget() { LeftSources.shared.forget(); LineTrouble.shared.playsWell() }
+    @After fun forget() { com.iptvapp.data.roost.RoostReports.resetForTest(); LeftSources.shared.forget(); LineTrouble.shared.playsWell() }
 
     private suspend fun RealScreens.good(server: Int, id: Int) {
         repeat(5) { app.launcherRepository.recordFeedStart(server, id, true, 2_000) }
@@ -287,6 +287,56 @@ class ChannelRecoveryTest : OnFakeTv() {
         p.moving = false
         run(4_000); assertFalse("not at once", retrying())
         until(4_000, "reconnected") { retrying() }
+    }
+
+    /** The provider here is a Roost server: signs in, and has [switched] another place for the channel. */
+    private fun Started.asRoost(switched: Boolean): List<String> {
+        val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val tv = r.provider.tv
+        r.provider.tv = { path, socket ->
+            val body = when {
+                path == "/" -> com.iptvapp.data.roost.FakeRoost.FRONT
+                "action=roost_report" in path -> "{\"switched\":$switched}".also { said += path }
+                path.startsWith("/player_api.php") && "action=" !in path -> "{\"user_info\":{\"auth\":1},\"roost\":{\"report\":[\"frozen\"]}}"
+                else -> null
+            }
+            if (body == null) tv!!(path, socket)
+            else { socket.getOutputStream().apply { write("HTTP/1.1 200 X\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray()); flush() }; true }
+        }
+        com.iptvapp.data.roost.RoostReports.resetForTest()
+        val url = r.provider.address + "/live/someone/nothing/100.ts"
+        com.iptvapp.data.roost.RoostReports.opened(url)
+        until(5_000, "it is a Roost") { com.iptvapp.data.roost.RoostReports.listens(url) }
+        return said
+    }
+
+    @Test fun `a Roost server with another place is opened again at once`() = streams().run {
+        run(1_500)
+        val said = asRoost(switched = true)
+        val p = still()
+        run(4_000)
+        p.moving = false
+        until(8_000, "it is told") { said.isNotEmpty() }
+        val told = at()
+        until(1_500, "opened again") { asked(100) > 1 }
+        assertTrue("after ${at() - told} ms", at() - told < 1_500)
+        assertEquals("and that is no failed try", 0, f(a, "retryCount"))
+        p.moving = true
+        run(3_000)
+        assertEquals("told once", 1, said.size)
+        assertEquals(100, on())
+        assertEquals(1, show.mostOpen)
+    }
+
+    @Test fun `a Roost server without another place is tried as any provider`() = streams().run {
+        run(1_500)
+        val said = asRoost(switched = false)
+        val p = still()
+        run(4_000)
+        p.moving = false
+        until(8_000, "it is told") { said.isNotEmpty() }
+        until(6_000, "the usual try") { f(a, "retryCount") == 1 && asked(100) > 1 }
+        assertTrue(said.single().endsWith("stream_id=100&event=frozen"))
     }
 
     @Test fun `no surface to show it on is no frozen picture`() = streams().run {

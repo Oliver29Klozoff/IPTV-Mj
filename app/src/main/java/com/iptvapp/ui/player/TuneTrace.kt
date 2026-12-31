@@ -4,7 +4,12 @@ package com.iptvapp.ui.player
  * How long changing channel takes, from the press to the new channel's picture. Local timings only;
  * never includes URLs, names or credentials. Ready is not first video.
  */
-class TuneTrace(private val clock: () -> Long, private val emit: (String) -> Unit) {
+class TuneTrace(
+    private val clock: () -> Long,
+    private val emit: (String) -> Unit,
+    /** Told once per change of channel: its first picture came, so many milliseconds after the press. */
+    private val pictured: (Long) -> Unit = {},
+) {
     /** One change of channel, in milliseconds from the press. Null: that never came. */
     class Change(val askedMs: Long?, val pictureMs: Long?, val playingMs: Long?, val failed: Boolean)
 
@@ -54,6 +59,7 @@ class TuneTrace(private val clock: () -> Long, private val emit: (String) -> Uni
         }
         if (name in seen) return
         seen[name] = clock() - start
+        if (name == "video") pictured(clock() - start)
         emit("tune=$serial event=$name elapsedMs=${clock() - start}")
     }
 
