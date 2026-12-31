@@ -1236,6 +1236,34 @@ class PreferencesManager @Inject constructor(
         context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind) + ":from", null)
             ?.split("\n")?.map { it.split("\t", limit = 3) }?.filter { it.size == 3 }
             ?.associate { (id, source, name) -> id to com.iptvapp.data.repository.GroupHeadings.From(source, name) }.orEmpty()
+    /** The group list's names, kept for an extra provider whose movies or series load one group at a time. */
+    fun saveGroupNames(credentials: ServerCredentials, kind: String, groups: List<com.iptvapp.data.api.Category>) {
+        val stored = context.getSharedPreferences("group_order", 0)
+        val key = launcherMissingKey(credentials, kind) + ":names"
+        val text = groups.joinToString("\n") { g -> g.categoryId + "\t" + (g.categoryName as String?).orEmpty().replace('\n', ' ') }
+        if (groups.isEmpty() || stored.getString(key, null) == text) return
+        stored.edit().putString(key, text).apply()
+        groupOrderChanged.value++
+    }
+    /** Group id to its name, in the server's order. */
+    fun groupNames(credentials: ServerCredentials, kind: String): Map<String, String> =
+        context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind) + ":names", null)
+            ?.split("\n")?.associate { it.substringBefore('\t') to it.substringAfter('\t', "") }.orEmpty()
+
+    /** Settings, Connect to Roost: movies and series from Roost load when their group is opened. This device's own choice. */
+    var roostByGroup: Boolean
+        get() = context.getSharedPreferences("roost_library", 0).getBoolean("by_group", true)
+        set(value) {
+            context.getSharedPreferences("roost_library", 0).edit().putBoolean("by_group", value).apply()
+            groupOrderChanged.value++
+        }
+    /** Whether this login's movies and series load one group at a time: the switch is on, and it is a Roost server. */
+    fun loadsByGroup(credentials: ServerCredentials): Boolean {
+        if (credentials.serverUrl.isBlank() || !roostByGroup) return false
+        if (com.iptvapp.data.roost.ServerRoutes.routeFor(credentials.serverUrl) != null) return true
+        val stored = context.getSharedPreferences("group_order", 0)
+        return listOf("live", "vod", "series").any { stored.contains(launcherMissingKey(credentials, it) + ":from") }
+    }
     fun groupOrder(credentials: ServerCredentials, kind: String): List<String> =
         context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind), null)?.split("\n").orEmpty()
     val groupOrderChanged = kotlinx.coroutines.flow.MutableStateFlow(0)

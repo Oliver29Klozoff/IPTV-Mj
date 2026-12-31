@@ -213,6 +213,7 @@ class CinePhoneLibrary(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun showWall(which: Kind, what: CineRows.Chip) {
         wall.submitList(emptyList())
+        if (what.id.startsWith(CATEGORY)) vm.openGroup(if (which == Kind.MOVIES) "vod" else "series", what.id.removePrefix(CATEGORY))
         val columns = wall.columns()
         attach(wall, columns)
         job = scope.launch {
@@ -253,6 +254,7 @@ class CinePhoneLibrary(
         id == WATCHED -> all.filter { it.seriesId in seen }
         id == BECAUSE -> vm.computeBecauseYouWatchedSeries().map { it.seriesId }.toSet().let { ids -> all.filter { it.seriesId in ids } }
         id.startsWith(GENRE) -> id.removePrefix(GENRE).let { g -> all.filter { g in buckets(it) } }
+        id.startsWith(CATEGORY) -> id.removePrefix(CATEGORY).let { c -> all.filter { it.categoryId == c } }
         else -> all
     }
 
@@ -269,7 +271,12 @@ class CinePhoneLibrary(
             CineSheet.underHeadings(cats.map { choice(CATEGORY + it.categoryId, it.categoryName) },
                 vm.groupHeadings.value.above(cats.map { com.iptvapp.data.repository.GroupHeadings.Group(-1, "vod", it.categoryId) }))
         }
-        else listOf(choice(EVERY, ctx.getString(R.string.cp_series))) + GenreBuckets.presentBuckets(vm.series.value.map { it.genre?.split(",").orEmpty() }).map { choice(GENRE + it, it) }
+        else listOf(choice(EVERY, ctx.getString(R.string.cp_series))) + GenreBuckets.presentBuckets(vm.series.value.map { it.genre?.split(",").orEmpty() }).map { choice(GENRE + it, it) } +
+            // Roost's groups, whose shows load when one is opened.
+            (if (vm.loadsByGroup.value) vm.seriesGroups.value else emptyList()).let { groups ->
+                CineSheet.underHeadings(groups.map { choice(CATEGORY + it.categoryId, it.categoryName) },
+                    vm.groupHeadings.value.above(groups.map { com.iptvapp.data.repository.GroupHeadings.Group(-1, "series", it.categoryId) }))
+            }
     }
 
     private fun movie(v: VodEntity) = HomeCard(SearchHit.Movie(v, null, null), line = rating(v.rating), progress = percent(v.watchedMs, v.durationMs),

@@ -43,7 +43,9 @@ interface XtreamApiService {
         @Url url: String,
         @Query("username") username: String,
         @Query("password") password: String,
-        @Query("action") action: String = "get_vod_streams"
+        @Query("action") action: String = "get_vod_streams",
+        /** One group's movies only; null for all of them. */
+        @Query("category_id") categoryId: String? = null
     ): Response<List<VodStream>>
 
     @GET
@@ -68,7 +70,8 @@ interface XtreamApiService {
         @Url url: String,
         @Query("username") username: String,
         @Query("password") password: String,
-        @Query("action") action: String = "get_series"
+        @Query("action") action: String = "get_series",
+        @Query("category_id") categoryId: String? = null
     ): Response<List<Series>>
 
     @GET

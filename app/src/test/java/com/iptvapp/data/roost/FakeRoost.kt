@@ -13,6 +13,15 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
     /** What its login answer says under "roost" on its own network. */
     @Volatile var offers = "{\"api\":1}"
     @Volatile var switched = true
+    @Volatile var movieGroups = "[]"
+    @Volatile var seriesGroups = "[]"
+    /** Group to its titles. */
+    @Volatile var movies = emptyMap<String, List<String>>()
+    @Volatile var shows = emptyMap<String, List<String>>()
+    /** Titles are answered with an error. */
+    @Volatile var fail = false
+    /** Runs once, before titles are answered. */
+    @Volatile var beforeTitles: (() -> Unit)? = null
     private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     val address = "http://127.0.0.1:${server.localPort}"
 
@@ -32,6 +41,11 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
         asked += target
         val path = target.substringBefore('?')
         val action = Regex("action=(\\w+)").find(target)?.groupValues?.get(1)
+        fun titles(all: Map<String, List<String>>): Pair<Int, String> {
+            beforeTitles?.also { beforeTitles = null }?.invoke()
+            val group = Regex("category_id=(\\w+)").find(target)?.groupValues?.get(1)
+            return if (fail) 503 to "Not yet" else 200 to "[" + (if (group == null) all.values.flatten() else all[group].orEmpty()).joinToString(",") + "]"
+        }
         val (code, body) = when {
             path == "/" -> front?.let { 200 to it } ?: (404 to "Not found")
             path != "/player_api.php" -> 200 to "picture"
@@ -39,6 +53,10 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
             action == null -> 200 to """{"user_info":{"auth":1,"status":"Active"},"server_info":{}${if (full) ",\"roost\":$offers" else ""}}"""
             action == "get_live_categories" -> 200 to """[{"category_id":"1","category_name":"US| NEWS","parent_id":0}]"""
             action == "get_live_streams" -> 200 to live
+            action == "get_vod_categories" -> 200 to movieGroups
+            action == "get_series_categories" -> 200 to seriesGroups
+            action == "get_vod_streams" -> titles(movies)
+            action == "get_series" -> titles(shows)
             action == "roost_report" -> 200 to """{"switched":$switched,"why":"test"}"""
             action == "roost_device" -> 200 to "{}"
             else -> 200 to "[]"
@@ -55,6 +73,8 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
     companion object {
         const val FRONT = "Roost is running. Add it to an IPTV app as an Xtream source.\n"
         fun channel(id: Int, name: String) = """{"num":$id,"name":"$name","stream_type":"live","stream_id":$id,"stream_icon":"","epg_channel_id":"","added":"1","category_id":"1","tv_archive":0}"""
+        fun movie(id: Int, name: String, group: String) = """{"num":$id,"name":"$name","stream_type":"movie","stream_id":$id,"stream_icon":"","rating":"","added":"$id","category_id":"$group","container_extension":"mp4"}"""
+        fun show(id: Int, name: String, group: String) = """{"num":$id,"name":"$name","series_id":$id,"cover":"","plot":"","genre":"Drama","rating":"","category_id":"$group"}"""
         val CHANNELS = "[" + channel(1, "City News") + "," + channel(2, "Antenna 5") + "]"
     }
 }

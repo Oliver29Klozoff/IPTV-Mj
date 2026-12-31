@@ -825,26 +825,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             binding.btnRefreshChannels.isEnabled = false
             binding.btnRefreshChannels.text = "Loading…"
             lifecycleScope.launch {
-                // A brief WiFi/router DNS blip at the exact moment of a manual refresh — real,
-                // observed case — showed as an outright "Failed" even though the provider itself
-                // was fine seconds later. One quiet retry (no extra toast/UI state) absorbs a
-                // transient blip without asking the user to notice the failure and tap Refresh
-                // again themselves.
-                var result = repository.fetchLiveStreams()
-                if (result !is com.iptvapp.util.Resource.Success && result.keptCatalogMessage() == null) result = repository.fetchLiveStreams()
-                repository.fetchLiveCategories()
-                if (result is com.iptvapp.util.Resource.Success &&
-                    (prefs.smartChannelDisplayNow() == com.iptvapp.util.SmartChannels.DISPLAY_GROUP ||
-                        prefs.smartAutoBackupNow() == com.iptvapp.util.SmartChannels.BACKUP_ON)
-                ) {
-                    smartChannels.scheduleRebuild(lifecycleScope)
-                }
+                val msg = refreshMainChannels()
                 binding.btnRefreshChannels.isEnabled = true
                 binding.btnRefreshChannels.text = "Refresh"
-                val msg = if (result is com.iptvapp.util.Resource.Success)
-                    "Channels refreshed (${result.data?.size ?: 0} channels)"
-                else
-                    result.keptCatalogMessage() ?: "Failed — server timeout or no content"
                 Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
             }
         }
@@ -3811,6 +3794,59 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 (layoutInflater.inflate(layoutRes, parent, false) as com.google.android.material.button.MaterialButton)
                     .apply { text = label }
 
+            // Refresh Channels and Test, side by side, and under them how the test went.
+            fun refreshAndTest(card: ViewGroup, url: String, user: String, pass: String, refresh: suspend () -> String) {
+                val buttons = android.widget.LinearLayout(this@SettingsActivity).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).also { it.topMargin = dp(8) }
+                }
+                val said = statusLine("").apply {
+                    visibility = View.GONE
+                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                }
+                cardButton(R.layout.settings_provider_btn_secondary, buttons, "Refresh Channels").apply {
+                    icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(this@SettingsActivity, R.drawable.ic_settings_refresh)
+                    iconSize = dp(16)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(44), 2f).also { it.marginEnd = dp(8) }
+                    setOnClickListener {
+                        isEnabled = false
+                        val originalText = text
+                        text = "Refreshing…"
+                        lifecycleScope.launch {
+                            val msg = refresh()
+                            isEnabled = true
+                            text = originalText
+                            Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_SHORT).show()
+                            // The count/sync-status lines added in this same pass were fetched
+                            // once via first() when the screen first loaded — without this, a
+                            // successful refresh changed the real data but the card kept showing
+                            // the old numbers until the screen was left and reopened.
+                            updateServerList()
+                        }
+                    }
+                    buttons.addView(this)
+                }
+                cardButton(R.layout.settings_provider_btn_secondary, buttons, "Test").apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, dp(44), 1f)
+                    setOnClickListener {
+                        isEnabled = false
+                        said.visibility = View.VISIBLE
+                        said.text = "Testing…"
+                        lifecycleScope.launch {
+                            val result = repository.testProviderConnection(url, user, pass)
+                            isEnabled = true
+                            said.text = if (result.reachable) "✓ Connected (${result.responseMs} ms)" else "✗ Failed: ${result.error}"
+                        }
+                    }
+                    buttons.addView(this)
+                }
+                card.addView(buttons)
+                card.addView(said)
+            }
+
             // Cards are collected with a rank and added at the end, so the active provider comes
             // first, then the other enabled ones, then disabled ones (each group in its usual order).
             // Only the on-screen order changes: every card's buttons still act on its own index.
@@ -3832,6 +3868,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 setOnClickListener { showEditPrimaryDialog(creds, primaryNick) }
                 primaryRow.addView(this)
             }
+            if (creds.serverUrl.isNotBlank()) refreshAndTest(primaryRow, creds.serverUrl, creds.username, creds.password) { refreshMainChannels() }
             cards.add(rank(active = activeIndex == -1, enabled = true) to primaryRow)
 
             extraServers.forEachIndexed { i, server ->
@@ -4035,40 +4072,19 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 // refreshMergedChannels() intentionally skips them (see its own kdoc) — there's
                 // no Xtream API to re-fetch from, and showing a button that always silently does
                 // nothing is worse than not showing it.
-                if (!isM3u) cardButton(R.layout.settings_provider_btn_secondary, row, "Refresh Channels").apply {
-                    icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(this@SettingsActivity, R.drawable.ic_settings_refresh)
-                    iconSize = dp(16)
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
-                    ).also { it.topMargin = dp(8) }
-                    setOnClickListener {
-                        isEnabled = false
-                        val originalText = text
-                        text = "Refreshing…"
-                        lifecycleScope.launch {
-                            val errors = repository.refreshMergedChannels(i)
-                            // This call went straight to the repository, bypassing
-                            // HomeViewModel.refreshMergedChannels() entirely — which was the only
-                            // place stamping lastMergedChannelsRefresh, so a refresh triggered from
-                            // here never used to count toward that timestamp at all. Stamped here
-                            // too now, same as HomeViewModel does: unconditionally, attempt or not,
-                            // since that's this field's existing meaning everywhere else it's
-                            // read (see PreferencesManager.lastMergedChannelsRefresh's callers) —
-                            // not changing that meaning here, just making this entry point
-                            // contribute to it like the other one already does.
-                            prefs.setLastMergedChannelsRefresh(System.currentTimeMillis())
-                            isEnabled = true
-                            text = originalText
-                            val msg = errors[i]?.let { err -> "Failed: $err" } ?: "Channels refreshed"
-                            Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_SHORT).show()
-                            // The count/sync-status lines added in this same pass were fetched
-                            // once via first() when the screen first loaded — without this, a
-                            // successful refresh changed the real data but the card kept showing
-                            // the old numbers until the screen was left and reopened.
-                            updateServerList()
-                        }
-                    }
-                    row.addView(this)
+                if (!isM3u) refreshAndTest(row, url, user, server[2]) {
+                    val errors = repository.refreshMergedChannels(i)
+                    // This call went straight to the repository, bypassing
+                    // HomeViewModel.refreshMergedChannels() entirely — which was the only
+                    // place stamping lastMergedChannelsRefresh, so a refresh triggered from
+                    // here never used to count toward that timestamp at all. Stamped here
+                    // too now, same as HomeViewModel does: unconditionally, attempt or not,
+                    // since that's this field's existing meaning everywhere else it's
+                    // read (see PreferencesManager.lastMergedChannelsRefresh's callers) —
+                    // not changing that meaning here, just making this entry point
+                    // contribute to it like the other one already does.
+                    prefs.setLastMergedChannelsRefresh(System.currentTimeMillis())
+                    errors[i]?.let { err -> "Failed: $err" } ?: "Channels refreshed"
                 }
                 cards.add(rank(active = activeIndex == i, enabled = enabled) to row)
             }
@@ -4090,6 +4106,28 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             // Built after the screen was themed: give the new cards the base theme too.
             com.iptvapp.util.ThemeEngine.applySurfaceTheme(ll, currentBaseTheme, isScreen = false)
         }
+    }
+
+    /** Downloads the main provider's channels and groups again, and says how it went. */
+    private suspend fun refreshMainChannels(): String {
+        // A brief WiFi/router DNS blip at the exact moment of a manual refresh — real,
+        // observed case — showed as an outright "Failed" even though the provider itself
+        // was fine seconds later. One quiet retry (no extra toast/UI state) absorbs a
+        // transient blip without asking the user to notice the failure and tap Refresh
+        // again themselves.
+        var result = repository.fetchLiveStreams()
+        if (result !is com.iptvapp.util.Resource.Success && result.keptCatalogMessage() == null) result = repository.fetchLiveStreams()
+        repository.fetchLiveCategories()
+        if (result is com.iptvapp.util.Resource.Success &&
+            (prefs.smartChannelDisplayNow() == com.iptvapp.util.SmartChannels.DISPLAY_GROUP ||
+                prefs.smartAutoBackupNow() == com.iptvapp.util.SmartChannels.BACKUP_ON)
+        ) {
+            smartChannels.scheduleRebuild(lifecycleScope)
+        }
+        return if (result is com.iptvapp.util.Resource.Success)
+            "Channels refreshed (${result.data?.size ?: 0} channels)"
+        else
+            result.keptCatalogMessage() ?: "Failed — server timeout or no content"
     }
 
     private fun showEditPrimaryDialog(creds: com.iptvapp.data.local.ServerCredentials, currentNick: String) {

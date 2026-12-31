@@ -186,6 +186,36 @@ class HomeViewModel @Inject constructor(
     private val _vodCategories = MutableStateFlow<List<CategoryEntity>>(emptyList())
     val vodCategories: StateFlow<List<CategoryEntity>> = _vodCategories
 
+    // ── Movies and series from Roost, loaded one group at a time (XtreamRepository.openGroup) ──
+    private val _seriesGroups = MutableStateFlow<List<CategoryEntity>>(emptyList())
+    /** The main provider's series groups, for choosing one; its Series screens otherwise go by genre. */
+    val seriesGroups: StateFlow<List<CategoryEntity>> = _seriesGroups
+    private val _loadsByGroup = MutableStateFlow(false)
+    val loadsByGroup: StateFlow<Boolean> = _loadsByGroup
+    private var openMovieGroup: String? = null
+    private var openSeriesGroup: String? = null
+    private var groupJob: Job? = null
+    private var groupsLoading = 0
+
+    /** Loads one of the main provider's groups that a screen shows; [kind] is "vod" or "series". */
+    fun openGroup(kind: String, categoryId: String) {
+        if (kind == "vod") openMovieGroup = categoryId else openSeriesGroup = categoryId
+        groupJob?.cancel()
+        groupJob = viewModelScope.launch { loadGroup(-1, kind, categoryId) }
+    }
+
+    /** The busy sign while a group loads, and why when it didn't. Another group opened meanwhile cancels this one. */
+    private suspend fun loadGroup(serverIndex: Int, kind: String, categoryId: String) {
+        if (!repository.opensByGroup(serverIndex)) return
+        groupsLoading++
+        _loading.value = true
+        try {
+            repository.openGroup(serverIndex, kind, categoryId)?.let { _channelLoadError.trySend(it) }
+        } finally {
+            if (--groupsLoading == 0) _loading.value = false
+        }
+    }
+
     private val _vod = MutableStateFlow<List<VodEntity>>(emptyList())
     val vod: StateFlow<List<VodEntity>> = _vod
 
@@ -928,6 +958,7 @@ class HomeViewModel @Inject constructor(
         selectedMergedVodCategoryId = categoryId
         mergedVodItemsJob?.cancel()
         mergedVodItemsJob = viewModelScope.launch {
+            if (categoryId != null) launch { loadGroup(serverIndex, "vod", categoryId) }
             repository.getMergedVodByCategory(serverIndex, categoryId)
                 .combine(prefs.englishOnlyMovies) { vod, englishOnly ->
                     if (englishOnly) vod.filter { isEnglishCategory(it.categoryName) } else vod
@@ -1051,6 +1082,7 @@ class HomeViewModel @Inject constructor(
         selectedMergedSeriesCategoryId = categoryId
         mergedSeriesItemsJob?.cancel()
         mergedSeriesItemsJob = viewModelScope.launch {
+            if (categoryId != null) launch { loadGroup(serverIndex, "series", categoryId) }
             repository.getMergedSeriesByCategory(serverIndex, categoryId)
                 .combine(prefs.englishOnlyMovies) { series, englishOnly ->
                     if (englishOnly) series.filter { isEnglishCategory(it.categoryName) } else series
@@ -1553,6 +1585,14 @@ class HomeViewModel @Inject constructor(
                     }
                     .collectLatest { _vodCategories.value = it }
             }
+            launch { repository.loadsByGroup().collectLatest { _loadsByGroup.value = it } }
+            launch {
+                repository.inGroupOrder(repository.getSeriesCategories(), -1, "series") { it.categoryId }
+                    .combine(prefs.englishOnlyMovies) { categories, englishOnly ->
+                        if (englishOnly) categories.filter { isEnglishCategory(it.categoryName) } else categories
+                    }
+                    .collectLatest { _seriesGroups.value = it }
+            }
             launch {
                 // First page only. The full movie and series catalogs are tens of thousands of
                 // rows; pulling them in here made every cold start pay for screens the user
@@ -1735,6 +1775,7 @@ class HomeViewModel @Inject constructor(
             } finally {
                 _loading.value = false
             }
+            if (_loadsByGroup.value) openMovieGroup?.let { openGroup("vod", it) }
         }
     }
 
@@ -1755,6 +1796,7 @@ class HomeViewModel @Inject constructor(
             } finally {
                 _loading.value = false
             }
+            if (_loadsByGroup.value) openSeriesGroup?.let { openGroup("series", it) }
         }
     }
 
@@ -2013,6 +2055,7 @@ class HomeViewModel @Inject constructor(
 
     fun selectVodCategory(categoryId: String) {
         selectedVodCategoryId = categoryId
+        openGroup("vod", categoryId)
         vodCatalogJob?.cancel()
         vodJob?.cancel()
         vodJob = viewModelScope.launch {
