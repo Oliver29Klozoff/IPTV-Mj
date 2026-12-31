@@ -85,6 +85,25 @@ class TileHealerTest {
         h.release(); other.release()
     }
 
+    @Test fun `another place from a Roost server is opened at once and is no failed try`() = runTest {
+        val fake = FakePlayer(); val statuses = mutableListOf<String?>(); val told = mutableListOf<String>()
+        val h = TileHealer(fake.player, backgroundScope, "test", {}, { statuses.add(it) }, clock = { testScheduler.currentTime }, askRoost = { told += it; true })
+        h.open(source("a")); runCurrent()
+        fun stick() { fake.state = Player.STATE_BUFFERING; fake.listeners.toList().forEach { it.onPlaybackStateChanged(Player.STATE_BUFFERING) } }
+        repeat(3) { n ->
+            stick(); advanceTimeBy(TileHealPolicy.STUCK_BUFFERING_MS + 2_100); runCurrent()
+            assertEquals(n + 2, fake.opened.size)
+            assertEquals("Reconnecting (1/6)…", statuses.last())
+        }
+        // Not for ever: then it counts like any other.
+        stick(); advanceTimeBy(TileHealPolicy.STUCK_BUFFERING_MS + 2_100); runCurrent()
+        advanceTimeBy(TileHealPolicy.delayMs(1)); runCurrent()
+        assertEquals(3, told.size)
+        fake.ended(); runCurrent()
+        assertEquals("Reconnecting (2/6)…", statuses.last())
+        h.release()
+    }
+
     @Test fun `pause cancels repair resume opens once and release blocks callbacks`() = runTest {
         val fake = FakePlayer(); val h = healer(fake)
         h.open(source("a")); runCurrent()
