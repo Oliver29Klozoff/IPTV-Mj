@@ -18,6 +18,8 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
     /** Group to its titles. */
     @Volatile var movies = emptyMap<String, List<String>>()
     @Volatile var shows = emptyMap<String, List<String>>()
+    /** What a group answers for "total" at each part, when not the real number. */
+    @Volatile var totals: ((offset: Int) -> Int)? = null
     /** Titles are answered with an error. */
     @Volatile var fail = false
     /** Runs once, before titles are answered. */
@@ -46,6 +48,22 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
             val group = Regex("category_id=(\\w+)").find(target)?.groupValues?.get(1)
             return if (fail) 503 to "Not yet" else 200 to "[" + (if (group == null) all.values.flatten() else all[group].orEmpty()).joinToString(",") + "]"
         }
+        fun search(): Pair<Int, String> {
+            beforeTitles?.also { beforeTitles = null }?.invoke()
+            if (fail) return 503 to "Not yet"
+            fun param(name: String) = Regex("[?&]$name=([^&]*)").find(target)?.groupValues?.get(1)?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            val all = if (param("kind") == "movie") movies else shows
+            val words = param("text")?.lowercase()?.split(" ").orEmpty()
+            fun plain(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("[^a-z0-9 ]"), "")
+            val hits = (param("category_id")?.let { all[it].orEmpty() } ?: all.values.flatten())
+                .filter { t -> plain(Regex("\"name\":\"([^\"]*)").find(t)!!.groupValues[1]).let { n -> words.all { it in n } } }
+            val offset = param("offset")!!.toInt()
+            return 200 to """{"total":${totals?.invoke(offset) ?: hits.size},"items":[${hits.drop(offset).take(param("limit")!!.toInt()).joinToString(",")}]}"""
+        }
+        fun groups(): String {
+            val movie = "kind=movie" in target
+            return (if (movie) movies else shows).entries.joinToString(",", "[", "]") { """{"category_id":"${it.key}","category_name":"x","roost_titles":${it.value.size}}""" }
+        }
         val (code, body) = when {
             path == "/" -> front?.let { 200 to it } ?: (404 to "Not found")
             path != "/player_api.php" -> 200 to "picture"
@@ -57,6 +75,8 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
             action == "get_series_categories" -> 200 to seriesGroups
             action == "get_vod_streams" -> titles(movies)
             action == "get_series" -> titles(shows)
+            action == "roost_search" -> search()
+            action == "roost_groups" -> 200 to groups()
             action == "roost_report" -> 200 to """{"switched":$switched,"why":"test"}"""
             action == "roost_device" -> 200 to "{}"
             else -> 200 to "[]"
@@ -71,6 +91,9 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
     fun stop() = server.close()
 
     companion object {
+        const val LIBRARY = """{"api":1,"report":["frozen"],"device":true,"library":["search","parts","titles"]}"""
+        /** What its service for away from home says. */
+        const val OUTSIDE = """{"api":1,"report":[],"device":false,"groups":[],"library":["search","parts","titles"]}"""
         const val FRONT = "Roost is running. Add it to an IPTV app as an Xtream source.\n"
         fun channel(id: Int, name: String) = """{"num":$id,"name":"$name","stream_type":"live","stream_id":$id,"stream_icon":"","epg_channel_id":"","added":"1","category_id":"1","tv_archive":0}"""
         fun movie(id: Int, name: String, group: String) = """{"num":$id,"name":"$name","stream_type":"movie","stream_id":$id,"stream_icon":"","rating":"","added":"$id","category_id":"$group","container_extension":"mp4"}"""

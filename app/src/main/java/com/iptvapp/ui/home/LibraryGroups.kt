@@ -29,9 +29,9 @@ object LibraryGroups {
     fun chipLabel(genre: String?, groups: List<CategoryEntity>): String =
         idOf(genre)?.let { id -> groups.firstOrNull { it.categoryId == id }?.categoryName?.trim() }?.ifEmpty { null } ?: "Groups"
 
-    fun pick(activity: Activity, prefs: PreferencesManager, kind: String, groups: List<CategoryEntity>, headings: GroupHeadings, genre: String?, onPick: (genre: String) -> Unit) {
+    fun pick(activity: Activity, prefs: PreferencesManager, kind: String, groups: List<CategoryEntity>, headings: GroupHeadings, genre: String?, titles: Map<String, Int> = emptyMap(), onPick: (genre: String) -> Unit) {
         val now = idOf(genre)
-        val choices = CineSheet.underHeadings(groups.map { CineSheet.Choice(it.categoryId, it.categoryName.trim(), chosen = it.categoryId == now) },
+        val choices = CineSheet.underHeadings(groups.map { CineSheet.Choice(it.categoryId, it.categoryName.trim() + count(titles[it.categoryId] ?: 0), chosen = it.categoryId == now) },
             headings.above(groups.map { GroupHeadings.Group(-1, kind, it.categoryId) }))
         val sheet = CineSheet.show(activity, CineStyle(activity, prefs.baseThemeNow(), RackAccent.now(prefs)), "Groups", activity.getString(R.string.cp_find_category), choices) { onPick(genreOf(it.id)) }
         // A remote starts on the list, not in the search box.

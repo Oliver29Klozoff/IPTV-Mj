@@ -198,3 +198,8 @@ data class EpgEntry(
     @SerializedName("now_playing") val nowPlaying: Int,
     @SerializedName("has_archive") val hasArchive: Int
 )
+
+/** A part of what Roost found, or of one group. Without [items] it is an error. */
+data class RoostMovies(@SerializedName("total") val total: Int?, @SerializedName("items") val items: List<VodStream>?)
+data class RoostSeries(@SerializedName("total") val total: Int?, @SerializedName("items") val items: List<Series>?)
+data class RoostGroup(@SerializedName("category_id") val categoryId: String?, @SerializedName("roost_titles") val titles: Int?)

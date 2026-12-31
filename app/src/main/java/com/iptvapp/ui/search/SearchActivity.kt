@@ -98,6 +98,8 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
 
     /** Movie Channel results still being found for the search showing. */
     private var movieChannelsLoading = false
+    private var roostLoading = false
+    private var roostFailed = false
     /** Movie Channels whose schedules weren't ready for the search showing. */
     private var movieChannelsPending = 0
 
@@ -244,6 +246,8 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
             results = emptyList()
             movieChannelsLoading = false
             movieChannelsPending = 0
+            roostLoading = false
+            roostFailed = false
             binding.searchProgress.visibility = View.GONE
             show(status = if (q.isEmpty()) getString(R.string.search_prompt) else getString(R.string.search_more_letters))
             return
@@ -257,6 +261,8 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
             val numberOnly = q.length < 2
             movieChannelsLoading = !numberOnly
             movieChannelsPending = 0
+            roostLoading = false
+            roostFailed = false
             val onChannels = if (numberOnly) null else async {
                 try { search.movieChannelHits(q) } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
@@ -274,8 +280,9 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
             // arrives, whichever comes first, merged with what's already there.
             var channelHits: List<SearchHit> = emptyList()
             var episodeHits: List<SearchHit> = emptyList()
+            var roostHits: List<SearchHit> = emptyList()
             fun publish() {
-                results = UniversalSearch.capPerKind(UniversalSearch.rank(local + channelHits + episodeHits, q, mode))
+                results = UniversalSearch.capPerKind(UniversalSearch.rank(UniversalSearch.joined(local, roostHits) + channelHits + episodeHits, q, mode))
                 show()
             }
             kotlinx.coroutines.coroutineScope {
@@ -287,6 +294,32 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
                     if (episodes.isNotEmpty()) {
                         episodeHits = episodes
                         publish()
+                    }
+                }
+                // Roost's titles that aren't on this device; another moment later, so it isn't asked at every letter.
+                if (!numberOnly) launch {
+                    if (!search.canAskRoost()) return@launch
+                    roostLoading = true
+                    show()
+                    if (debounce) delay(300)
+                    val found = try { search.onRoost(q) } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        UniversalSearch.RoostResults(emptyList(), true)
+                    }
+                    roostLoading = false
+                    roostFailed = found.failed
+                    roostHits = found.hits
+                    publish()
+                    // An episode of a show that only now is known.
+                    if (episodeHits.isEmpty() && UniversalSearch.joined(local, roostHits).size > local.size) {
+                        val episodes = try { search.episodes(q, roostHits) } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            emptyList()
+                        }
+                        if (episodes.isNotEmpty() && episodeHits.isEmpty()) {
+                            episodeHits = episodes
+                            publish()
+                        }
                     }
                 }
                 if (onChannels != null) launch {
@@ -311,7 +344,9 @@ class SearchActivity : com.iptvapp.ui.MktvActivity() {
         }
         val message = status ?: when {
             visible.isNotEmpty() -> null
+            roostLoading -> getString(R.string.search_roost_loading)
             movieChannelsLoading -> getString(R.string.search_mc_loading)
+            roostFailed && results.isEmpty() -> getString(R.string.search_roost_failed)
             movieChannelsPending > 0 -> getString(R.string.search_mc_pending, movieChannelsPending)
             results.isEmpty() -> getString(R.string.search_nothing_found)
             else -> getString(R.string.search_nothing_in_filter, filter.label)

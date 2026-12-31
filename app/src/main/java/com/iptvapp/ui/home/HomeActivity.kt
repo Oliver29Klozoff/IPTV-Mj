@@ -4584,7 +4584,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
     /** Roost's series groups, whose shows load when one is chosen. */
     private fun buildSeriesGroupsChip(groups: List<CategoryEntity>, selected: Boolean, vertical: Boolean): View =
         buildGenreChipView(LibraryGroups.chipLabel(activeSeriesGenre.takeIf { selected }, groups), selected, vertical) {
-            LibraryGroups.pick(this, prefs, "series", groups, viewModel.groupHeadings.value, activeSeriesGenre) { genre ->
+            LibraryGroups.pick(this, prefs, "series", groups, viewModel.groupHeadings.value, activeSeriesGenre, viewModel.groupTitles.value["series"].orEmpty()) { genre ->
                 activeSeriesGenre = genre
                 showWatchedSeriesOnly = false
                 showBecauseYouWatchedSeries = false

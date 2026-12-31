@@ -524,28 +524,147 @@ class XtreamRepository @Inject constructor(
         val key = listOf(server.serverUrl, server.username, server.password, kind, categoryId).joinToString("\u0000")
         val now = android.os.SystemClock.elapsedRealtime()
         if (stored > 0 && groupsLoaded[key]?.let { now - it < GROUP_FRESH_MS } == true) return@withContext null
+        val url = XtreamUrlBuilder(server.serverUrl, server.username, server.password).apiUrl()
+        // Away from home some may be missing from the list: what it has is added, and nothing taken out.
+        val short = withContext(Dispatchers.IO) { com.iptvapp.data.roost.ServerRoutes.listsAreShort(server.serverUrl) }
+        var added = 0
         try {
-            keepWhileAway(server.serverUrl, if (movies) "movies" else "series") { stored }
-            val url = XtreamUrlBuilder(server.serverUrl, server.username, server.password).apiUrl()
-            val done = if (movies) {
+            val keep = HashSet<Int>()
+            var whole = true
+            if ("parts" in roostLibrary(server)) {
+                var at = 0; var total = -1
+                do {
+                    val (now, ids, there) = if (movies) roostMovies(server, url, null, categoryId, PART, at).let { (n, list) -> Triple(n, list.filter { it.categoryId == categoryId }.also { if (!addMovies(server, it)) return@withContext null }.map { it.streamId }, list.size) }
+                        else roostSeries(server, url, null, categoryId, PART, at).let { (n, list) -> Triple(n, list.filter { it.categoryId == categoryId }.also { if (!addSeries(server, it)) return@withContext null }.map { it.seriesId }, list.size) }
+                    // The provider was read again meanwhile: the parts may have shifted, so nothing is known to be gone.
+                    if (total >= 0 && now != total) whole = false
+                    total = now; at += there; keep += ids; added = keep.size
+                } while (there > 0 && at < total)
+                if (at != total) whole = false
+            } else if (movies) {
                 val list = titles(api.getVodStreams(url, server.username, server.password, categoryId = categoryId)).filter { it.categoryId == categoryId }
-                // An empty answer while titles are stored is a hiccup, as in a whole refresh.
-                list.isEmpty() || storeMovieGroup(server, categoryId, list)
+                if (!addMovies(server, list)) return@withContext null
+                list.mapTo(keep) { it.streamId }
             } else {
                 val list = titles(api.getSeries(url, server.username, server.password, categoryId = categoryId)).filter { it.categoryId == categoryId }
-                list.isEmpty() || storeSeriesGroup(server, categoryId, list)
+                if (!addSeries(server, list)) return@withContext null
+                list.mapTo(keep) { it.seriesId }
             }
-            if (done) groupsLoaded[key] = now
-            null
-        } catch (_: com.iptvapp.data.roost.AwayFromHome) {
+            // An empty answer while titles are stored is a hiccup, as in a whole refresh.
+            if (keep.isNotEmpty() && whole && !short && !keepInGroup(server, movies, categoryId, keep)) return@withContext null
+            if (keep.isNotEmpty()) titlesCame(server, movies)
+            groupsLoaded[key] = now
             null
         } catch (e: Exception) {
             com.iptvapp.util.rethrowIfCancelled(e)
             // Never the address: it holds the login.
             android.util.Log.w("RoostGroup", "$kind group didn't load: ${e.javaClass.simpleName}")
-            if (stored > 0) null else (e as? com.iptvapp.data.api.CatalogTooBig)?.message ?: "Couldn't load this group. Check that Roost is running, then open it again."
+            when {
+                stored > 0 -> null
+                added > 0 -> { titlesCame(server, movies); "Only part of this group loaded. Open it again for the rest." }
+                else -> (e as? com.iptvapp.data.api.CatalogTooBig)?.message ?: "Couldn't load this group. Check that Roost is running, then open it again."
+            }
         }
     }
+
+    // ── What a newer Roost can do with its library: search it, give a group in parts, count titles ──
+
+    private suspend fun roostLibrary(server: ConfiguredServer): Set<String> =
+        if (server.type == "m3u" || !withContext(Dispatchers.IO) { prefs.loadsByGroup(server.login()) }) emptySet()
+        else com.iptvapp.data.roost.RoostReports.library(server.serverUrl, server.username, server.password)
+
+    private suspend fun roostMovies(server: ConfiguredServer, url: String, text: String?, group: String?, limit: Int, offset: Int): Pair<Int, List<VodStream>> {
+        val r = api.roostMovies(url, server.username, server.password, text, group, limit, offset)
+        if (!r.isSuccessful) throw Exception("Server returned ${r.code()}")
+        val body = r.body()
+        val items = body?.items ?: throw Exception("Not an answer")
+        return (body.total ?: items.size) to items
+    }
+
+    private suspend fun roostSeries(server: ConfiguredServer, url: String, text: String?, group: String?, limit: Int, offset: Int): Pair<Int, List<Series>> {
+        val r = api.roostSeries(url, server.username, server.password, text, group, limit, offset)
+        if (!r.isSuccessful) throw Exception("Server returned ${r.code()}")
+        val body = r.body()
+        val items = body?.items ?: throw Exception("Not an answer")
+        return (body.total ?: items.size) to items
+    }
+
+    /** What Roost found: ids by provider. [failed]: one that can search didn't answer. */
+    data class RoostFound(val movies: Map<Int, List<Int>> = emptyMap(), val series: Map<Int, List<Int>> = emptyMap(), val failed: Boolean = false) {
+        val isEmpty get() = movies.values.all { it.isEmpty() } && series.values.all { it.isEmpty() }
+    }
+
+    private val roostSearch = Mutex()
+    private var lastFound: Triple<List<Any>, Long, RoostFound>? = null
+
+    /** Whether some provider is a Roost that can search titles not on this device. */
+    suspend fun canFindOnRoost(): Boolean = allConfiguredServers().any { "search" in roostLibrary(it) }
+
+    /**
+     * Asks Roost for movies and shows by title, and stores what it finds beside the rest, so the usual searches
+     * find it and it opens, plays and can be a favorite like any other. Nothing is taken out: this is only a part of
+     * the list. Does nothing when no provider can. One search at a time; cancelling the caller ends it.
+     */
+    suspend fun findOnRoost(raw: String, movies: Boolean = true, series: Boolean = true): RoostFound = withContext(Dispatchers.Default) {
+        val text = raw.trim().take(200)
+        if (text.count { it.isLetterOrDigit() } < 2) return@withContext RoostFound()
+        val able = allConfiguredServers().filter { "search" in roostLibrary(it) }
+        if (able.isEmpty()) return@withContext RoostFound()
+        roostSearch.withLock {
+            // A screen that lists again because of what was just stored asks for the same once more.
+            val asked = listOf(text.lowercase(), movies, series, able.map { listOf(it.serverIndex, it.serverUrl, it.username, it.password) })
+            val now = android.os.SystemClock.elapsedRealtime()
+            lastFound?.let { (what, at, found) -> if (what == asked && now - at < FOUND_FRESH_MS) return@withLock found }
+            val m = HashMap<Int, List<Int>>(); val s = HashMap<Int, List<Int>>()
+            var failed = false
+            for (server in able) try {
+                withTimeout(FIND_TIMEOUT_MS) {
+                    val url = XtreamUrlBuilder(server.serverUrl, server.username, server.password).apiUrl()
+                    if (movies) {
+                        val list = roostMovies(server, url, text, null, FIND_LIMIT, 0).second
+                        if (list.isNotEmpty() && addMovies(server, list)) { titlesCame(server, movies = true); m[server.serverIndex] = list.map { it.streamId } }
+                    }
+                    if (series) {
+                        val list = roostSeries(server, url, text, null, FIND_LIMIT, 0).second
+                        if (list.isNotEmpty() && addSeries(server, list)) { titlesCame(server, movies = false); s[server.serverIndex] = list.map { it.seriesId } }
+                    }
+                }
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                coroutineContext.ensureActive()
+                failed = true
+            } catch (e: Exception) {
+                com.iptvapp.util.rethrowIfCancelled(e)
+                android.util.Log.w("RoostSearch", "didn't answer: ${e.javaClass.simpleName}")
+                failed = true
+            }
+            RoostFound(m, s, failed).also { if (!failed) lastFound = Triple(asked, now, it) }
+        }
+    }
+
+    /** How many titles each group has, for the lists of groups. Kept as it was when Roost doesn't say. */
+    private suspend fun noteGroupTitles(server: ConfiguredServer, kind: String) {
+        try {
+            withTimeout(COUNT_TIMEOUT_MS) {
+                if ("titles" !in roostLibrary(server)) return@withTimeout
+                val url = XtreamUrlBuilder(server.serverUrl, server.username, server.password).apiUrl()
+                val groups = titles(api.roostGroups(url, server.username, server.password, if (kind == "vod") "movie" else "series"))
+                prefs.saveGroupTitles(server.login(), kind, groups.mapNotNull { g -> g.categoryId?.let { id -> g.titles?.let { id to it } } }.toMap())
+            }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+        } catch (e: Exception) {
+            com.iptvapp.util.rethrowIfCancelled(e)
+        }
+    }
+
+    private suspend fun noteMainGroupTitles(kind: String) {
+        allConfiguredServers().firstOrNull { it.serverIndex == -1 }?.let { noteGroupTitles(it, kind) }
+    }
+
+    /** The main provider's titles per group, for choosing one. */
+    fun groupTitles(kind: String): Flow<Map<String, Int>> = combine(prefs.credentials.distinctUntilChanged(), prefs.groupOrderChanged) { c, _ ->
+        if (prefs.loadsByGroup(c)) prefs.groupTitles(c, kind) else emptyMap()
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     private fun <T> titles(response: retrofit2.Response<List<T>>): List<T> {
         if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
@@ -556,43 +675,57 @@ class XtreamRepository @Inject constructor(
     private suspend fun stillThere(server: ConfiguredServer): Boolean =
         allConfiguredServers().any { it.serverIndex == server.serverIndex && it.serverUrl == server.serverUrl && it.username == server.username && it.password == server.password }
 
-    private suspend fun storeMovieGroup(server: ConfiguredServer, categoryId: String, list: List<VodStream>): Boolean {
-        if (server.serverIndex == -1) {
-            if (!primaryCatalog.replaceVodGroup(categoryId, list, { stillThere(server) }, { it.streamId }, ::movieRowOf)) return false
-            applyPendingPrimaryVodFavorites()
-        } else mergedVodRefreshMutex.withLock {
-            if (!stillThere(server)) return false
-            val name = prefs.groupNames(server.login(), "vod")[categoryId]?.ifBlank { null } ?: "Uncategorized"
-            for (chunk in list.chunked(500)) db.withTransaction {
-                val had = db.mergedVodDao().getUserDataByIds(server.serverIndex, chunk.map { it.streamId }).associateBy { it.streamId }
-                db.mergedVodDao().upsertAll(chunk.map { mergedMovieOf(server, it, name, had[it.streamId]) })
+    /** Stores these beside the rest. False when the provider was switched meanwhile. */
+    private suspend fun addMovies(server: ConfiguredServer, list: List<VodStream>): Boolean {
+        if (server.serverIndex == -1) return primaryCatalog.addVod(list, { stillThere(server) }, { it.streamId }, ::movieRowOf)
+        return mergedVodRefreshMutex.withLock {
+            val names = prefs.groupNames(server.login(), "vod")
+            for (chunk in list.chunked(500)) {
+                if (!stillThere(server)) return false
+                db.withTransaction {
+                    val had = db.mergedVodDao().getUserDataByIds(server.serverIndex, chunk.map { it.streamId }).associateBy { it.streamId }
+                    db.mergedVodDao().upsertAll(chunk.map { mergedMovieOf(server, it, names[it.categoryId]?.ifBlank { null } ?: "Uncategorized", had[it.streamId]) })
+                }
             }
-            val keep = list.mapTo(HashSet()) { it.streamId }
-            db.mergedVodDao().idsInCategory(server.serverIndex, categoryId).filter { it !in keep }.chunked(500).forEach { db.mergedVodDao().deleteStaleByIds(server.serverIndex, it) }
-            applyPendingMergedVodRestoreData(listOf(server))
+            true
         }
-        // Progress that came before its movie did.
-        watch.showWaiting()
-        return true
     }
 
-    private suspend fun storeSeriesGroup(server: ConfiguredServer, categoryId: String, list: List<Series>): Boolean {
-        if (server.serverIndex == -1) {
-            if (!primaryCatalog.replaceSeriesGroup(categoryId, list, { stillThere(server) }, { it.seriesId }, ::seriesRowOf)) return false
-            applyPendingPrimarySeriesFavorites()
-            watch.showWaiting()
-        } else mergedSeriesRefreshMutex.withLock {
-            if (!stillThere(server)) return false
-            val name = prefs.groupNames(server.login(), "series")[categoryId]?.ifBlank { null } ?: "Uncategorized"
-            for (chunk in list.chunked(500)) db.withTransaction {
-                val had = db.mergedSeriesDao().getUserDataByIds(server.serverIndex, chunk.map { it.seriesId }).associateBy { it.seriesId }
-                db.mergedSeriesDao().upsertAll(chunk.map { mergedSeriesOf(server, it, name, had[it.seriesId]) })
+    private suspend fun addSeries(server: ConfiguredServer, list: List<Series>): Boolean {
+        if (server.serverIndex == -1) return primaryCatalog.addSeries(list, { stillThere(server) }, { it.seriesId }, ::seriesRowOf)
+        return mergedSeriesRefreshMutex.withLock {
+            val names = prefs.groupNames(server.login(), "series")
+            for (chunk in list.chunked(500)) {
+                if (!stillThere(server)) return false
+                db.withTransaction {
+                    val had = db.mergedSeriesDao().getUserDataByIds(server.serverIndex, chunk.map { it.seriesId }).associateBy { it.seriesId }
+                    db.mergedSeriesDao().upsertAll(chunk.map { mergedSeriesOf(server, it, names[it.categoryId]?.ifBlank { null } ?: "Uncategorized", had[it.seriesId]) })
+                }
             }
-            val keep = list.mapTo(HashSet()) { it.seriesId }
-            db.mergedSeriesDao().idsInCategory(server.serverIndex, categoryId).filter { it !in keep }.chunked(500).forEach { db.mergedSeriesDao().deleteStaleByIds(server.serverIndex, it) }
-            applyPendingMergedSeriesRestoreData(listOf(server))
+            true
         }
-        return true
+    }
+
+    /** Takes out of a group what its whole list no longer has. */
+    private suspend fun keepInGroup(server: ConfiguredServer, movies: Boolean, categoryId: String, keep: Set<Int>): Boolean {
+        val i = server.serverIndex
+        if (i == -1) return if (movies) primaryCatalog.keepInVodGroup(categoryId, keep) { stillThere(server) } else primaryCatalog.keepInSeriesGroup(categoryId, keep) { stillThere(server) }
+        return (if (movies) mergedVodRefreshMutex else mergedSeriesRefreshMutex).withLock {
+            if (!stillThere(server)) return false
+            if (movies) db.mergedVodDao().idsInCategory(i, categoryId).filter { it !in keep }.chunked(500).forEach { db.mergedVodDao().deleteStaleByIds(i, it) }
+            else db.mergedSeriesDao().idsInCategory(i, categoryId).filter { it !in keep }.chunked(500).forEach { db.mergedSeriesDao().deleteStaleByIds(i, it) }
+            true
+        }
+    }
+
+    /** Favorites and progress that came before their titles did. */
+    private suspend fun titlesCame(server: ConfiguredServer, movies: Boolean) {
+        when {
+            server.serverIndex == -1 -> if (movies) applyPendingPrimaryVodFavorites() else applyPendingPrimarySeriesFavorites()
+            movies -> mergedVodRefreshMutex.withLock { applyPendingMergedVodRestoreData(listOf(server)) }
+            else -> mergedSeriesRefreshMutex.withLock { applyPendingMergedSeriesRestoreData(listOf(server)) }
+        }
+        if (movies || server.serverIndex == -1) watch.showWaiting()
     }
 
     private fun movieRowOf(item: VodStream, prev: com.iptvapp.data.local.dao.VodUserData?) = VodEntity(
@@ -667,12 +800,14 @@ class XtreamRepository @Inject constructor(
     )
 
     /** An extra provider's groups with those not opened yet, which have no titles stored to be known by. */
-    private fun <T> withUnopened(stored: Flow<List<T>>, serverIndex: Int, kind: String, id: (T) -> String?, name: (T) -> String?, unopened: (String, String) -> T): Flow<List<T>> =
+    private fun <T> withUnopened(stored: Flow<List<T>>, serverIndex: Int, kind: String, id: (T) -> String?, name: (T) -> String?, holds: (T, Int) -> T, unopened: (String, String) -> T): Flow<List<T>> =
         combine(stored, prefs.groupOrderChanged) { rows, _ ->
             val login = allConfiguredServers().firstOrNull { it.serverIndex == serverIndex && serverIndex >= 0 }?.login() ?: return@combine rows
             if (!prefs.loadsByGroup(login)) return@combine rows
             val have = rows.mapTo(HashSet(), id)
-            (rows + prefs.groupNames(login, kind).filterKeys { it !in have }.map { (i, n) -> unopened(i, n) }).sortedBy { name(it).orEmpty() }
+            val titles = prefs.groupTitles(login, kind)
+            (rows + prefs.groupNames(login, kind).filterKeys { it !in have }.map { (i, n) -> unopened(i, n) })
+                .map { row -> titles[id(row)]?.let { holds(row, it) } ?: row }.sortedBy { name(it).orEmpty() }
         }.flowOn(Dispatchers.IO)
 
     /** The extra providers of a list, with those whose groups are known but none opened yet. */
@@ -1310,6 +1445,7 @@ class XtreamRepository @Inject constructor(
                 list
             }
         }
+        if (outcome is Resource.Success) noteMainGroupTitles("vod")
         return outcome ?: Resource.Error(CatalogRefreshSuperseded.MESSAGE, CatalogRefreshSuperseded())
     }
 
@@ -1874,6 +2010,7 @@ class XtreamRepository @Inject constructor(
                 list
             }
         }
+        if (outcome is Resource.Success) noteMainGroupTitles("series")
         return outcome ?: Resource.Error(CatalogRefreshSuperseded.MESSAGE, CatalogRefreshSuperseded())
     }
 
@@ -3659,7 +3796,7 @@ class XtreamRepository @Inject constructor(
                             keepWhileAway(server.serverUrl, "movies") { mergedUserData.keys.count { it.first == server.serverIndex } }
                             val catResponse = api.getVodCategories(builder.apiUrl(), server.username, server.password)
                         noteGroupOrder(server, "vod", catResponse)
-                            if (prefs.loadsByGroup(server.login())) { groupsKnown(catResponse); return@withTimeout }
+                            if (prefs.loadsByGroup(server.login())) { groupsKnown(catResponse); noteGroupTitles(server, "vod"); return@withTimeout }
                             val categoryNames = if (catResponse.isSuccessful) {
                                 (catResponse.body() ?: emptyList()).associate { it.categoryId to it.categoryName }
                             } else emptyMap()
@@ -3706,7 +3843,7 @@ class XtreamRepository @Inject constructor(
         withUnopenedServers(db.mergedVodDao().getServerSummaries(), "vod", { it.serverIndex }) { i, name -> MergedVodServerSummary(i, name, 0) }
 
     fun getMergedVodCategorySummaries(serverIndex: Int): Flow<List<MergedVodCategorySummary>> =
-        withUnopened(db.mergedVodDao().getCategorySummaries(serverIndex), serverIndex, "vod", { it.categoryId }, { it.categoryName }) { id, name -> MergedVodCategorySummary(id, name, 0) }
+        withUnopened(db.mergedVodDao().getCategorySummaries(serverIndex), serverIndex, "vod", { it.categoryId }, { it.categoryName }, { g, n -> g.copy(vodCount = maxOf(g.vodCount, n)) }) { id, name -> MergedVodCategorySummary(id, name, 0) }
             .kidsSafe({ it.categoryName })
 
     fun getMergedVodByCategory(serverIndex: Int, categoryId: String?): Flow<List<MergedVodEntity>> =
@@ -3782,7 +3919,7 @@ class XtreamRepository @Inject constructor(
                             keepWhileAway(server.serverUrl, "series") { mergedUserData.keys.count { it.first == server.serverIndex } }
                             val catResponse = api.getSeriesCategories(builder.apiUrl(), server.username, server.password)
                         noteGroupOrder(server, "series", catResponse)
-                            if (prefs.loadsByGroup(server.login())) { groupsKnown(catResponse); return@withTimeout }
+                            if (prefs.loadsByGroup(server.login())) { groupsKnown(catResponse); noteGroupTitles(server, "series"); return@withTimeout }
                             val categoryNames = if (catResponse.isSuccessful) {
                                 (catResponse.body() ?: emptyList()).associate { it.categoryId to it.categoryName }
                             } else emptyMap()
@@ -3828,7 +3965,7 @@ class XtreamRepository @Inject constructor(
         withUnopenedServers(db.mergedSeriesDao().getServerSummaries(), "series", { it.serverIndex }) { i, name -> MergedSeriesServerSummary(i, name, 0) }
 
     fun getMergedSeriesCategorySummaries(serverIndex: Int): Flow<List<MergedSeriesCategorySummary>> =
-        withUnopened(db.mergedSeriesDao().getCategorySummaries(serverIndex), serverIndex, "series", { it.categoryId }, { it.categoryName }) { id, name -> MergedSeriesCategorySummary(id, name, 0) }
+        withUnopened(db.mergedSeriesDao().getCategorySummaries(serverIndex), serverIndex, "series", { it.categoryId }, { it.categoryName }, { g, n -> g.copy(seriesCount = maxOf(g.seriesCount, n)) }) { id, name -> MergedSeriesCategorySummary(id, name, 0) }
             .kidsSafe({ it.categoryName })
 
     fun getMergedSeriesByCategory(serverIndex: Int, categoryId: String?): Flow<List<MergedSeriesEntity>> =
@@ -4562,6 +4699,11 @@ class XtreamRepository @Inject constructor(
 
     companion object {
         /** A group opened again within this isn't asked for again. */
+        private const val FOUND_FRESH_MS = 60_000L
+        private const val FIND_TIMEOUT_MS = 15_000L
+        private const val COUNT_TIMEOUT_MS = 8_000L
+        private const val FIND_LIMIT = 50
+        private const val PART = 500
         private const val GROUP_FRESH_MS = 30 * 60 * 1000L
 
         /** Whether the extra providers' movies and series should download now. */

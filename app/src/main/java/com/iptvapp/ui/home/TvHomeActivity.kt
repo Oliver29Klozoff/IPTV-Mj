@@ -4514,6 +4514,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     },
                     includeOtherProviders = !watchedOnly && !becauseYouWatched && genre == null
                 )
+                suspend fun list() {
                 val hits = viewModel.searchMoviesEverywhere(query, filter)
                 val tiles = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val tiles = ArrayList<com.iptvapp.data.local.entities.VodEntity>()
@@ -4532,6 +4533,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     tiles
                 }
                 tvVodPosterAdapter.submitList(tiles) { focusFirstPosterIfAsked(binding.tvRvMoviesFsGrid) }
+                }
+                list()
+                if (!favoritesOnly && !watchedOnly && !becauseYouWatched && !viewModel.findOnRoost(query, movies = true).isEmpty) list()
                 return@launch
             }
             val sorted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -4591,7 +4595,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             // Roost's movies load by group: here one is chosen.
             val open = LibraryGroups.idOf(activeMoviesFsGenre) != null
             val groupsChip = buildTvGenreChip(LibraryGroups.chipLabel(activeMoviesFsGenre, cats), open) {
-                LibraryGroups.pick(this, prefs, "vod", cats, viewModel.groupHeadings.value, activeMoviesFsGenre) { genre ->
+                LibraryGroups.pick(this, prefs, "vod", cats, viewModel.groupHeadings.value, activeMoviesFsGenre, viewModel.groupTitles.value["vod"].orEmpty()) { genre ->
                     activeMoviesFsGenre = genre
                     moviesFsFavoritesOnly = false
                     moviesFsWatchedOnly = false
@@ -4773,6 +4777,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
             val watchedIds = if (watchedOnly) viewModel.watchHistoryEpisodes.value.map { it.seriesId }.toSet() else null
             val becauseYouWatched = seriesFsBecauseYouWatched
             val recommendedIds = if (becauseYouWatched) viewModel.computeBecauseYouWatchedSeries().map { it.seriesId }.toSet() else null
+            suspend fun submit(list: List<com.iptvapp.data.local.entities.SeriesEntity>, onRoost: Set<Int>) {
             val sorted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val favoritesFiltered = if (favoritesOnly) list.filter { it.isFavorite } else list
                 val watchedFiltered = if (watchedOnly) favoritesFiltered.filter { it.seriesId in (watchedIds ?: emptySet()) } else favoritesFiltered
@@ -4781,10 +4786,16 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
                     else LibraryGroups.idOf(genre)?.let { id -> recommendedFiltered.filter { it.categoryId == id } }
                         ?: recommendedFiltered.filter { genre in com.iptvapp.util.GenreBuckets.bucketsFor(it.genre?.split(",").orEmpty()) }
                 val searchFiltered = if (query.isBlank()) genreFiltered
-                    else genreFiltered.filter { it.name.contains(query, ignoreCase = true) }
+                    else genreFiltered.filter { it.name.contains(query, ignoreCase = true) || it.seriesId in onRoost }
                 if (becauseYouWatched) searchFiltered else viewModel.applySeriesSort(searchFiltered)
             }
             tvSeriesPosterAdapter.submitList(sorted) { focusFirstPosterIfAsked(binding.tvRvSeriesFsGrid) }
+            }
+            submit(list, emptySet())
+            if (query.isBlank() || favoritesOnly || watchedOnly || becauseYouWatched) return@launch
+            // What Roost finds is stored, and the list that comes with it is filtered here again.
+            val found = viewModel.findOnRoost(query, series = true).series[-1].orEmpty()
+            if (found.isNotEmpty()) submit(viewModel.series.value, found.toSet())
         }
     }
 
@@ -4811,7 +4822,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         if (groups.isNotEmpty()) {
             val open = LibraryGroups.idOf(activeSeriesFsGenre) != null
             val groupsChip = buildTvGenreChip(LibraryGroups.chipLabel(activeSeriesFsGenre, groups), open) {
-                LibraryGroups.pick(this, prefs, "series", groups, viewModel.groupHeadings.value, activeSeriesFsGenre) { genre ->
+                LibraryGroups.pick(this, prefs, "series", groups, viewModel.groupHeadings.value, activeSeriesFsGenre, viewModel.groupTitles.value["series"].orEmpty()) { genre ->
                     activeSeriesFsGenre = genre
                     seriesFsFavoritesOnly = false
                     seriesFsWatchedOnly = false
