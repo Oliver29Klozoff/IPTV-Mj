@@ -1,7 +1,7 @@
 {
-  "versionCode": 715,
-  "versionName": "8.77",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.77/MKTV.apk",
-  "apkSha256": "8a20e2d1799ff587faf9a8e7b96875a66e734a744b67adcb111a5a71f627cd91",
-  "changelog": "Frozen channels recover faster with Roost: when the picture freezes, MKTV tells your Roost server, and a virtual channel with another source is opened again from there at once. MKTV also tells Roost which formats each device can play. This works on your home network; with other providers nothing changes."
+  "versionCode": 716,
+  "versionName": "8.78",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.78/MKTV.apk",
+  "apkSha256": "99c91caeddc03dc4b7c0b238885594201d772fd9598dc539595c921fcd988f2e",
+  "changelog": "Movies and series from Roost now load one group at a time: choose Groups in Movies or Series to open one. Search and Movie Channels know the groups you have opened. You can switch this off in Connect to Roost. In Settings, your main provider now has Refresh Channels and Test, and every other provider has Test on its card."
 }
