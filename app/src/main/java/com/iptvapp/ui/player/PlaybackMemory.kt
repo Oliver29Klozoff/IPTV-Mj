@@ -32,7 +32,7 @@ class PlaybackMemory(
     /** Hands what is set aside back to the rest of MKTV. */
     val giveBack: () -> Unit = {},
     /** Bytes in use, and the most there can be. */
-    private val heap: () -> Pair<Long, Long> = { Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() to it.maxMemory() } },
+    private val heap: () -> Pair<Long, Long> = { heapNow() },
 ) {
     enum class State(val aheadUs: Long, val behindUs: Long) {
         ROOMY(Long.MAX_VALUE, Long.MAX_VALUE),
@@ -48,6 +48,11 @@ class PlaybackMemory(
     }
 
     companion object {
+        /** This process's. Tests of other things set it: theirs is filled by the tests before. */
+        @androidx.annotation.VisibleForTesting
+        var heapNow: () -> Pair<Long, Long> = ::processHeap
+        fun processHeap(): Pair<Long, Long> = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() to it.maxMemory() }
+
         const val TIGHT_SHARE = 0.70
         const val VERY_TIGHT_SHARE = 0.85
     }
