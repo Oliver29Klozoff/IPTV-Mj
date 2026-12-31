@@ -1,7 +1,7 @@
 {
-  "versionCode": 712,
-  "versionName": "8.74",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.74/MKTV.apk",
-  "apkSha256": "a9bd413332a360c75b0f15af0ed865d08314a69a0484b9aa05e1ada72c337346",
-  "changelog": "With a Roost server, each provider it joins now gets its own heading in Live, Movies and Providers, in the order of Roost's Providers page. Turn on Groups in provider order in Settings, under Channels & tabs, then refresh. Turn on provider names in Roost to see them instead of Provider 1, Provider 2. Without a Roost server, nothing changes."
+  "versionCode": 713,
+  "versionName": "8.75",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.75/MKTV.apk",
+  "apkSha256": "8f08264970b83ba8196429e4c2d341574073d00246339d10a61c47295eb4befb",
+  "changelog": "Move your favorite channels to another provider, such as a Roost server that joins your old ones. In Settings, under Channels & Guide, choose Move favorites to another provider. MKTV finds the same channels, keeps your folders and order, asks about any it isn't sure of, and has an Undo. Favorites on an extra provider also keep their order when its channels are refreshed."
 }
