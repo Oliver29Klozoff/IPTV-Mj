@@ -63,6 +63,9 @@ class ConnectRoostScreenTest {
         a.connect(r)
         assertTrue(a.status(), a.status().startsWith("At home: Roost doesn't accept"))
         assertFalse(a.isFinishing)
+        val seen = android.graphics.Rect()
+        val line = a.findViewById<TextView>(R.id.status)
+        assertTrue("the answer is on screen", line.getGlobalVisibleRect(seen) && seen.height() == line.height)
         r.shoot(a, "connect-roost-$name")
 
         roost.auth = 1

@@ -137,6 +137,12 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
         super.onDestroy()
     }
 
+    /** On a TV the line is below the screen's edge: brought into view with the button above it. */
+    private fun say(text: String) {
+        binding.status.text = text
+        binding.status.post { binding.status.requestRectangleOnScreen(android.graphics.Rect(0, 0, binding.status.width, binding.status.height), true) }
+    }
+
     private fun hideKeyboard() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(binding.root.windowToken, 0)
     }
@@ -153,7 +159,7 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
             binding.etPassword.value().isEmpty() -> binding.etPassword to "Enter the password from Roost."
             else -> null
         }
-        if (wrong != null) { binding.status.text = wrong.second; wrong.first.requestFocus(); return }
+        if (wrong != null) { say(wrong.second); wrong.first.requestFocus(); return }
         vm.connect(home.value(), away.value(), binding.etUsername.value(), binding.etPassword.value(), forLogin)
     }
 
@@ -165,7 +171,7 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
             }
             vm.filled()
         }
-        (s.busy ?: s.message)?.let { binding.status.text = it }
+        (s.busy ?: s.message)?.let(::say)
         binding.progress.visibility = if (s.busy != null) View.VISIBLE else View.INVISIBLE
         if (s.ask != null && dialog == null) {
             dialog = AlertDialog.Builder(this).setTitle("Save it anyway?")
