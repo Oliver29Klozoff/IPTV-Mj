@@ -57,6 +57,10 @@ class IptvApplication : Application(), Configuration.Provider {
         super.onCreate()
         // The home and away addresses of a Roost server, before anything connects.
         com.iptvapp.data.roost.ServerRoutes.install(this)
+        // What only the player sees, told to a Roost server (frozen pictures, what this device plays).
+        com.iptvapp.data.roost.RoostReports.install(this, passthroughOff = { prefs.audioPassthroughFallbackEnabledNow() }) { base, username, password ->
+            prefs.groupProviders(com.iptvapp.data.local.ServerCredentials(base, username, password, true), "live").isNotEmpty()
+        }
         // Playback handoff between paired devices; listens only once a TV is paired (phones).
         com.iptvapp.handoff.Handoff.init(this)
         // Counts MKTV screens on show from the start, for the car box pairing listener.
@@ -150,6 +154,12 @@ class IptvApplication : Application(), Configuration.Provider {
             // on screen needs it, so it comes after the first screen.
             kotlinx.coroutines.delay(com.iptvapp.util.OpenTimes.SETTLED_MS)
             runCatching { com.iptvapp.worker.BackgroundWork.syncAll(app, prefs) }
+            // Before the first channel, where there is time for it: other providers aren't asked anything.
+            runCatching {
+                prefs.credentials.first().takeIf { it.isLoggedIn }?.let { com.iptvapp.data.roost.RoostReports.started(it.serverUrl, it.username, it.password) }
+                prefs.getExtraServersWithNick().filter { it.getOrElse(6) { "xtream" } != "m3u" }
+                    .forEach { com.iptvapp.data.roost.RoostReports.started(it[0], it[1], it[2]) }
+            }
         }
     }
 

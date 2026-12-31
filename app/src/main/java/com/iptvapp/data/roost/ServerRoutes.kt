@@ -83,6 +83,9 @@ object ServerRoutes {
         askLater()
     }
 
+    /** Counts the networks this device has been on (only watched while there is a route). */
+    internal val networkNow: Int get() = network
+
     fun all(): List<Route> = states.map { it.route }
 
     fun routeFor(serverUrl: String): Route? = stateFor(serverUrl)?.route

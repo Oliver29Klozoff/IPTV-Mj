@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.77
+
+- **Frozen channels recover faster with Roost.** When the picture freezes, MKTV now tells your Roost server. If the channel is a virtual channel with another source, Roost moves to it and MKTV opens it again at once, instead of trying the frozen one several times. It works in the full-screen player, Multi-View and Mosaic.
+- MKTV also tells Roost which video and sound formats each device can play, so Roost tries a source the device can't play last, and how long a channel takes to show its picture.
+- This works on your home network. Away from home, and with every other provider, nothing changes.
+
 ## v8.76
 
 - **Connect to Roost.** Set up your own Roost server once, with an address at home and one for when you're away. MKTV uses the home address when Roost answers there and the away address everywhere else, and switches by itself when you leave or come back. It's in **Settings**, under **Channels & Guide**, and on the login screen under **Other setup options**.

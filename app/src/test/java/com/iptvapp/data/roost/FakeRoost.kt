@@ -10,6 +10,9 @@ import kotlin.concurrent.thread
 class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolean = true, @Volatile var auth: Int = 1) {
     val asked = CopyOnWriteArrayList<String>()
     @Volatile var live = CHANNELS
+    /** What its login answer says under "roost" on its own network. */
+    @Volatile var offers = "{\"api\":1}"
+    @Volatile var switched = true
     private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     val address = "http://127.0.0.1:${server.localPort}"
 
@@ -33,9 +36,11 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
             path == "/" -> front?.let { 200 to it } ?: (404 to "Not found")
             path != "/player_api.php" -> 200 to "picture"
             action == null && auth == 0 -> 200 to """{"user_info":{"auth":0}}"""
-            action == null -> 200 to """{"user_info":{"auth":1,"status":"Active"},"server_info":{}${if (full) ",\"roost\":{\"api\":1}" else ""}}"""
+            action == null -> 200 to """{"user_info":{"auth":1,"status":"Active"},"server_info":{}${if (full) ",\"roost\":$offers" else ""}}"""
             action == "get_live_categories" -> 200 to """[{"category_id":"1","category_name":"US| NEWS","parent_id":0}]"""
             action == "get_live_streams" -> 200 to live
+            action == "roost_report" -> 200 to """{"switched":$switched,"why":"test"}"""
+            action == "roost_device" -> 200 to "{}"
             else -> 200 to "[]"
         }
         val bytes = body.toByteArray()

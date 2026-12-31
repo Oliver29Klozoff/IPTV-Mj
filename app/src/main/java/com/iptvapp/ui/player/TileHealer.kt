@@ -3,6 +3,7 @@ package com.iptvapp.ui.player
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.iptvapp.data.roost.RoostReports
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -94,12 +95,18 @@ class TileHealer(
     private val onSwitched: (Source) -> Unit = {},
     private val backupAllowed: () -> Boolean = { true },
     private val clock: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    /** Tells a Roost server the picture of this address froze. True: it has the channel from another place. */
+    private val askRoost: suspend (String) -> Boolean = { RoostReports.listens(it) && RoostReports.frozen(it) },
 ) {
     class Source(val key: Any, val label: String, val payload: Any? = null, val freshUrl: suspend () -> String?)
     /** A known admission refusal needs a new user choice, not six provider requests. */
     class AdmissionDenied(val status: String) : Exception()
 
     private var source: Source? = null
+    /** What it opened last, for telling a Roost server that its picture froze. */
+    private var lastUrl: String? = null
+    /** Other places a Roost server gave since this last played well. */
+    private var roostMoves = 0
     private var backup: (suspend (Set<Any>) -> Source?)? = null
     private val givenUp = mutableSetOf<Any>()
     private var attempt = 0
@@ -140,6 +147,7 @@ class TileHealer(
         backup = backupFinder
         givenUp.clear()
         attempt = 0
+        roostMoves = 0
         exhausted = false
         healthySince = null
         bufferingSince = null
@@ -197,10 +205,10 @@ class TileHealer(
                 val frozen = freeze.sample(now, player.isPlaying, player.currentPosition, counters?.renderedOutputBufferCount)
                 if (!player.isPlaying || healJob?.isActive == true || frozen) healthySince = null
                 else if (healthySince == null) healthySince = now
-                if (healthySince?.let { now - it >= TileHealPolicy.HEALTHY_AFTER_MS } == true) attempt = 0
-                if (frozen) heal("frozen picture")
+                if (healthySince?.let { now - it >= TileHealPolicy.HEALTHY_AFTER_MS } == true) { attempt = 0; roostMoves = 0 }
+                if (frozen) heal(FROZEN)
                 if (player.playbackState == Player.STATE_BUFFERING &&
-                    bufferingSince?.let { now - it >= TileHealPolicy.STUCK_BUFFERING_MS } == true) heal("stuck buffering")
+                    bufferingSince?.let { now - it >= TileHealPolicy.STUCK_BUFFERING_MS } == true) heal(STUCK_LOADING)
             }
         }
     }
@@ -224,12 +232,16 @@ class TileHealer(
         val ticket = generation
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val began = clock()
+            // A Roost server has the channel from another place: opened again at once.
+            var moved = false
             if (!initial) {
                 onStatus("Reconnecting ($attempt/${TileHealPolicy.MAX_ATTEMPTS})…")
-                delay(TileHealPolicy.delayMs(attempt))
+                moved = reason in STUCK && roostMoves < ROOST_MOVES && lastUrl?.let { askRoost(it) } == true
+                // Being given another place is no failed try, a few times over.
+                if (moved) { roostMoves++; attempt-- } else delay(TileHealPolicy.delayMs(attempt))
             }
             var target = source ?: return@launch
-            if (!initial && TileHealPolicy.tryBackup(attempt) && backupAllowed()) {
+            if (!initial && !moved && TileHealPolicy.tryBackup(attempt) && backupAllowed()) {
                 val alt = try { backup?.invoke(givenUp + target.key) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (_: Exception) { null }
@@ -263,6 +275,8 @@ class TileHealer(
             freeze.reset()
             // Clear the job guard before prepare: synchronous error callbacks must be recoverable.
             healJob = null
+            lastUrl = url
+            RoostReports.opened(url)
             player.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
             player.prepare()
             player.playWhenReady = true
@@ -270,5 +284,12 @@ class TileHealer(
         }
         healJob = job
         job.start()
+    }
+
+    private companion object {
+        const val ROOST_MOVES = 3
+        const val FROZEN = "frozen picture"
+        const val STUCK_LOADING = "stuck buffering"
+        val STUCK = setOf(FROZEN, STUCK_LOADING)
     }
 }

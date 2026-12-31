@@ -104,6 +104,9 @@ private const val SILENT_MS = 10_000L
 
 /** Reconnects that only the spinner shows. */
 private const val QUIET_TRIES = 2
+/** So often within [ROOST_MOVES_WITHIN_MS] a Roost server may give one channel another place; then it's a failing channel like any other. */
+private const val ROOST_MOVES = 3
+private const val ROOST_MOVES_WITHIN_MS = 120_000L
 
 /** True when Resume was the button pressed to open the player, so it doesn't ask "Resume or start over?" again. */
 const val EXTRA_RESUME_CHOSEN = "resume_chosen"
@@ -684,7 +687,11 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
     private var swallowKeyUp = KeyEvent.KEYCODE_UNKNOWN
     // Sequential numbers follow the list Home showed until Quick Peek switches to another list.
     private var homeSequentialList = true
-    private val tuneTrace = TuneTrace({ android.os.SystemClock.elapsedRealtime() }) { android.util.Log.d("TurboTune", it) }
+    private val tuneTrace = TuneTrace({ android.os.SystemClock.elapsedRealtime() }, { android.util.Log.d("TurboTune", it) }) { ms ->
+        if (castSession == null) com.iptvapp.data.roost.RoostReports.picture(streamUrl, ms)
+    }
+    /** When a Roost server last gave this player another place for its channel. */
+    private val roostMoves = ArrayDeque<Long>()
     private var bufferWatchdog: Runnable? = null
     private var silenceCheck: Runnable? = null
 
@@ -4233,7 +4240,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                                     if (player?.playbackState == Player.STATE_BUFFERING) {
                                         if (!connectionDown()) { trouble.stuck(); considerBackup() }
                                         if (timeshiftStarting || timeshiftSession?.running == true) {
-                                            scheduleRetry()
+                                            askRoostFirst(::stillLoading) { scheduleRetry() }
                                             return@Runnable
                                         }
                                         if (timeshiftFrozen) {
@@ -4259,7 +4266,7 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                                         // onPlayerError/STATE_ENDED firing the spinner just spun
                                         // forever. scheduleRetry() already has the VOD/live-aware
                                         // backoff+give-up logic used for real errors; reuse it here.
-                                        scheduleRetry()
+                                        askRoostFirst(::stillLoading) { scheduleRetry() }
                                     }
                                 }
                                 hideHandler.postDelayed(bufferWatchdog!!, 20_000L)
@@ -4659,10 +4666,49 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
                             "${FrozenPictureDetector.FROZEN_MS / 1000}s${if (ours) " (dropped here)" else ""} — reconnecting"
                     )
                     val atLive = timeshiftState == TimeshiftPlaybackState.LIVE
-                    val enough = !isVod && feedTracker.onFrozen(now, countable = !ours && atLive && !connectionDown())
-                    scheduleRetry()
-                    if (enough) maybeSwitchToBackupFeed()
+                    fun reconnect() {
+                        val enough = !isVod && feedTracker.onFrozen(now, countable = !ours && atLive && !connectionDown())
+                        scheduleRetry()
+                        if (enough) maybeSwitchToBackupFeed()
+                    }
+                    if (ours) reconnect() else askRoostFirst { reconnect() }
                 }
+            }
+        }
+    }
+
+    /**
+     * The picture stopped, or never came. A Roost server can have the same channel from another
+     * place: it is told, and when it has one the channel is opened again at once, which uses up no
+     * tries. Everything else, and every other provider, goes [otherwise].
+     */
+    private fun askRoostFirst(stillStuck: () -> Boolean = { true }, otherwise: () -> Unit) {
+        val url = streamUrl
+        val now = android.os.SystemClock.elapsedRealtime()
+        while (roostMoves.firstOrNull()?.let { now - it > ROOST_MOVES_WITHIN_MS } == true) roostMoves.removeFirst()
+        fun moot() = streamUrl != url || !directLivePlayback() || startedOverFromLive || castSession != null || timeshiftStarting || timeshiftFrozen ||
+            player?.playWhenReady != true || timeshiftState != TimeshiftPlaybackState.LIVE
+        if (moot() || connectionDown() || roostMoves.size >= ROOST_MOVES || !com.iptvapp.data.roost.RoostReports.listens(url)) { otherwise(); return }
+        retryJob?.cancel()
+        binding.progressBuffering.visibility = View.VISIBLE
+        retryJob = lifecycleScope.launch {
+            val moved = com.iptvapp.data.roost.RoostReports.frozen(url)
+            retryJob = null
+            // The viewer went elsewhere meanwhile, or the picture is back.
+            if (moot() || !stillStuck()) {
+                if (player?.playbackState != Player.STATE_BUFFERING) binding.progressBuffering.visibility = View.GONE
+                return@launch
+            }
+            if (!moved) { otherwise(); return@launch }
+            roostMoves += android.os.SystemClock.elapsedRealtime()
+            com.iptvapp.IptvApplication.logPlaybackEvent(applicationContext, "ROOST: streamId=$streamId has another place for this channel — reopening")
+            feedTracker.reopened(android.os.SystemClock.elapsedRealtime())
+            if (timeshiftSession?.running == true) {
+                timeshiftSession?.forceReconnect()
+                repairLocalPlayer()
+            } else player?.let {
+                it.setMediaItem(MediaItem.fromUri(url))
+                it.prepare()
             }
         }
     }
@@ -5544,6 +5590,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         seekHandler.postDelayed(catchupOfferRunnable, 30_000L)
     }
 
+    private fun stillLoading() = player?.playbackState == Player.STATE_BUFFERING
+
     private fun loadStream(url: String) {
         slotJob?.cancel()
         if (awaitSlotUntilMs > 0L && directLivePlayback()) {
@@ -5589,6 +5637,8 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
         vodFormatFallbackTried = false
         retryJob?.cancel()
         streamUrl = url
+        if (directLivePlayback()) com.iptvapp.data.roost.RoostReports.opened(url)
+        roostMoves.clear()
         pendingNativeBehindMs = C.TIME_UNSET
         timeshiftDirectFallback = false
         timeshiftAutoplay = true
