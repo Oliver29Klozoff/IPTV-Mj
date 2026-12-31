@@ -2590,6 +2590,14 @@
                                 style="@style/Rack.Helper"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content" />
+                            <!-- Above the buttons: below them a TV shows it off the screen. -->
+                            <TextView
+                                android:id="@+id/tvRoostResult"
+                                style="@style/Rack.Label"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:accessibilityLiveRegion="polite"
+                                android:paddingTop="8dp" />
                         </LinearLayout>
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnConnectRoost"
@@ -2621,15 +2629,6 @@
                             android:layout_marginEnd="16dp"
                             android:layout_marginBottom="8dp"
                             android:text="Refresh channels and groups" />
-                        <TextView
-                            android:id="@+id/tvRoostResult"
-                            style="@style/Rack.Helper"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:accessibilityLiveRegion="polite"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
-                            android:paddingBottom="12dp" />
                     </LinearLayout>
                 </LinearLayout>
                 <LinearLayout

@@ -72,6 +72,8 @@ class RoostTabTest {
         a.findViewById<View>(R.id.btnRoostCheck).performClick()
         waitFor(a, "Away: works.")
         assertTrue(a.text(R.id.tvRoostResult).startsWith("At home: works."))
+        val seen = android.graphics.Rect()
+        assertTrue("how it went is on the screen", a.findViewById<View>(R.id.tvRoostResult).let { it.getGlobalVisibleRect(seen) && seen.height() == it.height })
         shoot(a, "roost-tab-$name")
         a.findViewById<View>(R.id.btnRoostRefresh).performClick()
         waitFor(a, "Movie and series groups refreshed")
@@ -96,6 +98,20 @@ class RoostTabTest {
         shoot(a, "roost-tab-none")
         a.findViewById<View>(R.id.btnConnectRoost).performClick()
         assertEquals(com.iptvapp.ui.roost.ConnectRoostActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)
+    }
+
+    @Test @Config(qualifiers = "w411dp-h914dp-port-xxhdpi") fun swipingFollowsTheTabsOnScreen() = on(true, connected = false) { a ->
+        fun swipe(left: Boolean) {
+            val w = a.window.decorView.width.toFloat(); val y = a.window.decorView.height / 2f
+            val from = if (left) w * .8f else w * .2f; val to = w - from
+            for ((action, x) in listOf(0 to from, 2 to (from + to) / 2, 2 to to, 1 to to)) a.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, action, x, y, 0))
+            settle()
+        }
+        swipe(left = true); assertTrue(a.shown(R.id.sectionDevices))
+        swipe(left = false); assertTrue(a.shown(R.id.sectionRoost))
+        swipe(left = false); assertTrue(a.shown(R.id.sectionProviders))
+        a.findViewById<View>(R.id.headerAdvanced).performClick()
+        swipe(left = true); assertTrue("the last one stays", a.shown(R.id.sectionAdvanced))
     }
 
     @Test fun theSwitchesSaveAndHeadingsFollowTheOtherPlace() = on(false, connected = true) { a ->

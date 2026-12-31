@@ -2089,7 +2089,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 swiping = false
                 swipeTracking = false
                 val dx = ev.rawX - swipeDownX
-                if (Math.abs(dx) > px(64)) swipeToPanel(if (dx < 0) currentPanelIndex + 1 else currentPanelIndex - 1, fromRight = dx < 0)
+                if (Math.abs(dx) > px(64)) swipeToNextTab(fromRight = dx < 0)
                 return true
             }
             android.view.MotionEvent.ACTION_CANCEL -> { swiping = false; swipeTracking = false }
@@ -2098,8 +2098,11 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    private fun swipeToPanel(index: Int, fromRight: Boolean) {
-        if (index !in panelViews.indices) return
+    private fun swipeToNextTab(fromRight: Boolean) {
+        // As the tabs stand on screen, which isn't the panels' own order (see panelViews).
+        val rail = binding.headerRoost.parent as ViewGroup
+        val order = navButtonViews.indices.sortedBy { rail.indexOfChild(navButtonViews[it]) }
+        val index = order.getOrNull(order.indexOf(currentPanelIndex) + if (fromRight) 1 else -1) ?: return
         navButtonViews[index].performClick()
         val tab = navButtonViews[index]
         binding.settingsNavRail.smoothScrollTo((tab.left - px(48)).coerceAtLeast(0), 0)
@@ -3568,7 +3571,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         lifecycleScope.launch { renderRoost() }
     }
 
-    /** Runs one of the tab's two buttons on the Roost saved here, and says under them how it went. */
+    /** Runs one of the tab's two buttons on the Roost saved here, and says above them how it went. */
     private fun withRoost(busy: String, work: suspend (com.iptvapp.data.roost.RoostConnector.Existing) -> String) {
         val buttons = listOf(binding.btnRoostCheck, binding.btnRoostRefresh)
         buttons.forEach { it.isEnabled = false }
