@@ -217,6 +217,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         "Roost is a program on a computer in your home that joins all your providers into one.\n\n"
             + "Connect to Roost: its address at home, one for away if you have it, and your username and "
             + "password from Roost. MKTV uses whichever address works where you are.\n\n"
+            + "Share Roost with another device: a code with both addresses and your login. There, open Connect to "
+            + "Roost and scan it, or choose Use your phone on a TV or car box.\n\n"
             + "Now shows which address is in use and how many streams your login has open. What your Roost can "
             + "do lists what works with your Roost and what needs a newer one.\n\n"
             + "Check connection tries the addresses you saved. Refresh gets Roost's channels again, and its "
@@ -318,6 +320,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             // Roost
             e("Load Roost movies and series one group at a time", R.id.cbRoostByGroup, "Whole library"),
             e("Headings for Roost's providers", R.id.cbRoostHeadings),
+            e("Share Roost with another device", R.id.rowRoostShare, "Roost QR code", "Copy Roost login", "Set up Roost on another device"),
             e("Check Roost connection", R.id.btnRoostCheck),
             e("What your Roost can do", R.id.rowRoostFeatures, "Roost status", "Roost version", "Roost features", "Streams in use"),
             e("Refresh Roost channels and groups", R.id.btnRoostRefresh),
@@ -3566,6 +3569,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun setupRoost() {
         binding.btnConnectRoost.setOnClickListener { roostLauncher.launch(com.iptvapp.ui.roost.ConnectRoostActivity.intent(this)) }
+        binding.rowRoostShare.setOnClickListener { showShareRoostDialog() }
         binding.rowRoostMoveFavorites.setOnClickListener { startActivity(com.iptvapp.ui.favorites.MoveFavoritesActivity.intent(this)) }
         binding.cbRoostByGroup.isChecked = prefs.roostByGroup
         binding.cbRoostByGroup.setOnCheckedChangeListener { _, on -> prefs.roostByGroup = on }
@@ -3658,7 +3662,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         }
         binding.tvRoostAway.text = if (roost?.away.isNullOrBlank()) "Away: no second address saved" else "Away: ${roost?.away}"
         val here = if (roost == null) View.GONE else View.VISIBLE
-        listOf(binding.tvRoostAway, binding.btnRoostCheck, binding.btnRoostRefresh, binding.rowRoostMoveFavorites.parent.parent as View).forEach { it.visibility = here }
+        listOf(binding.tvRoostAway, binding.btnRoostCheck, binding.btnRoostRefresh, binding.rowRoostShare, binding.rowRoostMoveFavorites.parent.parent as View).forEach { it.visibility = here }
         binding.btnConnectRoost.text = if (roost == null) "Connect to Roost" else "Change addresses or login"
     }
 
@@ -3689,31 +3693,61 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 Toast.makeText(this@SettingsActivity, "This device uses a playlist, not a login, so there's nothing to share", Toast.LENGTH_LONG).show()
                 return@launch
             }
+            val route = com.iptvapp.data.roost.ServerRoutes.routeFor(creds.serverUrl)
+            val code = com.iptvapp.util.LoginShareCode.encode(creds.serverUrl, creds.username, creds.password, route?.away.orEmpty(), route?.full == true)
             com.iptvapp.ui.QrCodeDialog.show(
                 this@SettingsActivity,
                 title = "Share login",
-                qrText = com.iptvapp.util.LoginShareCode.encode(creds.serverUrl, creds.username, creds.password),
+                qrText = code,
                 description = "QR code holding this device's login",
                 steps = listOf(
                     "Open MKTV on the new phone or tablet",
                     "On the login screen tap Scan a login QR code from another MKTV device",
                     "Point it at this code: it signs in by itself",
                 ),
-                note = "This code is your login. Anyone who scans it can sign in with your account, so only show it to your own devices.",
+                note = "This code is your login" + (if (route != null) ", with both addresses of your Roost" else "") +
+                    ". Anyone who scans it can sign in with your account, so only show it to your own devices.",
                 onClose = {},
-                extra = shareLoginByCopy(creds.serverUrl, creds.username, creds.password),
+                extra = shareLoginByCopy(
+                    "No camera on the other device, like a car box or TV? Tap Copy login here. On its login screen " +
+                        "choose Set up with your phone, scan its code with this phone, and paste on the page that opens.", code),
+            )
+        }
+    }
+
+    /** The Roost saved here, main provider or not, for the Connect to Roost or login screen of another device. */
+    private fun showShareRoostDialog() {
+        lifecycleScope.launch {
+            val roost = roostConnector.existing() ?: return@launch
+            val code = com.iptvapp.util.LoginShareCode.encode(roost.home, roost.username, roost.password, roost.away,
+                com.iptvapp.data.roost.ServerRoutes.routeFor(roost.home)?.full == true)
+            com.iptvapp.ui.QrCodeDialog.show(
+                this@SettingsActivity,
+                title = "Share Roost",
+                qrText = code,
+                description = "QR code holding your Roost's addresses and login",
+                steps = listOf(
+                    "On the other phone or tablet open MKTV, Settings, Roost, Connect to Roost",
+                    "Tap Scan a code, and point it at this one",
+                    "New to MKTV there? On its login screen tap Scan a login QR code from another MKTV device",
+                ),
+                note = "This code is your Roost login" + (if (roost.away.isNotBlank()) ", with both addresses" else "") +
+                    ". Anyone who scans it can watch with your account, so only show it to your own devices.",
+                onClose = {},
+                extra = shareLoginByCopy(
+                    "No camera on the other device, like a car box or TV? Tap Copy login here. On that device open Connect to Roost, " +
+                        "choose Use your phone, scan its code with this phone, and paste on the page that opens.", code),
             )
         }
     }
 
     /** For a car box or TV without a camera: it shows the code, and the login is pasted on the page that opens here. */
-    private fun shareLoginByCopy(serverUrl: String, username: String, password: String): View {
+    private fun shareLoginByCopy(how: String, code: String): View {
         val d = resources.displayMetrics.density
         return android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             addView(android.widget.TextView(this@SettingsActivity).apply {
-                text = "No camera on the other device, like a car box or TV? Tap Copy login here. On its login screen " +
-                    "choose Set up with your phone, scan its code with this phone, and paste on the page that opens."
+                text = how
                 textSize = 16f
                 setLineSpacing(0f, 1.25f)
                 setPadding(0, (18 * d).toInt(), 0, (8 * d).toInt())
@@ -3723,7 +3757,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 text = "Copy login"
                 minHeight = (48 * d).toInt()
                 setOnClickListener {
-                    copyLogin(serverUrl, username, password)
+                    copyLogin(code)
                     text = "Copied"
                 }
             }, android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -3731,8 +3765,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     /** Marked sensitive, so Android and the keyboard don't show it or keep it in their history. */
-    private fun copyLogin(serverUrl: String, username: String, password: String) {
-        val clip = android.content.ClipData.newPlainText("MKTV login", com.iptvapp.util.LoginShareCode.encode(serverUrl, username, password))
+    private fun copyLogin(code: String) {
+        val clip = android.content.ClipData.newPlainText("MKTV login", code)
         clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(clip)
         Toast.makeText(this, "Login copied. Paste it only on your own device's setup page.", Toast.LENGTH_LONG).show()

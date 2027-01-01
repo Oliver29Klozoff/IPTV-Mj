@@ -9,15 +9,19 @@ import org.json.JSONObject
  * reads it. `mktv://restore?d=<base64url JSON {s, u, p}>`, the format the login screen has always
  * read (a bare payload without the link part is accepted too). It is the login itself, not a
  * pointer to it, so whoever scans it can sign in: the Share screen says so.
+ *
+ * A home server (Roost) adds the address for away from home, `a`, and `f` when that one lists everything too
+ * (ServerRoutes.Route). An MKTV from before v8.82 reads the rest and leaves them out.
  */
 object LoginShareCode {
 
-    data class Login(val serverUrl: String, val username: String, val password: String) {
+    data class Login(val serverUrl: String, val username: String, val password: String, val away: String = "", val awayFull: Boolean = false) {
         override fun toString() = "Login(…)"
     }
 
-    fun encode(serverUrl: String, username: String, password: String): String {
-        val json = JSONObject().put("s", serverUrl).put("u", username).put("p", password).toString()
+    fun encode(serverUrl: String, username: String, password: String, away: String = "", awayFull: Boolean = false): String {
+        val json = JSONObject().put("s", serverUrl).put("u", username).put("p", password)
+            .apply { if (away.isNotBlank()) { put("a", away); if (awayFull) put("f", 1) } }.toString()
         val payload = Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         return "mktv://restore?d=$payload"
     }
@@ -35,6 +39,8 @@ object LoginShareCode {
         val server = json.optString("s").trim()
         val username = json.optString("u").trim()
         if (server.isEmpty() || username.isEmpty()) return null
-        return Login(server, username, json.optString("p"))
+        // Only an address written in full: it is used as it is, for the login too.
+        val away = (ServerAddress.normalize(json.optString("a")) as? ServerAddress.Result.Ok)?.takeIf { it.schemeTyped }?.primary.orEmpty()
+        return Login(server, username, json.optString("p"), away, away.isNotEmpty() && json.optInt("f") == 1)
     }
 }

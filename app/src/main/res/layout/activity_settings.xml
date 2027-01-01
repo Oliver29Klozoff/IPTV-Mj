@@ -2635,6 +2635,32 @@
                             android:layout_marginBottom="8dp"
                             android:text="Refresh channels and groups" />
                         <LinearLayout
+                            android:id="@+id/rowRoostShare"
+                            style="@style/Rack.Row.Tappable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="Share Roost with another device" />
+                                <TextView
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="A code with its addresses and your login, so nothing has to be typed there." />
+                            </LinearLayout>
+                            <TextView
+                                style="@style/Rack.Chevron"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <LinearLayout
                             android:id="@+id/rowRoostFeatures"
                             style="@style/Rack.Row.Tappable"
                             android:layout_width="match_parent"

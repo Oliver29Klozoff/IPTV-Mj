@@ -154,10 +154,11 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         super.onCreate(savedInstanceState)
         val restoreUri = intent?.data
         if (restoreUri?.scheme == "mktv" && restoreUri.host == "restore") {
-            // A login link opened from outside: fill the form, sign in only when Connect is pressed.
+            // A login link opened from outside: fill the form, sign in only when Connect is pressed. Its away
+            // address isn't used: the login would go to an address nobody sees in the form.
             showLoginScreen(savedInstanceState)
             if (savedInstanceState == null) {
-                restoreUri.getQueryParameter("d")?.let { if (applyShareCode(it)) showPanel(Panel.FORM) }
+                restoreUri.getQueryParameter("d")?.let { if (applyShareCode(it)) { sharedRoute = null; showPanel(Panel.FORM) } }
             }
             return
         }
@@ -177,6 +178,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         super.onSaveInstanceState(outState)
         if (!shown) return
         outState.putString(KEY_PANEL, panel.name)
+        outState.putStringArray(KEY_ROUTE, sharedRoute)
         outState.putBoolean(KEY_OPTIONS, binding.panelOptions.visibility == View.VISIBLE)
         outState.putBoolean(KEY_ADVANCED, binding.panelAdvanced.visibility == View.VISIBLE)
     }
@@ -185,6 +187,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
         shown = true
+        if (sharedRoute == null) sharedRoute = saved?.getStringArray(KEY_ROUTE)
         isTv = isLargeScreenDevice()
         setupTexts()
         setupListeners()
@@ -440,6 +443,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         }
         clearFieldErrors()
         binding.tvFormError.visibility = View.GONE
+        if (!viewModel.isBusy) saveSharedRoute()
         val started = viewModel.login(
             server = binding.etServerUrl.text.toString(),
             username = binding.etUsername.text.toString(),
@@ -618,7 +622,8 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
                     CredentialParser.Field.USERNAME -> binding.tilUsername.error = notFound
                     CredentialParser.Field.PASSWORD -> binding.tilPassword.error = notFound
                 }
-                showPasteResult(CredentialParser.describe(found, "tap Connect"))
+                showPasteResult(CredentialParser.describe(found, "tap Connect") +
+                    sharedRoute?.takeIf { found.kind == CredentialParser.Kind.SHARE_CODE }?.let { " Away from home MKTV will use ${it[1]}." }.orEmpty())
                 (if (found.missing.isEmpty()) binding.btnLogin else when (found.missing.first()) {
                     CredentialParser.Field.SERVER -> binding.etServerUrl
                     CredentialParser.Field.USERNAME -> binding.etUsername
@@ -645,11 +650,27 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
     }
 
     private fun decodeShare(raw: String): CredentialParser.ShareLogin? =
-        LoginShareCode.decode(raw)?.let { CredentialParser.ShareLogin(it.serverUrl, it.username, it.password) }
+        LoginShareCode.decode(raw)?.let { noteRoute(it); CredentialParser.ShareLogin(it.serverUrl, it.username, it.password) }
+
+    /** A scanned or pasted code's second address (Roost away from home): home, away, and "1" when that one lists everything. */
+    @Volatile private var sharedRoute: Array<String>? = null
+
+    private fun noteRoute(login: LoginShareCode.Login) {
+        sharedRoute = if (login.away.isEmpty()) null else arrayOf(login.serverUrl, login.away, if (login.awayFull) "1" else "")
+    }
+
+    /** Before signing in, which away from home only works there. Not when another server was typed since. */
+    private fun saveSharedRoute() {
+        val (home, away, full) = sharedRoute ?: return
+        if (!com.iptvapp.data.roost.ServerRoutes.sameServer(home, com.iptvapp.util.ServerAddress.clean(binding.etServerUrl.text.toString()))) return
+        com.iptvapp.data.roost.ServerRoutes.save(this, home, away, full == "1")
+        if (binding.etNickname.text.isNullOrBlank()) binding.etNickname.setText("Roost")
+    }
 
     /** Fills the form from an MKTV login code or link; false when it isn't one. */
     private fun applyShareCode(raw: String): Boolean {
         val login = LoginShareCode.decode(raw) ?: return false
+        noteRoute(login)
         fillForm(login.serverUrl, login.username, login.password)
         return true
     }
@@ -914,6 +935,7 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
 
     companion object {
         private const val KEY_PANEL = "login_panel"
+        private const val KEY_ROUTE = "login_shared_route"
         private const val KEY_OPTIONS = "login_options_open"
         private const val KEY_ADVANCED = "login_advanced_open"
     }

@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.82
+
+- **Roost on your other devices without typing.** In Settings, Roost, tap Share Roost with another device. It shows a code with both of your Roost's addresses and your login.
+- On the other device open Connect to Roost and tap Scan a code. On a TV or car box choose Use your phone, and paste the login you copied.
+- Find my Roost looks for Roost on your home network and fills in its address.
+- Share login now passes on the away address too, so a new device also works away from home.
+
 ## v8.81
 
 - **See how your Roost is doing.** The Roost tab in Settings now says whether you're connected at home or away, and at home how many streams your login has open.
