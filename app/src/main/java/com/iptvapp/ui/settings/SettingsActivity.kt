@@ -859,7 +859,10 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             binding.btnRefreshChannels.isEnabled = false
             binding.btnRefreshChannels.text = "Loading…"
             lifecycleScope.launch {
-                val msg = refreshMainChannels()
+                val progress = com.iptvapp.util.RefreshProgress()
+                val said = binding.tvRefreshChannelsProgress
+                said.visibility = View.VISIBLE
+                val msg = try { progress.showing({ said.text = it.text }) { refreshMainChannels(progress) } } finally { said.visibility = View.GONE }
                 binding.btnRefreshChannels.isEnabled = true
                 binding.btnRefreshChannels.text = "Refresh"
                 Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
@@ -3581,7 +3584,12 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 .setMessage(status.details()).setPositiveButton("Close", null).show()
         }
         binding.btnRoostCheck.setOnClickListener { withRoost("Checking…", ::checkRoost) }
-        binding.btnRoostRefresh.setOnClickListener { withRoost("Refreshing…") { refreshRoost(it).also { updateServerList() } } }
+        binding.btnRoostRefresh.setOnClickListener {
+            withRoost("Downloading channels…") { roost ->
+                val progress = com.iptvapp.util.RefreshProgress()
+                progress.showing(::showRoostProgress) { refreshRoost(roost, progress) }.also { updateServerList() }
+            }
+        }
         lifecycleScope.launch { renderRoost() }
     }
 
@@ -3590,6 +3598,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         val buttons = listOf(binding.btnRoostCheck, binding.btnRoostRefresh)
         buttons.forEach { it.isEnabled = false }
         binding.tvRoostResult.text = busy
+        showRoostResult()
         lifecycleScope.launch {
             binding.tvRoostResult.text = try {
                 roostConnector.existing()?.let { work(it) } ?: "Connect to Roost first."
@@ -3600,12 +3609,32 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 "That didn't work. Try again."
             } finally {
                 buttons.forEach { it.isEnabled = true }
+                binding.progressRoostRefresh.visibility = View.GONE
+                binding.tvRoostResult.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             }
-            // It is above the buttons, which may have scrolled it off a small screen.
-            // Before drawing, so its new height is known.
-            binding.tvRoostResult.doOnPreDraw { it.requestRectangleOnScreen(android.graphics.Rect(0, 0, it.width, it.height), true) }
-            binding.tvRoostResult.invalidate()
+            showRoostResult()
             showRoost(again = true)
+        }
+    }
+
+    /** How it goes is above the buttons, which may have scrolled it off a small screen. */
+    private fun showRoostResult() {
+        // Before drawing, so its new height is known.
+        binding.tvRoostResult.doOnPreDraw { it.requestRectangleOnScreen(android.graphics.Rect(0, 0, it.width, it.height), true) }
+        binding.tvRoostResult.invalidate()
+    }
+
+    private fun showRoostProgress(step: com.iptvapp.util.RefreshProgress.Step) {
+        // A screen reader says how it ended, not every number on the way.
+        binding.tvRoostResult.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+        binding.tvRoostResult.text = step.text
+        binding.progressRoostRefresh.apply {
+            val accent = android.content.res.ColorStateList.valueOf(accentColorInt())
+            progressTintList = accent
+            indeterminateTintList = accent
+            isIndeterminate = step.percent == null
+            progress = step.percent ?: 0
+            visibility = View.VISIBLE
         }
     }
 
@@ -3637,13 +3666,16 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             "Away: ${t.away?.let { com.iptvapp.ui.roost.ConnectRoostViewModel.words(it.answer, atHome = false) }}"
     }
 
-    private suspend fun refreshRoost(roost: com.iptvapp.data.roost.RoostConnector.Existing): String {
+    private suspend fun refreshRoost(roost: com.iptvapp.data.roost.RoostConnector.Existing, progress: com.iptvapp.util.RefreshProgress): String {
         val i = roost.index
-        val channels = if (i == -1) refreshMainChannels() else refreshExtraChannels(i)
+        val channels = if (i == -1) refreshMainChannels(progress) else refreshExtraChannels(i, progress)
         // Only their groups: a whole library is downloaded where Movies and Series are refreshed.
         if (!prefs.loadsByGroup(com.iptvapp.data.local.ServerCredentials(roost.home, roost.username, roost.password, true))) return channels
-        val ok = if (i == -1) listOf(repository.fetchVodCategories(), repository.fetchSeriesCategories()).all { it is com.iptvapp.util.Resource.Success }
-            else (repository.refreshMergedVod(i) + repository.refreshMergedSeries(i)).isEmpty()
+        progress.loading("movie groups")
+        val movies = if (i == -1) repository.fetchVodCategories() is com.iptvapp.util.Resource.Success else repository.refreshMergedVod(i).isEmpty()
+        progress.loading("series groups")
+        val series = if (i == -1) repository.fetchSeriesCategories() is com.iptvapp.util.Resource.Success else repository.refreshMergedSeries(i).isEmpty()
+        val ok = movies && series
         return channels + if (ok) "\nMovie and series groups refreshed" else "\nIts movie and series groups didn't load. Try again."
     }
 
@@ -3666,8 +3698,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.btnConnectRoost.text = if (roost == null) "Connect to Roost" else "Change addresses or login"
     }
 
-    private suspend fun refreshExtraChannels(index: Int): String {
-        val errors = repository.refreshMergedChannels(index)
+    private suspend fun refreshExtraChannels(index: Int, progress: com.iptvapp.util.RefreshProgress): String {
+        progress.downloading()
+        val errors = repository.refreshMergedChannels(index, progress = progress)
         // This call went straight to the repository, bypassing
         // HomeViewModel.refreshMergedChannels() entirely — which was the only
         // place stamping lastMergedChannelsRefresh, so a refresh triggered from
@@ -3982,7 +4015,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                     .apply { text = label }
 
             // Refresh Channels and Test, side by side, and under them how the test went.
-            fun refreshAndTest(card: ViewGroup, url: String, user: String, pass: String, refresh: suspend () -> String) {
+            fun refreshAndTest(card: ViewGroup, url: String, user: String, pass: String, refresh: suspend (com.iptvapp.util.RefreshProgress) -> String) {
                 val buttons = android.widget.LinearLayout(this@SettingsActivity).apply {
                     orientation = android.widget.LinearLayout.HORIZONTAL
                     layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -4003,7 +4036,12 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                         val originalText = text
                         text = "Refreshing…"
                         lifecycleScope.launch {
-                            val msg = refresh()
+                            val progress = com.iptvapp.util.RefreshProgress()
+                            said.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+                            said.visibility = View.VISIBLE
+                            val msg = progress.showing({ said.text = it.text }) { refresh(progress) }
+                            said.visibility = View.GONE
+                            said.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
                             isEnabled = true
                             text = originalText
                             Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_SHORT).show()
@@ -4055,7 +4093,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 setOnClickListener { showEditPrimaryDialog(creds, primaryNick) }
                 primaryRow.addView(this)
             }
-            if (creds.serverUrl.isNotBlank()) refreshAndTest(primaryRow, creds.serverUrl, creds.username, creds.password) { refreshMainChannels() }
+            if (creds.serverUrl.isNotBlank()) refreshAndTest(primaryRow, creds.serverUrl, creds.username, creds.password) { refreshMainChannels(it) }
             cards.add(rank(active = activeIndex == -1, enabled = true) to primaryRow)
 
             extraServers.forEachIndexed { i, server ->
@@ -4259,7 +4297,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 // refreshMergedChannels() intentionally skips them (see its own kdoc) — there's
                 // no Xtream API to re-fetch from, and showing a button that always silently does
                 // nothing is worse than not showing it.
-                if (!isM3u) refreshAndTest(row, url, user, server[2]) { refreshExtraChannels(i) }
+                if (!isM3u) refreshAndTest(row, url, user, server[2]) { refreshExtraChannels(i, it) }
                 cards.add(rank(active = activeIndex == i, enabled = enabled) to row)
             }
             ll.removeAllViews()
@@ -4283,14 +4321,19 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
     }
 
     /** Downloads the main provider's channels and groups again, and says how it went. */
-    private suspend fun refreshMainChannels(): String {
+    private suspend fun refreshMainChannels(progress: com.iptvapp.util.RefreshProgress): String {
+        progress.downloading()
         // A brief WiFi/router DNS blip at the exact moment of a manual refresh — real,
         // observed case — showed as an outright "Failed" even though the provider itself
         // was fine seconds later. One quiet retry (no extra toast/UI state) absorbs a
         // transient blip without asking the user to notice the failure and tap Refresh
         // again themselves.
-        var result = repository.fetchLiveStreams()
-        if (result !is com.iptvapp.util.Resource.Success && result.keptCatalogMessage() == null) result = repository.fetchLiveStreams()
+        var result = repository.fetchLiveStreams(progress)
+        if (result !is com.iptvapp.util.Resource.Success && result.keptCatalogMessage() == null) {
+            progress.downloading()
+            result = repository.fetchLiveStreams(progress)
+        }
+        progress.loading("channel groups")
         repository.fetchLiveCategories()
         if (result is com.iptvapp.util.Resource.Success &&
             (prefs.smartChannelDisplayNow() == com.iptvapp.util.SmartChannels.DISPLAY_GROUP ||

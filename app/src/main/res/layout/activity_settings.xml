@@ -2223,12 +2223,23 @@
                                 style="@style/Rack.Row"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content">
-                                <TextView
-                                    style="@style/Rack.Label"
+                                <LinearLayout
+                                    style="@style/Rack.RowText"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="Live channels" />
+                                    android:layout_weight="1">
+                                    <TextView
+                                        style="@style/Rack.Label"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:text="Live channels" />
+                                    <TextView
+                                        android:id="@+id/tvRefreshChannelsProgress"
+                                        style="@style/Rack.Helper"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:visibility="gone" />
+                                </LinearLayout>
                                 <Button
                                     android:id="@+id/btnRefreshChannels"
                                     style="@style/Rack.Button.Outline"
@@ -2603,6 +2614,19 @@
                                 android:layout_height="wrap_content"
                                 android:accessibilityLiveRegion="polite"
                                 android:paddingTop="8dp" />
+                            <ProgressBar
+                                android:id="@+id/progressRoostRefresh"
+                                style="?android:attr/progressBarStyleHorizontal"
+                                android:layout_width="match_parent"
+                                android:layout_height="6dp"
+                                android:layout_marginTop="8dp"
+                                android:layout_marginBottom="4dp"
+                                android:importantForAccessibility="no"
+                                android:max="100"
+                                android:progressBackgroundTint="@color/rack_control_off"
+                                android:progressTint="@color/oled_cyan_primary"
+                                android:indeterminateTint="@color/oled_cyan_primary"
+                                android:visibility="gone" />
                         </LinearLayout>
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnConnectRoost"

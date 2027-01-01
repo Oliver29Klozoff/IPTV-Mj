@@ -10,6 +10,8 @@ import kotlin.concurrent.thread
 class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolean = true, @Volatile var auth: Int = 1) {
     val asked = CopyOnWriteArrayList<String>()
     @Volatile var live = CHANNELS
+    /** The channel list stops half way until this opens. */
+    @Volatile var liveGate: java.util.concurrent.CountDownLatch? = null
     /** What its login answer says under "roost" on its own network. */
     @Volatile var offers = "{\"api\":1}"
     @Volatile var switched = true
@@ -84,7 +86,11 @@ class FakeRoost(@Volatile var front: String? = FRONT, @Volatile var full: Boolea
         val bytes = body.toByteArray()
         s.getOutputStream().apply {
             write("HTTP/1.1 $code X\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
-            write(bytes); flush()
+            val gate = liveGate.takeIf { action == "get_live_streams" }
+            val first = if (gate == null) 0 else bytes.size / 2
+            write(bytes, 0, first); flush()
+            gate?.await(60, java.util.concurrent.TimeUnit.SECONDS)
+            write(bytes, first, bytes.size - first); flush()
         }
     }
 

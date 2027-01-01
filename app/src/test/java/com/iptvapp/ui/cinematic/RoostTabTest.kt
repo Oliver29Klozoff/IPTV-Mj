@@ -114,6 +114,41 @@ class RoostTabTest {
         assertFalse("the password is never shown", texts(a.findViewById(R.id.sectionRoost)).any { "secret-word" in it })
     }
 
+    /** v8.84 */
+    @Test fun aRefreshShowsHowFarItIs() = refreshing("tv", false)
+    @Test @Config(qualifiers = "w411dp-h914dp-port-xxhdpi") fun aRefreshShowsHowFarItIsOnAPhone() = refreshing("phone", true)
+
+    private fun refreshing(name: String, touch: Boolean) = on(touch, connected = true) { a ->
+        val bar = a.findViewById<android.widget.ProgressBar>(R.id.progressRoostRefresh)
+        assertFalse(bar.isShown)
+        home.live = (1..6_000).joinToString(",", "[", "]") { FakeRoost.channel(it, "Channel $it") }
+        val gate = java.util.concurrent.CountDownLatch(1)
+        home.liveGate = gate
+        try {
+            a.findViewById<View>(R.id.btnRoostRefresh).performClick()
+            waitFor(a, "so far")
+            val read = Regex("([\\d,]+) so far").find(a.text(R.id.tvRoostResult))!!.groupValues[1].replace(",", "").toInt()
+            assertTrue("about half has come in: $read", read in 2_000..4_000)
+            assertTrue("nobody knows how many will come", bar.isShown && bar.isIndeterminate)
+            assertFalse(a.findViewById<View>(R.id.btnRoostRefresh).isEnabled)
+            val seen = android.graphics.Rect()
+            assertTrue("it is on the screen", bar.getGlobalVisibleRect(seen) && seen.height() == bar.height)
+            shoot(a, "roost-refreshing-$name")
+        } finally { gate.countDown() }
+        // Saving thousands of channels takes this test database some seconds.
+        var filled = 0
+        for (i in 0 until 2_000) {
+            if ("Movie and series groups refreshed" in a.text(R.id.tvRoostResult)) break
+            if ("Saving channels" in a.text(R.id.tvRoostResult)) { assertFalse(bar.isIndeterminate); filled = maxOf(filled, bar.progress) }
+            settle(2)
+        }
+        assertTrue("the bar fills while they are saved: $filled", filled >= 33)
+        assertTrue(a.text(R.id.tvRoostResult), "Movie and series groups refreshed" in a.text(R.id.tvRoostResult))
+        assertFalse("the bar goes away", bar.isShown)
+        assertTrue(a.findViewById<View>(R.id.btnRoostRefresh).isEnabled)
+        assertEquals(6_000, runBlocking { app.db.mergedChannelDao().getAll().first() }.size)
+    }
+
     @Test fun aServerThatIsOffSaysSo() = on(false, connected = true) { a ->
         home.stop(); away.stop()
         a.findViewById<View>(R.id.btnRoostCheck).performClick()

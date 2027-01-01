@@ -20,6 +20,9 @@ class CatalogTooBig(val kind: String, val seen: Int) : IOException(
         (if (kind == "channels") "Turn on Show USA Channels Only, or pick" else "Pick") + " fewer countries or categories with your provider."
 )
 
+/** How many channels of one list have come in. Given to the request for that list, so two downloads never mix. */
+class ChannelCount { val read = kotlinx.coroutines.flow.MutableStateFlow(0) }
+
 /**
  * Reads the channel, movie and series lists one title at a time, and gives up on one this device
  * can't hold. A server that joins several providers can list over a million movies: read whole, that
@@ -62,12 +65,16 @@ class CatalogConverterFactory(
         val reader = gson.newJsonReader(body.charStream())
         if (reader.peek() == JsonToken.NULL) return null
         val out = ArrayList<T>()
+        val watched = if (kind == "channels") onThisThread.get() else null
+        watched?.read?.value = 0
         reader.beginArray()
         while (reader.hasNext()) {
             if (out.size >= max || (out.size % CHECK_EVERY == CHECK_EVERY - 1 && memoryLow())) throw CatalogTooBig(kind, out.size)
             adapter.read(reader)?.let { out.add(it) }
             count[0] = out.size
+            if (watched != null && out.size % TELL_EVERY == 0) watched.read.value = out.size
         }
+        watched?.read?.value = out.size
         reader.endArray()
         if (reader.peek() != JsonToken.END_DOCUMENT) throw JsonIOException("JSON document was not fully consumed.")
         return out
@@ -91,6 +98,19 @@ class CatalogConverterFactory(
     }
 
     companion object {
+        private const val TELL_EVERY = 250
+
+        /**
+         * A converter isn't told which request its list belongs to. OkHttp hands over the answer on the
+         * thread that sent the request, so this, on the app's client, leaves that request's count there.
+         * Set for every request, so none finds the count of an earlier one.
+         */
+        private val onThisThread = ThreadLocal<ChannelCount?>()
+        val interceptor = okhttp3.Interceptor { chain ->
+            onThisThread.set(chain.request().tag(ChannelCount::class.java))
+            chain.proceed(chain.request())
+        }
+
         /** Movies, or series, from one provider. Large single providers list about 200,000 movies, which works. */
         const val MAX_TITLES = 250_000
         /** Channels read before Show USA Channels Only picks from them. */
