@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.81
+
+- **See how your Roost is doing.** The Roost tab in Settings now says whether you're connected at home or away, and at home how many streams your login has open.
+- What your Roost can do lists the things MKTV can use, like searching its whole library, and what needs a newer Roost.
+- The Roost tab tells you when your Roost needs an update for any of them.
+
 ## v8.80
 
 - **Search your whole Roost library.** Search now finds movies and shows on your Roost server that this device never downloaded. It works in the main search, on the Movies and Series screens, and in the Concierge.

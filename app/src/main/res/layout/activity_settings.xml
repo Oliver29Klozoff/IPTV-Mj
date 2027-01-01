@@ -2590,6 +2590,11 @@
                                 style="@style/Rack.Helper"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content" />
+                            <TextView
+                                android:id="@+id/tvRoostNow"
+                                style="@style/Rack.Helper"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content" />
                             <!-- Above the buttons: below them a TV shows it off the screen. -->
                             <TextView
                                 android:id="@+id/tvRoostResult"
@@ -2629,6 +2634,33 @@
                             android:layout_marginEnd="16dp"
                             android:layout_marginBottom="8dp"
                             android:text="Refresh channels and groups" />
+                        <LinearLayout
+                            android:id="@+id/rowRoostFeatures"
+                            style="@style/Rack.Row.Tappable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone">
+                            <LinearLayout
+                                style="@style/Rack.RowText"
+                                android:layout_width="0dp"
+                                android:layout_weight="1"
+                                android:layout_height="wrap_content">
+                                <TextView
+                                    style="@style/Rack.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="What your Roost can do" />
+                                <TextView
+                                    android:id="@+id/tvRoostFeatures"
+                                    style="@style/Rack.Helper"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content" />
+                            </LinearLayout>
+                            <TextView
+                                style="@style/Rack.Chevron"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
                 <LinearLayout
@@ -2662,7 +2694,7 @@
                                     style="@style/Rack.Helper"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:text="On: a group loads when you open it, and search finds titles in groups you\'ve opened. Off: this device downloads the whole library when you refresh Movies or Series. A very large one may not fit." />
+                                    android:text="On: a group loads when you open it, and search asks Roost for the rest if it\'s new enough. Off: this device downloads the whole library when you refresh Movies or Series. A very large one may not fit." />
                             </LinearLayout>
                             <CheckBox
                                 android:id="@+id/cbRoostByGroup"

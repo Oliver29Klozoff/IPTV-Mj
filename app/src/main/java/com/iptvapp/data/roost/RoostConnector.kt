@@ -35,6 +35,9 @@ class RoostConnector @Inject constructor(
     private val client = client.newBuilder().apply { interceptors().remove(ServerRoutes.interceptor) }
         .connectTimeout(6, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
+    /** Through the saved routes: whichever address works where this device is. [client] is the app's own here, not the one above. */
+    private val routed = client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
+
     enum class Answer { OK, WRONG_LOGIN, ACCOUNT_OFF, NOT_HOME, NOT_ROOST, NO_ANSWER }
 
     /** [url]: the address that answered, or the one to save. [full]: it said what Roost only says to its own network. */
@@ -64,6 +67,14 @@ class RoostConnector @Inject constructor(
         Tested(h.await(), a.await())
     }
 
+    /** What the saved Roost says now. Signs in anew, as the number of streams changes by the minute. */
+    suspend fun status(roost: Existing): RoostStatus = withContext(Dispatchers.IO) {
+        val (answer, login, from) = signIn(routed, roost.home, roost.username, roost.password)
+        if (login == null) return@withContext RoostStatus(answer)
+        val home = roost.home.toHttpUrlOrNull()
+        RoostStatus.of(login, away = if (roost.away.isBlank()) null else from?.host != home?.host || from?.port != home?.port)
+    }
+
     private fun check(urls: List<String>, username: String, password: String, isHome: Boolean): Checked {
         var last: Checked? = null
         for (url in urls) {
@@ -78,27 +89,35 @@ class RoostConnector @Inject constructor(
     private fun checkOne(url: String, username: String, password: String, isHome: Boolean): Checked {
         // The login is only sent home once it's known that Roost is there.
         if (isHome && !ServerRoutes.isRoost(url)) return Checked(url, notRoost(url))
-        val api = XtreamUrlBuilder(url, username, password).apiUrl().toHttpUrlOrNull() ?: return Checked(url, Answer.NO_ANSWER)
+        val (answer, login) = signIn(client, url, username, password)
+        return Checked(url, answer, full = login != null && listsEverything(login))
+    }
+
+    /** [login]: the whole answer, only when it's [Answer.OK]. [from]: the address that gave it. */
+    private data class SignedIn(val answer: Answer, val login: JsonObject? = null, val from: okhttp3.HttpUrl? = null)
+
+    private fun signIn(client: OkHttpClient, url: String, username: String, password: String): SignedIn {
+        val api = XtreamUrlBuilder(url, username, password).apiUrl().toHttpUrlOrNull() ?: return SignedIn(Answer.NO_ANSWER)
         val request = Request.Builder().url(api.newBuilder().addQueryParameter("username", username).addQueryParameter("password", password).build()).build()
         return try {
             client.newCall(request).execute().use { r ->
-                if (r.code == 401) return Checked(url, Answer.WRONG_LOGIN)
-                if (r.code == 403) return Checked(url, if (r.peekBody(1024).string().contains("home network")) Answer.NOT_HOME else Answer.ACCOUNT_OFF)
-                if (!r.isSuccessful) return Checked(url, Answer.NO_ANSWER)
-                val json = try { Gson().fromJson(r.peekBody(256 * 1024).string(), JsonObject::class.java) } catch (_: Exception) { null } ?: return Checked(url, Answer.NOT_ROOST)
+                if (r.code == 401) return SignedIn(Answer.WRONG_LOGIN)
+                if (r.code == 403) return SignedIn(if (r.peekBody(1024).string().contains("home network")) Answer.NOT_HOME else Answer.ACCOUNT_OFF)
+                if (!r.isSuccessful) return SignedIn(Answer.NO_ANSWER)
+                val json = try { Gson().fromJson(r.peekBody(256 * 1024).string(), JsonObject::class.java) } catch (_: Exception) { null } ?: return SignedIn(Answer.NOT_ROOST)
                 checkLoginAnswer(Gson().fromJson(json, XtreamAuthResponse::class.java))
-                Checked(url, Answer.OK, full = listsEverything(json))
+                SignedIn(Answer.OK, json, r.request.url)
             }
         } catch (e: ProviderLoginException) {
-            Checked(url, when (e.problem) {
+            SignedIn(when (e.problem) {
                 LoginProblem.BAD_CREDENTIALS -> Answer.WRONG_LOGIN
                 LoginProblem.ACCOUNT_INACTIVE -> Answer.ACCOUNT_OFF
                 else -> Answer.NOT_ROOST
             })
         } catch (_: IOException) {
-            Checked(url, Answer.NO_ANSWER)
+            SignedIn(Answer.NO_ANSWER)
         } catch (_: RuntimeException) {
-            Checked(url, Answer.NOT_ROOST)
+            SignedIn(Answer.NOT_ROOST)
         }
     }
 
