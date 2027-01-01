@@ -35,7 +35,7 @@ class RoostConnector @Inject constructor(
     private val client = client.newBuilder().apply { interceptors().remove(ServerRoutes.interceptor) }
         .connectTimeout(6, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
-    /** Through the saved routes: whichever address works where this device is. */
+    /** Through the saved routes: whichever address works where this device is. [client] is the app's own here, not the one above. */
     private val routed = client.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
 
     enum class Answer { OK, WRONG_LOGIN, ACCOUNT_OFF, NOT_HOME, NOT_ROOST, NO_ANSWER }

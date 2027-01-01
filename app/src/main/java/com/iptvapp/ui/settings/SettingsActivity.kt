@@ -3596,7 +3596,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             } finally {
                 buttons.forEach { it.isEnabled = true }
             }
-            showRoost()
+            // It is above the buttons, which may have scrolled it off a small screen.
+            binding.tvRoostResult.apply { post { requestRectangleOnScreen(android.graphics.Rect(0, 0, width, height), false) } }
+            showRoost(again = true)
         }
     }
 
@@ -3604,13 +3606,13 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
     private var roostStatusJob: kotlinx.coroutines.Job? = null
 
     /** The tab as it is saved, and then what Roost itself says. Only asked while someone looks at the tab. */
-    private fun showRoost() {
+    private fun showRoost(again: Boolean = false) {
         roostStatusJob?.cancel()
         roostStatusJob = lifecycleScope.launch {
             renderRoost()
             val roost = roostConnector.existing()
             if (roost == null) { roostStatus = null; binding.tvRoostNow.text = ""; binding.rowRoostFeatures.visibility = View.GONE; return@launch }
-            binding.tvRoostNow.text = "Now: checking…"
+            if (!again) binding.tvRoostNow.text = "Now: checking…"
             val status = roostConnector.status(roost)
             roostStatus = status
             binding.tvRoostNow.text = status.now()

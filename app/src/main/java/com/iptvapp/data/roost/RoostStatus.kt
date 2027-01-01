@@ -48,13 +48,13 @@ data class RoostStatus(
 
     fun summary(): String = features.values.count { it == Support.YES }.let { if (it == features.size) "All ${features.size} work" else "$it of ${features.size} work here" }
 
-    fun details(): String = features.entries.joinToString("\n\n") { (feature, support) ->
+    fun details(): String = features.entries.joinToString("\n") { (feature, support) ->
         when (support) {
             Support.YES -> "✓ ${feature.words}"
-            Support.TOO_OLD -> "✗ ${feature.words}\nNeeds a Roost newer than build ${feature.since}."
-            Support.TURNED_OFF -> "– ${feature.words}\nTurn on provider names in Roost."
-            Support.HOME_ONLY -> "– ${feature.words}\nOnly works at home."
-            Support.NOT_HERE -> "– ${feature.words}\nNot offered at this address. Roost, or its service for away, may need an update."
+            Support.TOO_OLD -> "✗ ${feature.words}: needs a Roost newer than build ${feature.since}"
+            Support.TURNED_OFF -> "– ${feature.words}: turn on provider names in Roost"
+            Support.HOME_ONLY -> "– ${feature.words}: only at home"
+            Support.NOT_HERE -> "– ${feature.words}: not at this address. Roost, or its service for away, may need an update"
         }
     }
 
