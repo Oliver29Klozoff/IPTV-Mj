@@ -55,7 +55,6 @@ abstract class IptvDatabase : RoomDatabase() {
     abstract fun epgDao(): EpgDao
     abstract fun recordingDao(): RecordingDao
     abstract fun seriesRecordingDao(): SeriesRecordingDao
-    abstract fun reliabilityDao(): ReliabilityDao
     abstract fun episodeWatchedDao(): EpisodeWatchedDao
     abstract fun watchStateDao(): com.iptvapp.data.watch.WatchStateDao
     abstract fun mergedChannelDao(): MergedChannelDao

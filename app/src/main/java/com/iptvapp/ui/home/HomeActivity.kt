@@ -1482,9 +1482,13 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
             },
         )
     }
-    // Guards against recording a reliability outcome more than once per channel selection —
-    // reset by playInMiniPlayer() whenever a *new* channel is chosen.
-    private var lastReliabilityOutcomeStreamId: Int = -1
+    // One start per channel selection in the small player: which copy, and whether it played. One
+    // that failed first and then played after all is counted as playing too.
+    private var miniOutcomeOf: Pair<Int, Int>? = null
+    private var miniOutcomePlayed = false
+    private fun miniFeed(): Pair<Int, Int>? =
+        (if (currentMiniServerIndex == -1) currentMiniStreamId else currentMiniMergedStreamId)
+            .takeIf { it != -1 && !currentMiniIsVod }?.let { currentMiniServerIndex to it }
     private var miniPlayJob: kotlinx.coroutines.Job? = null
     /** Family Support's Retry/Reconnect for the mini player; a field, since SupportPlayer holds it weakly. */
     private val supportMini = com.iptvapp.support.SupportPlayer.Mini(
@@ -2469,14 +2473,11 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                     else miniSteady.onNotReady(clock)
                     // The provider closed a live stream without an error: the picture just stood still.
                     if (state == Player.STATE_ENDED && !currentMiniIsVod) retryMini()
-                    // One reliability outcome per channel selection (guarded below) — reflects
-                    // real usage, not just an explicit "check favorites health" ping.
-                    if (state == Player.STATE_READY && !currentMiniIsVod &&
-                        lastReliabilityOutcomeStreamId != currentMiniStreamId
-                    ) {
-                        lastReliabilityOutcomeStreamId = currentMiniStreamId
-                        val streamId = currentMiniStreamId
-                        lifecycleScope.launch { viewModel.recordChannelOutcome(streamId, true) }
+                    val feed = miniFeed()
+                    if (state == Player.STATE_READY && feed != null && (miniOutcomeOf != feed || !miniOutcomePlayed)) {
+                        miniOutcomeOf = feed
+                        miniOutcomePlayed = true
+                        lifecycleScope.launch { viewModel.recordChannelOutcome(feed.first, feed.second, true) }
                     }
                 }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -2495,13 +2496,12 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
                         miniWaiter.enter()
                         return
                     }
-                    if (!currentMiniIsVod && lastReliabilityOutcomeStreamId != currentMiniStreamId &&
-                        !com.iptvapp.util.StreamErrors.isAccountInUse(error)
-                    ) {
-                        lastReliabilityOutcomeStreamId = currentMiniStreamId
-                        val streamId = currentMiniStreamId
+                    val feed = miniFeed()
+                    if (feed != null && miniOutcomeOf != feed && !com.iptvapp.util.StreamErrors.isAccountInUse(error)) {
+                        miniOutcomeOf = feed
+                        miniOutcomePlayed = false
                         lifecycleScope.launch {
-                            if (!com.iptvapp.util.ConnectionGate.excused(applicationContext)) viewModel.recordChannelOutcome(streamId, false)
+                            if (!com.iptvapp.util.ConnectionGate.excused(applicationContext)) viewModel.recordChannelOutcome(feed.first, feed.second, false)
                         }
                     }
                     retryMini()
@@ -5188,8 +5188,7 @@ class HomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteCon
         // points into this tab — cold boot, returning from PlayerActivity — were calling
         // showFavorites() directly without ever pairing it with a health check, leaving the
         // health dots permanently unpopulated (GONE, not just gray) on those paths.
-        viewModel.checkFavoritesHealth()
-        viewModel.checkMergedFavoritesHealth()
+        viewModel.showFavoriteLights()
         pendingScrollToCurrent = true
         // Refreshes both the What's On Now strip AND the full list's own "NOW: X • NEXT: Y" row
         // text together — previously only the strip auto-refreshed every 60s; the list's own EPG

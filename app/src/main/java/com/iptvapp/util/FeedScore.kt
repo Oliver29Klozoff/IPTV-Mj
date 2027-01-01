@@ -76,6 +76,22 @@ object FeedScore {
         return s.outcomes.length >= 3 && played(s.outcomes) * 5 >= s.outcomes.length * 4
     }
 
+    /**
+     * The dot on a favorite, from what happened when it was watched: true (green) it starts and plays
+     * well, false (red) its last starts failed, null (no dot) too little is known, or it is mixed.
+     * A start that failed first but was watched after all is no reason for red.
+     */
+    fun light(stats: FeedStatsEntity?, nowMs: Long): Boolean? {
+        val s = faded(stats ?: return null, nowMs)
+        val watchedSince = s.updatedAt > s.lastFailureAt && s.lastFailureAt > 0L && s.watchedMinutes > 0f
+        return when {
+            s.outcomes.endsWith("00") && !watchedSince -> false
+            s.outcomes.endsWith('1') && played(s.outcomes) * 5 >= s.outcomes.length * 4 &&
+                s.stallsPerHour <= 6f && nowMs - s.lastFailureAt >= COOLDOWN_MS -> true
+            else -> null
+        }
+    }
+
     fun score(recorded: FeedStatsEntity?, nowMs: Long): Int {
         val stats = recorded?.let { faded(it, nowMs) }
         if (stats == null || (stats.outcomes.isEmpty() && stats.watchedMinutes <= 0f)) return UNKNOWN

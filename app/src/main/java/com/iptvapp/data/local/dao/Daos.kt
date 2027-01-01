@@ -880,27 +880,6 @@ interface RecordingDao {
 }
 
 @Dao
-interface ReliabilityDao {
-    @Query("SELECT * FROM channel_reliability WHERE streamId = :streamId")
-    suspend fun get(streamId: Int): ChannelReliabilityEntity?
-    // Paged instead of a single unbounded SELECT * — on a large catalog (tens of thousands of
-    // channels, each potentially with a reliability row) a full-table read in one cursor window
-    // was observed to throw CursorWindowAllocationException on a low-RAM device (crash log:
-    // Amazon AFTMM, 0.7GB free, 55k channels), even though this table's rows are individually
-    // tiny. Room's single-window cursor sizing doesn't scale with row count safely on constrained
-    // devices, so this reads in bounded chunks instead — see
-    // XtreamRepository.getAllReliabilityPercents for how they're stitched back together.
-    @Query("SELECT * FROM channel_reliability LIMIT :limit OFFSET :offset")
-    suspend fun getPage(limit: Int, offset: Int): List<ChannelReliabilityEntity>
-    // Bounded to a handful of candidate ids (failover matches) rather than a table scan — safe to
-    // use unpaged since callers only ever pass a small in-memory list.
-    @Query("SELECT * FROM channel_reliability WHERE streamId IN (:streamIds)")
-    suspend fun getForStreamIds(streamIds: List<Int>): List<ChannelReliabilityEntity>
-    @Upsert
-    suspend fun upsert(entity: ChannelReliabilityEntity)
-}
-
-@Dao
 interface ProviderHourlyStatsDao {
     // Upsert-with-increment, same ON CONFLICT...DO UPDATE idiom as BandwidthUsageDao.addUsage —
     // one row per (serverIndex, hourOfDay), incremented on every recorded playback outcome rather
@@ -1494,6 +1473,10 @@ interface FeedStatsDao {
     // Only channels actually watched have rows, so one provider's list stays small.
     @Query("SELECT * FROM feed_stats WHERE profileId = :profileId AND serverIndex = :serverIndex")
     suspend fun getAllForServer(profileId: String, serverIndex: Int): List<FeedStatsEntity>
+
+    /** Everything one profile watched lately, at most FeedScore.KEEP_ROWS rows. */
+    @Query("SELECT * FROM feed_stats WHERE profileId = :profileId")
+    fun observeProfile(profileId: String): kotlinx.coroutines.flow.Flow<List<FeedStatsEntity>>
 
     /** What is so old that it says nothing any more, and all but the [keep] newest of each profile. */
     @Query("DELETE FROM feed_stats WHERE updatedAt < :before OR (profileId = :profileId AND rowid NOT IN " +

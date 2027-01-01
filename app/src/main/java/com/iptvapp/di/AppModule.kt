@@ -171,7 +171,6 @@ object AppModule {
     @Provides fun provideCategoryDao(db: IptvDatabase) = db.categoryDao()
     @Provides fun provideVodDao(db: IptvDatabase) = db.vodDao()
     @Provides fun provideSeriesDao(db: IptvDatabase) = db.seriesDao()
-    @Provides fun provideReliabilityDao(db: IptvDatabase) = db.reliabilityDao()
     @Provides fun provideEpgDao(db: IptvDatabase) = db.epgDao()
     @Provides fun provideRecordingDao(db: IptvDatabase) = db.recordingDao()
     @Provides fun provideEpisodeWatchedDao(db: IptvDatabase) = db.episodeWatchedDao()

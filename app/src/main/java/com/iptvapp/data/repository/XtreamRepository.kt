@@ -2712,20 +2712,8 @@ class XtreamRepository @Inject constructor(
         }
     }
 
-    // Rolling last-10-outcomes reliability history — fed by both explicit health-check pings
-    // and real playback attempts (mini player ready/error), so a channel that constantly
-    // fails during actual use surfaces itself instead of you rediscovering the same dead
-    // channel over and over.
-    suspend fun recordChannelOutcome(streamId: Int, success: Boolean) {
-        val existing = db.reliabilityDao().get(streamId)
-        val updated = ((existing?.outcomes ?: "") + if (success) "1" else "0").takeLast(10)
-        db.reliabilityDao().upsert(
-            com.iptvapp.data.local.entities.ChannelReliabilityEntity(streamId, updated, System.currentTimeMillis())
-        )
-    }
-
-    /** Provider Health Weather Map — hour-of-day bucketed failure tracking, fed from the exact
-     * same PlayerActivity player-error/buffer-watchdog callsite as [recordChannelOutcome] (see
+    /** Provider Health Weather Map — hour-of-day bucketed failure tracking, fed from
+     * PlayerActivity's player-error/buffer-watchdog callsite (see
      * ProviderHourlyStatsEntity kdoc). Uses the device's current local hour, since the point is
      * "which hours of MY day has this provider been flaky", not a UTC-normalized global view. */
     suspend fun recordProviderHourlyOutcome(serverIndex: Int, success: Boolean) {
@@ -2756,11 +2744,24 @@ class XtreamRepository @Inject constructor(
 
     /** e.g. "7/10 succeeded recently" — null if there's no history yet for this channel. */
     suspend fun getReliabilityLabel(streamId: Int): String? {
-        val outcomes = db.reliabilityDao().get(streamId)?.outcomes ?: return null
-        if (outcomes.isEmpty()) return null
-        val successes = outcomes.count { it == '1' }
-        return "$successes/${outcomes.length} succeeded recently"
+        val outcomes = feedRows(listOf(-1 to streamId))[-1 to streamId]
+            ?.let { com.iptvapp.util.FeedScore.faded(it, System.currentTimeMillis()).outcomes }.orEmpty()
+        return if (outcomes.isEmpty()) null else "${outcomes.count { it == '1' }}/${outcomes.length} succeeded recently"
     }
+
+    /**
+     * The dots on favorites, by (serverIndex, streamId): what happened when this profile watched
+     * them (FeedScore.light). Nothing is asked of any provider: a check of every favorite at once
+     * used up the few streams an account may open, and then good channels failed it.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun observeFeedLights(): Flow<Map<Pair<Int, Int>, Boolean>> =
+        prefs.activeProfileId.distinctUntilChanged().flatMapLatest { db.feedStatsDao().observeProfile(it) }.map { rows ->
+            val now = System.currentTimeMillis()
+            val out = HashMap<Pair<Int, Int>, Boolean>()
+            rows.forEach { r -> com.iptvapp.util.FeedScore.light(r, now)?.let { out[r.serverIndex to r.streamId] = it } }
+            out
+        }.distinctUntilChanged()
 
     fun observeActiveRecording(serverIndex: Int, streamId: Int) = db.recordingDao().observeActive(serverIndex, streamId)
 
@@ -2769,22 +2770,16 @@ class XtreamRepository @Inject constructor(
     suspend fun getOverlappingRecordings(startMs: Long, durationMs: Long) =
         db.recordingDao().getOverlapping(startMs, startMs + durationMs)
 
-    /** streamId -> success percent, for channels with at least one recorded outcome — backs
-     * the "Most Reliable" sort option. Reads in pages (see ReliabilityDao.getPage's kdoc) and
-     * swallows failures rather than crashing — losing "Most Reliable" sort data for one session
-     * is a fine trade against taking down the whole app on a memory-constrained device. */
+    /** streamId -> success percent, for main-provider channels this profile has played lately: the
+     * "Most Reliable" sort. Losing it for one session is better than taking the app down. */
     suspend fun getAllReliabilityPercents(): Map<Int, Int> = try {
-        val all = mutableListOf<com.iptvapp.data.local.entities.ChannelReliabilityEntity>()
-        var offset = 0
-        val pageSize = 2000
-        while (true) {
-            val page = db.reliabilityDao().getPage(pageSize, offset)
-            all.addAll(page)
-            if (page.size < pageSize) break
-            offset += pageSize
-        }
-        all.filter { it.outcomes.isNotEmpty() }
-            .associate { it.streamId to (it.outcomes.count { c -> c == '1' } * 100 / it.outcomes.length) }
+        val now = System.currentTimeMillis()
+        db.feedStatsDao().getAllForServer(prefs.activeProfileId.first(), -1)
+            .map { it.streamId to com.iptvapp.util.FeedScore.faded(it, now).outcomes }
+            .filter { it.second.isNotEmpty() }
+            .associate { (id, outcomes) -> id to outcomes.count { it == '1' } * 100 / outcomes.length }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
     } catch (e: Exception) {
         emptyMap()
     }
@@ -4363,15 +4358,7 @@ class XtreamRepository @Inject constructor(
      * excludeServerIndex (the channel that just failed) so it never "fails over" back to the same
      * dead provider.
      *
-     * Collects every name match across all other configured servers (not just the first one
-     * found), then ranks primary-server (serverIndex -1) candidates by their existing
-     * channel_reliability score — see ProviderHealth's inline percent calc for the same formula
-     * (successes / total outcome chars * 100) — so a flaky primary-server duplicate doesn't win
-     * just because its provider happened to be checked first. channel_reliability is only ever
-     * populated for the primary provider's own ChannelEntity rows (no equivalent tracking exists
-     * for merged/secondary providers yet), so merged candidates have no score to rank by and are
-     * only used as a fallback, in original server-config order, when no scored primary candidate
-     * exists or every primary candidate has no reliability history at all.
+     * Collects every name match across all other configured servers and ranks them by FeedScore.
      * @return (serverIndex, streamId, name) of the best match, or null if no other provider has it. */
     suspend fun findFailoverChannel(
         name: String,
@@ -4433,9 +4420,7 @@ class XtreamRepository @Inject constructor(
     }
 
     /**
-     * Feed history for each (serverIndex, streamId) copy that has any. A primary channel with no
-     * feed row yet falls back to channel_reliability, its history from before feed scores (plays
-     * only, no stalls). Queried in chunks, since a broad search can hold more ids than SQLite
+     * Feed history for each (serverIndex, streamId) copy that has any. Queried in chunks, since a broad search can hold more ids than SQLite
      * allows in one IN list.
      */
     private suspend fun feedRows(keys: Collection<Pair<Int, Int>>): Map<Pair<Int, Int>, com.iptvapp.data.local.entities.FeedStatsEntity> =
@@ -4445,14 +4430,6 @@ class XtreamRepository @Inject constructor(
             keys.groupBy({ it.first }, { it.second }).forEach { (server, ids) ->
                 ids.distinct().chunked(500).forEach { chunk ->
                     db.feedStatsDao().getForServer(profile, server, chunk).forEach { out[it.serverIndex to it.streamId] = it }
-                }
-            }
-            // From before there were profiles, so it is the first profile's.
-            val missingPrimary = if (profile != com.iptvapp.data.profile.Profile.PRIMARY_ID) emptyList()
-                else keys.filter { it.first == -1 && (it !in out) }.map { it.second }.distinct()
-            missingPrimary.chunked(500).forEach { chunk ->
-                db.reliabilityDao().getForStreamIds(chunk).filter { it.outcomes.isNotEmpty() }.forEach {
-                    out[-1 to it.streamId] = com.iptvapp.data.local.entities.FeedStatsEntity(-1, it.streamId, outcomes = it.outcomes, updatedAt = it.lastUpdated)
                 }
             }
             out
