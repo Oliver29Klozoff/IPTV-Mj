@@ -1,6 +1,6 @@
 package com.iptvapp.util
 
-import com.iptvapp.data.api.CatalogConverterFactory
+import com.iptvapp.data.api.ChannelCount
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -17,10 +17,15 @@ class RefreshProgress {
     /** [percent] null: under way, but nobody can say how far. */
     data class Step(val text: String, val percent: Int? = null)
 
+    /** Goes with the request for the channels. */
+    val count = ChannelCount()
+
     private val step = MutableStateFlow(Step(DOWNLOADING))
 
+    val now: Step get() = step.value
+
     fun downloading() {
-        CatalogConverterFactory.channelsRead.value = 0
+        count.read.value = 0
         step.value = Step(DOWNLOADING)
     }
 
@@ -35,7 +40,7 @@ class RefreshProgress {
     suspend fun <T> showing(show: (Step) -> Unit, work: suspend () -> T): T = coroutineScope {
         show(step.value)
         val following = launch {
-            combine(step, CatalogConverterFactory.channelsRead) { s, read ->
+            combine(step, count.read) { s, read ->
                 if (s.text == DOWNLOADING && read > 0) Step("$DOWNLOADING ${number(read)} so far") else s
             }.distinctUntilChanged().collect { show(it) }
         }

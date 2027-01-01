@@ -868,11 +868,11 @@ class XtreamRepository @Inject constructor(
     // after it — matching every channel against saved user data, the USA Only filter, building tens
     // of thousands of entities, the stale-row sweep — ran on the caller's thread, which was Main
     // from the home screens. Room and DataStore calls inside dispatch themselves as before.
-    suspend fun fetchLiveStreams(onSaved: (saved: Int, total: Int) -> Unit = { _, _ -> }): Resource<List<LiveStream>> = withContext(Dispatchers.Default) { primaryChannelsMutex.withLock {
+    suspend fun fetchLiveStreams(progress: com.iptvapp.util.RefreshProgress? = null): Resource<List<LiveStream>> = withContext(Dispatchers.Default) { primaryChannelsMutex.withLock {
         // Its own child job, so a switch stops only the download: the caller gets an ordinary
         // error back (and can put its buttons right) instead of being cancelled itself.
         kotlinx.coroutines.coroutineScope {
-            val fetch = async { fetchLiveStreamsLocked(onSaved) }
+            val fetch = async { fetchLiveStreamsLocked(progress) }
             primaryChannelsFetch = fetch
             try {
                 fetch.await()
@@ -885,14 +885,14 @@ class XtreamRepository @Inject constructor(
         }
     } }
 
-    private suspend fun fetchLiveStreamsLocked(onSaved: (saved: Int, total: Int) -> Unit): Resource<List<LiveStream>> = run {
+    private suspend fun fetchLiveStreamsLocked(progress: com.iptvapp.util.RefreshProgress?): Resource<List<LiveStream>> = run {
         val b = urlBuilder(); val c = creds()
         // Read once: the list is filtered and tagged with the same value even if it changes meanwhile.
         val usaOnly = prefs.usaOnlyChannels.first()
         return@run safeApiCall {
             val startMs = android.os.SystemClock.elapsedRealtime()
             keepWhileAway(c.serverUrl, "channels") { db.channelDao().getCount() }
-            val response = api.getLiveStreams(b.apiUrl(), c.username, c.password)
+            val response = api.getLiveStreams(b.apiUrl(), c.username, c.password, count = progress?.count)
             if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
             val fetchedMs = android.os.SystemClock.elapsedRealtime()
             val userData = db.channelDao().getUserData().associateBy { it.streamId }
@@ -950,7 +950,7 @@ class XtreamRepository @Inject constructor(
                 rows.chunked(SAVE_CHUNK).forEach { part ->
                     db.channelDao().upsertChannels(part)
                     saved += part.size
-                    onSaved(saved, rows.size)
+                    progress?.saved(saved, rows.size)
                 }
             }
             // Rows whose streamId the server no longer returns (channel removed upstream, or —
@@ -3392,7 +3392,7 @@ class XtreamRepository @Inject constructor(
 
     suspend fun refreshMergedChannels(
         targetServerIndex: Int? = null,
-        onSaved: (saved: Int, total: Int) -> Unit = { _, _ -> },
+        progress: com.iptvapp.util.RefreshProgress? = null,
         onProgress: (completedServers: Int, totalServers: Int, itemsSoFar: Int) -> Unit = { _, _, _ -> }
     ): Map<Int, String> = withContext(Dispatchers.Default) { mergedChannelsRefreshMutex.withLock {
         // m3u-type servers have no Xtream API to re-fetch from below — their channels were
@@ -3448,7 +3448,7 @@ class XtreamRepository @Inject constructor(
                         val categoryNames = if (catResponse.isSuccessful) {
                             (catResponse.body() ?: emptyList()).associate { it.categoryId to it.categoryName }
                         } else emptyMap()
-                        val response = api.getLiveStreams(builder.apiUrl(), server.username, server.password)
+                        val response = api.getLiveStreams(builder.apiUrl(), server.username, server.password, count = progress?.count)
                         if (!response.isSuccessful) throw Exception("Server returned ${response.code()}")
                         val list = keepUsaOnlyIfSet(
                             response.body() ?: emptyList(), usaOnly,
@@ -3537,7 +3537,7 @@ class XtreamRepository @Inject constructor(
             results.chunked(2000).forEachIndexed { i, chunk ->
                 crashBreadcrumb("refreshMergedChannels: upsertAll chunk ${i + 1}/${(results.size + 1999) / 2000} (${chunk.size} rows)")
                 db.mergedChannelDao().upsertAll(chunk)
-                onSaved(minOf((i + 1) * 2000, results.size), results.size)
+                progress?.saved(minOf((i + 1) * 2000, results.size), results.size)
             }
             crashBreadcrumb("refreshMergedChannels: write phase complete, ${results.size} total rows across ${servers.size} servers")
             applyPendingMergedRestoreData(servers)

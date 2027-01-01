@@ -100,6 +100,7 @@ object AppModule {
         }
         return OkHttpClient.Builder()
             .addInterceptor(com.iptvapp.data.roost.ServerRoutes.interceptor)
+            .addInterceptor(com.iptvapp.data.api.CatalogConverterFactory.interceptor)
             .addInterceptor(userAgentInterceptor)
             .apply { if (com.iptvapp.BuildConfig.DEBUG) addInterceptor(logging) }
             .dns(dns)

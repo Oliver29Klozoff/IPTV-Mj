@@ -3700,7 +3700,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
 
     private suspend fun refreshExtraChannels(index: Int, progress: com.iptvapp.util.RefreshProgress): String {
         progress.downloading()
-        val errors = repository.refreshMergedChannels(index, onSaved = progress::saved)
+        val errors = repository.refreshMergedChannels(index, progress = progress)
         // This call went straight to the repository, bypassing
         // HomeViewModel.refreshMergedChannels() entirely — which was the only
         // place stamping lastMergedChannelsRefresh, so a refresh triggered from
@@ -4328,10 +4328,10 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         // was fine seconds later. One quiet retry (no extra toast/UI state) absorbs a
         // transient blip without asking the user to notice the failure and tap Refresh
         // again themselves.
-        var result = repository.fetchLiveStreams(progress::saved)
+        var result = repository.fetchLiveStreams(progress)
         if (result !is com.iptvapp.util.Resource.Success && result.keptCatalogMessage() == null) {
             progress.downloading()
-            result = repository.fetchLiveStreams(progress::saved)
+            result = repository.fetchLiveStreams(progress)
         }
         progress.loading("channel groups")
         repository.fetchLiveCategories()

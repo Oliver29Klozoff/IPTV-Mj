@@ -49,7 +49,8 @@ interface XtreamApiService {
         @Url url: String,
         @Query("username") username: String,
         @Query("password") password: String,
-        @Query("action") action: String = "get_live_streams"
+        @Query("action") action: String = "get_live_streams",
+        @retrofit2.http.Tag count: ChannelCount? = null
     ): Response<List<LiveStream>>
 
     @GET

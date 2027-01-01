@@ -36,7 +36,7 @@ class RefreshProgressTest {
 
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(context, IptvDatabase::class.java).allowMainThreadQueries().build()
-        val client = OkHttpClient()
+        val client = OkHttpClient.Builder().addInterceptor(CatalogConverterFactory.interceptor).build()
         val api = Retrofit.Builder().baseUrl("http://localhost/").client(client).addConverterFactory(CatalogConverterFactory())
             .addConverterFactory(GsonConverterFactory.create()).build().create(XtreamApiService::class.java)
         val prefs = PreferencesManager(context)
@@ -48,16 +48,16 @@ class RefreshProgressTest {
 
     @Test fun `the main provider counts what came in and what is saved`() = runBlocking {
         provider.live = (1..4_500).joinToString(",", "[", "]") { FakeRoost.channel(it, "Channel $it") }
-        val saved = mutableListOf<Pair<Int, Int>>()
-        val result = repository.fetchLiveStreams { n, total -> saved += n to total }
-        assertTrue(result is Resource.Success)
-        assertEquals(listOf(2_000 to 4_500, 4_000 to 4_500, 4_500 to 4_500), saved)
-        assertEquals(4_500, CatalogConverterFactory.channelsRead.value)
+        val progress = RefreshProgress()
+        assertTrue(progress.showing({}) { repository.fetchLiveStreams(progress) } is Resource.Success)
+        assertEquals(RefreshProgress.Step("Saving channels… 4,500 of 4,500", 100), progress.now)
+        assertEquals(4_500, progress.count.read.value)
         assertEquals(4_500, db.channelDao().getCount())
-        // A shorter list afterwards: what is gone goes, the rest stays.
+        // A shorter list afterwards, from a download nobody is watching: what is gone goes, and the count isn't touched.
         provider.live = (1..10).joinToString(",", "[", "]") { FakeRoost.channel(it, "Channel $it") }
         assertTrue(repository.fetchLiveStreams() is Resource.Success)
         assertEquals(10, db.channelDao().getCount())
+        assertEquals(4_500, progress.count.read.value)
     }
 
     @Test fun `the steps in words`() = runBlocking {
@@ -66,7 +66,7 @@ class RefreshProgressTest {
         val done = progress.showing({ said += it }) {
             suspend fun next() { repeat(5) { kotlinx.coroutines.yield() } }
             progress.downloading(); next()
-            CatalogConverterFactory.channelsRead.value = 12_400; next()
+            progress.count.read.value = 12_400; next()
             progress.saved(6_000, 24_000); next()
             progress.loading("movie groups"); next()
             "done"
