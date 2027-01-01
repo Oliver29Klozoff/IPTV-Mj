@@ -30,7 +30,9 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi-notouch-dpad")
 class RoostTabTest {
     @get:Rule val screens = ScreenRule()
-    private val home = FakeRoost().apply { movieGroups = """[{"category_id":"10","category_name":"Action","parent_id":0,"roost_source":1}]""" }
+    private val home = FakeRoost().apply {
+        offers = """{"api":1,"report":["frozen","picture"],"device":true,"groups":["roost_source","roost_source_name"]}"""
+        movieGroups = """[{"category_id":"10","category_name":"Action","parent_id":0,"roost_source":1}]""" }
     private val away = FakeRoost(front = null, full = false)
 
     @After fun stop() { ServerRoutes.resetForTest(); home.stop(); away.stop() }
@@ -61,6 +63,20 @@ class RoostTabTest {
         throw AssertionError("\"$words\" never came: ${a.text(R.id.tvRoostResult)}")
     }
 
+    private fun RealScreens.waitNow(a: SettingsActivity, words: String) {
+        for (i in 0 until 40) { if (words in a.text(R.id.tvRoostNow)) return; settle(5) }
+        throw AssertionError("\"$words\" never came: ${a.text(R.id.tvRoostNow)}")
+    }
+
+    @Test fun awayItSaysSo() = on(false, connected = true) { a ->
+        home.front = null
+        ServerRoutes.networkChanged()
+        a.findViewById<View>(R.id.headerAdvanced).performClick()
+        a.findViewById<View>(R.id.headerRoost).performClick()
+        waitNow(a, "away from home")
+        assertFalse("its service doesn't count streams", "in use" in a.text(R.id.tvRoostNow))
+    }
+
     @Test @Config(qualifiers = "w411dp-h914dp-port-xxhdpi") fun phone() = connected("phone", true)
     @Test @Config(qualifiers = "w914dp-h411dp-land-xxhdpi") fun phoneOnItsSide() = connected("phone-land", true)
     @Test fun tv() = connected("tv", false)
@@ -69,6 +85,12 @@ class RoostTabTest {
         assertEquals("Roost", a.text(R.id.tvRoostName))
         assertEquals("At home: ${home.address}", a.text(R.id.tvRoostHome))
         assertEquals("Away: ${away.address}", a.text(R.id.tvRoostAway))
+        waitNow(a, "needs an update for 3")
+        assertTrue(a.text(R.id.tvRoostNow), a.text(R.id.tvRoostNow).startsWith("Now: connected at home · 1 of 3 streams"))
+        assertEquals("3 of 6 work here", a.text(R.id.tvRoostFeatures))
+        a.findViewById<View>(R.id.rowRoostFeatures).performClick(); settle()
+        shootDialog("roost-can-do-$name")
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss(); settle()
         a.findViewById<View>(R.id.btnRoostCheck).performClick()
         waitFor(a, "Away: works.")
         assertTrue(a.text(R.id.tvRoostResult).startsWith("At home: works."))
@@ -88,13 +110,15 @@ class RoostTabTest {
         home.stop(); away.stop()
         a.findViewById<View>(R.id.btnRoostCheck).performClick()
         waitFor(a, "Away: no answer")
+        waitNow(a, "no answer from Roost")
+        assertFalse(a.shown(R.id.rowRoostFeatures))
         assertTrue(a.findViewById<View>(R.id.btnRoostCheck).isEnabled)
     }
 
     @Test fun withoutRoostOnlyConnectingIsOffered() = on(false, connected = false) { a ->
         assertEquals("Not connected", a.text(R.id.tvRoostName))
         assertEquals("Connect to Roost", a.text(R.id.btnConnectRoost))
-        for (id in listOf(R.id.tvRoostAway, R.id.btnRoostCheck, R.id.btnRoostRefresh, R.id.rowRoostMoveFavorites)) assertFalse(a.shown(id))
+        for (id in listOf(R.id.tvRoostAway, R.id.tvRoostNow, R.id.rowRoostFeatures, R.id.btnRoostCheck, R.id.btnRoostRefresh, R.id.rowRoostMoveFavorites)) assertFalse(a.shown(id))
         shoot(a, "roost-tab-none")
         a.findViewById<View>(R.id.btnConnectRoost).performClick()
         assertEquals(com.iptvapp.ui.roost.ConnectRoostActivity::class.java.name, shadowOf(a).nextStartedActivity.component?.className)

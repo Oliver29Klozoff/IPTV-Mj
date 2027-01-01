@@ -216,10 +216,12 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         "Roost is a program on a computer in your home that joins all your providers into one.\n\n"
             + "Connect to Roost: its address at home, one for away if you have it, and your username and "
             + "password from Roost. MKTV uses whichever address works where you are.\n\n"
+            + "Now shows which address is in use and how many streams your login has open. What your Roost can "
+            + "do lists what works with your Roost and what needs a newer one.\n\n"
             + "Check connection tries the addresses you saved. Refresh gets Roost's channels again, and its "
             + "movie and series groups while they load one group at a time.\n\n"
             + "One group at a time: Roost can list over a million titles. On, a group's titles load when you "
-            + "open it, and search finds titles in groups you've opened on this device. Off, everything is "
+            + "open it, and search asks Roost for the rest if it's new enough. Off, everything is "
             + "downloaded.\n\n"
             + "Headings: turn on provider names in Roost to see them here instead of Provider 1, Provider 2. "
             + "After a change in Roost, refresh.\n\n"
@@ -316,6 +318,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             e("Load Roost movies and series one group at a time", R.id.cbRoostByGroup, "Whole library"),
             e("Headings for Roost's providers", R.id.cbRoostHeadings),
             e("Check Roost connection", R.id.btnRoostCheck),
+            e("What your Roost can do", R.id.rowRoostFeatures, "Roost status", "Roost version", "Roost features", "Streams in use"),
             e("Refresh Roost channels and groups", R.id.btnRoostRefresh),
             e("Move Favorites to Roost", R.id.rowRoostMoveFavorites),
             // Devices & Family
@@ -986,7 +989,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             }
             navButtonViews.forEachIndexed { i, btn -> styleNavTab(btn, active = i == index) }
             // Its provider may have been edited in another tab.
-            if (panelViews[index] === binding.sectionRoost) lifecycleScope.launch { renderRoost() }
+            if (panelViews[index] === binding.sectionRoost) showRoost()
         }
         navButtonViews.forEachIndexed { i, btn -> btn.setOnClickListener { selectPanel(i) } }
         binding.headerRecordings.setOnClickListener {
@@ -3541,7 +3544,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             val isNew = d.getBooleanExtra(com.iptvapp.ui.roost.ConnectRoostActivity.IS_NEW, false)
             Toast.makeText(this@SettingsActivity, if (isNew) "$name added. Downloading its channels…" else "$name saved. Checking its channels…", Toast.LENGTH_LONG).show()
             updateServerList()
-            renderRoost()
+            showRoost()
             if (index == -1) reloadListsInBackground(d.getBooleanExtra(com.iptvapp.ui.roost.ConnectRoostActivity.RELOAD_MAIN, false))
             else loadAddedProviderInBackground(index, name)
         }
@@ -3566,6 +3569,12 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.cbRoostByGroup.isChecked = prefs.roostByGroup
         binding.cbRoostByGroup.setOnCheckedChangeListener { _, on -> prefs.roostByGroup = on }
         hideWhileEmpty(binding.tvRoostResult)
+        hideWhileEmpty(binding.tvRoostNow)
+        binding.rowRoostFeatures.setOnClickListener {
+            val status = roostStatus ?: return@setOnClickListener
+            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("What your Roost can do")
+                .setMessage(status.details()).setPositiveButton("Close", null).show()
+        }
         binding.btnRoostCheck.setOnClickListener { withRoost("Checking…", ::checkRoost) }
         binding.btnRoostRefresh.setOnClickListener { withRoost("Refreshing…") { refreshRoost(it).also { updateServerList() } } }
         lifecycleScope.launch { renderRoost() }
@@ -3587,7 +3596,26 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             } finally {
                 buttons.forEach { it.isEnabled = true }
             }
+            showRoost()
+        }
+    }
+
+    private var roostStatus: com.iptvapp.data.roost.RoostStatus? = null
+    private var roostStatusJob: kotlinx.coroutines.Job? = null
+
+    /** The tab as it is saved, and then what Roost itself says. Only asked while someone looks at the tab. */
+    private fun showRoost() {
+        roostStatusJob?.cancel()
+        roostStatusJob = lifecycleScope.launch {
             renderRoost()
+            val roost = roostConnector.existing()
+            if (roost == null) { roostStatus = null; binding.tvRoostNow.text = ""; binding.rowRoostFeatures.visibility = View.GONE; return@launch }
+            binding.tvRoostNow.text = "Now: checking…"
+            val status = roostConnector.status(roost)
+            roostStatus = status
+            binding.tvRoostNow.text = status.now()
+            binding.tvRoostFeatures.text = status.summary()
+            binding.rowRoostFeatures.visibility = if (status.features.isEmpty()) View.GONE else View.VISIBLE
         }
     }
 
