@@ -190,6 +190,18 @@ class HomeViewModel @Inject constructor(
     private val _seriesGroups = MutableStateFlow<List<CategoryEntity>>(emptyList())
     /** The main provider's series groups, for choosing one; its Series screens otherwise go by genre. */
     val seriesGroups: StateFlow<List<CategoryEntity>> = _seriesGroups
+    private val _groupTitles = MutableStateFlow<Map<String, Map<String, Int>>>(emptyMap())
+    /** "vod" and "series" to each group's number of titles, where the main provider says so (Roost). */
+    val groupTitles: StateFlow<Map<String, Map<String, Int>>> = _groupTitles
+
+    /** Asks Roost for titles that aren't on this device; found ones are stored, so a screen that lists a search shows them by itself. */
+    suspend fun findOnRoost(query: String, movies: Boolean = false, series: Boolean = false): XtreamRepository.RoostFound {
+        if (query.isBlank() || !repository.canFindOnRoost()) return XtreamRepository.RoostFound()
+        // Not at every letter.
+        kotlinx.coroutines.delay(500)
+        return repository.findOnRoost(query, movies, series)
+    }
+
     private val _loadsByGroup = MutableStateFlow(false)
     val loadsByGroup: StateFlow<Boolean> = _loadsByGroup
     private var openMovieGroup: String? = null
@@ -971,6 +983,7 @@ class HomeViewModel @Inject constructor(
     fun searchMergedVod(query: String) {
         mergedVodItemsJob?.cancel()
         mergedVodItemsJob = viewModelScope.launch {
+            launch { findOnRoost(query, movies = true) }
             repository.searchMergedVod(query)
                 .combine(prefs.englishOnlyMovies) { vod, englishOnly ->
                     if (englishOnly) vod.filter { isEnglishCategory(it.categoryName) } else vod
@@ -1094,6 +1107,7 @@ class HomeViewModel @Inject constructor(
     fun searchMergedSeries(query: String) {
         mergedSeriesItemsJob?.cancel()
         mergedSeriesItemsJob = viewModelScope.launch {
+            launch { findOnRoost(query, series = true) }
             repository.searchMergedSeries(query)
                 .combine(prefs.englishOnlyMovies) { series, englishOnly ->
                     if (englishOnly) series.filter { isEnglishCategory(it.categoryName) } else series
@@ -1586,6 +1600,7 @@ class HomeViewModel @Inject constructor(
                     .collectLatest { _vodCategories.value = it }
             }
             launch { repository.loadsByGroup().collectLatest { _loadsByGroup.value = it } }
+            launch { combine(repository.groupTitles("vod"), repository.groupTitles("series")) { v, s -> mapOf("vod" to v, "series" to s) }.collect { _groupTitles.value = it } }
             launch {
                 repository.inGroupOrder(repository.getSeriesCategories(), -1, "series") { it.categoryId }
                     .combine(prefs.englishOnlyMovies) { categories, englishOnly ->
@@ -2702,6 +2717,7 @@ class HomeViewModel @Inject constructor(
             if (query.isBlank()) {
                 selectedVodCategoryId?.let { selectVodCategory(it) }
             } else {
+                launch { findOnRoost(query, movies = true) }
                 repository.searchVod(query).collectLatest { _vod.value = it }
             }
         }
@@ -2716,6 +2732,7 @@ class HomeViewModel @Inject constructor(
         }
         seriesCatalogJob?.cancel()
         seriesSearchJob = viewModelScope.launch {
+            launch { findOnRoost(query, series = true) }
             repository.searchSeries(query).collectLatest { _series.value = it }
         }
     }

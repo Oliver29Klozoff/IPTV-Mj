@@ -1,5 +1,13 @@
 # IPTV App - Changelog
 
+## v8.80
+
+- **Search your whole Roost library.** Search now finds movies and shows on your Roost server that this device never downloaded. It works in the main search, on the Movies and Series screens, and in the Concierge.
+- Big groups from Roost show their first titles right away while the rest load.
+- Roost's movie and series groups say how many titles they hold before you open them.
+- These need a Roost newer than build 476. With an older one everything works as before.
+- Fixed: a newer Roost could make MKTV take the shorter lists from your away address for complete ones.
+
 ## v8.79
 
 - **A Roost tab in Settings.** Everything for a Roost server is now in one place, next to Channels & Guide: its addresses, connecting or changing them, checking the connection, and refreshing its channels and groups.

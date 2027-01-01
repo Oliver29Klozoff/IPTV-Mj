@@ -192,38 +192,46 @@ class PrimaryCatalogRefresh(private val db: IptvDatabase) {
         )
     }
 
-    /** One group's movies in place of those stored for it; the other groups stay as they are. */
-    suspend fun <T> replaceVodGroup(
-        categoryId: String, items: List<T>, stillCurrent: suspend () -> Boolean, idOf: (T) -> Int, toRow: (T, VodUserData?) -> VodEntity
+    /** Adds movies, or brings them up to date; every other one stays as it is. */
+    suspend fun <T> addVod(
+        items: List<T>, stillCurrent: suspend () -> Boolean, idOf: (T) -> Int, toRow: (T, VodUserData?) -> VodEntity
     ): Boolean = vodTitles.write.withLock {
-        replaceGroup(items, stillCurrent, idOf, { ids ->
+        addAll(items, stillCurrent) { ids ->
             val had = db.vodDao().getUserDataByIds(ids.map(idOf)).associateBy { it.streamId }
             db.vodDao().upsertVod(ids.map { toRow(it, had[idOf(it)]) })
-        }, { db.vodDao().idsInCategory(categoryId) }, db.vodDao()::deleteStaleByIds)
+        }
     }
 
-    /** Series counterpart of [replaceVodGroup]. */
-    suspend fun <T> replaceSeriesGroup(
-        categoryId: String, items: List<T>, stillCurrent: suspend () -> Boolean, idOf: (T) -> Int, toRow: (T, SeriesUserData?) -> SeriesEntity
+    /** Takes out of a group the movies not in [keep], but for those with something of the user's. */
+    suspend fun keepInVodGroup(categoryId: String, keep: Set<Int>, stillCurrent: suspend () -> Boolean): Boolean = vodTitles.write.withLock {
+        if (!stillCurrent()) return false
+        db.vodDao().idsInCategory(categoryId).filter { it !in keep }.chunked(500).forEach { db.vodDao().deleteStaleByIds(it) }
+        true
+    }
+
+    /** Series counterpart of [addVod]. */
+    suspend fun <T> addSeries(
+        items: List<T>, stillCurrent: suspend () -> Boolean, idOf: (T) -> Int, toRow: (T, SeriesUserData?) -> SeriesEntity
     ): Boolean = seriesTitles.write.withLock {
-        replaceGroup(items, stillCurrent, idOf, { ids ->
+        addAll(items, stillCurrent) { ids ->
             val had = db.seriesDao().getUserDataByIds(ids.map(idOf)).associateBy { it.seriesId }
             db.seriesDao().upsertSeries(ids.map { toRow(it, had[idOf(it)]) })
-        }, { db.seriesDao().idsInCategory(categoryId) }, db.seriesDao()::deleteStaleByIds)
+        }
+    }
+
+    /** Series counterpart of [keepInVodGroup]. */
+    suspend fun keepInSeriesGroup(categoryId: String, keep: Set<Int>, stillCurrent: suspend () -> Boolean): Boolean = seriesTitles.write.withLock {
+        if (!stillCurrent()) return false
+        db.seriesDao().idsInCategory(categoryId).filter { it !in keep }.chunked(500).forEach { db.seriesDao().deleteStaleByIds(it) }
+        true
     }
 
     /** [save] reads what is the user's on the titles and stores them in one step, so a favorite set meanwhile isn't lost. */
-    private suspend fun <T> replaceGroup(
-        items: List<T>, stillCurrent: suspend () -> Boolean, idOf: (T) -> Int,
-        save: suspend (List<T>) -> Unit, storedIds: suspend () -> List<Int>, deleteIds: suspend (List<Int>) -> Unit
-    ): Boolean {
+    private suspend fun <T> addAll(items: List<T>, stillCurrent: suspend () -> Boolean, save: suspend (List<T>) -> Unit): Boolean {
         for (chunk in items.chunked(500)) {
             if (!stillCurrent()) return false
             db.withTransaction { save(chunk) }
         }
-        if (!stillCurrent()) return false
-        val keep = items.mapTo(HashSet(), idOf)
-        storedIds().filter { it !in keep }.chunked(500).forEach { deleteIds(it) }
         return true
     }
 

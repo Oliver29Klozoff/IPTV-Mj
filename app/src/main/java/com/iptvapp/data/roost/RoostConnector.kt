@@ -87,7 +87,7 @@ class RoostConnector @Inject constructor(
                 if (!r.isSuccessful) return Checked(url, Answer.NO_ANSWER)
                 val json = try { Gson().fromJson(r.peekBody(256 * 1024).string(), JsonObject::class.java) } catch (_: Exception) { null } ?: return Checked(url, Answer.NOT_ROOST)
                 checkLoginAnswer(Gson().fromJson(json, XtreamAuthResponse::class.java))
-                Checked(url, Answer.OK, full = json.has("roost"))
+                Checked(url, Answer.OK, full = listsEverything(json))
             }
         } catch (e: ProviderLoginException) {
             Checked(url, when (e.problem) {
@@ -142,6 +142,15 @@ class RoostConnector @Inject constructor(
     fun saveRoute(tested: Tested) = ServerRoutes.save(context, tested.home.url, tested.away?.url, tested.away?.full == true)
 
     companion object {
+        /**
+         * Whether the lists at this address are complete. Roost itself says "roost"; its service for away from home does
+         * too since it offers searching, but there it can't tell devices apart and says so.
+         */
+        internal fun listsEverything(login: JsonObject): Boolean {
+            val roost = login.get("roost")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
+            return !roost.has("library") || roost.get("device")?.toString() == "true"
+        }
+
         const val PORT = 8180
 
         /** Why an address can't be used, for under its field; null when it can. */

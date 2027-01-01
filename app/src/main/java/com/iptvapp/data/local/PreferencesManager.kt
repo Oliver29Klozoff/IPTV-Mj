@@ -1251,6 +1251,19 @@ class PreferencesManager @Inject constructor(
         context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind) + ":names", null)
             ?.split("\n")?.associate { it.substringBefore('\t') to it.substringAfter('\t', "") }.orEmpty()
 
+    /** How many titles each group has, when the server says so (Roost). */
+    fun saveGroupTitles(credentials: ServerCredentials, kind: String, titles: Map<String, Int>) {
+        val stored = context.getSharedPreferences("group_order", 0)
+        val key = launcherMissingKey(credentials, kind) + ":titles"
+        val text = titles.entries.joinToString("\n") { it.key + "\t" + it.value }
+        if (stored.getString(key, null).orEmpty() == text) return
+        stored.edit().putString(key, text.ifEmpty { null }).apply()
+        groupOrderChanged.value++
+    }
+    fun groupTitles(credentials: ServerCredentials, kind: String): Map<String, Int> =
+        context.getSharedPreferences("group_order", 0).getString(launcherMissingKey(credentials, kind) + ":titles", null)
+            ?.split("\n")?.mapNotNull { line -> line.substringAfter('\t', "").toIntOrNull()?.let { line.substringBefore('\t') to it } }?.toMap().orEmpty()
+
     /** Settings, Roost: movies and series from Roost load when their group is opened. This device's own choice. */
     var roostByGroup: Boolean
         get() = context.getSharedPreferences("roost_library", 0).getBoolean("by_group", true)

@@ -145,9 +145,14 @@ class ConciergeEngine @Inject constructor(
             if (e is kotlinx.coroutines.CancellationException) throw e
             UniversalSearch.MovieChannelResults(emptyList(), 0)
         }
-        val ranked = UniversalSearch.rank(local + channels.hits, words).take(MAX_PLAIN)
+        val roost = try { search.onRoost(words) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            UniversalSearch.RoostResults(emptyList(), true)
+        }
+        val ranked = UniversalSearch.rank(UniversalSearch.joined(local, roost.hits) + channels.hits, words).take(MAX_PLAIN)
         val lines = ArrayList<String>()
         if (channels.pending > 0) lines += "${channels.pending} Movie Channel schedules weren't ready yet; try again in a moment to search them too."
+        if (roost.failed) lines += "Roost didn't answer, so its movies and series may be missing here."
         return Answer(ranked.map { Card(it, reasons = listOf("Title match"), searchStyle = true) }, lines,
             empty = if (ranked.isEmpty()) "Nothing called “$words” was found on any of your providers." else null)
     }

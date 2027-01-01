@@ -140,6 +140,17 @@ class UniversalSearch @Inject constructor(
         /** At most this many of each kind, so a broad query keeps every kind (and its filter). */
         const val MAX_PER_KIND = 150
 
+        /** [local] and what a Roost found, each title once. */
+        fun joined(local: List<SearchHit>, roost: List<SearchHit>): List<SearchHit> {
+            fun key(hit: SearchHit): Any? = when (hit) {
+                is SearchHit.Movie -> Triple("m", hit.merged?.serverIndex ?: -1, hit.merged?.streamId ?: hit.vod?.streamId)
+                is SearchHit.Series -> Triple("s", hit.merged?.serverIndex ?: -1, hit.merged?.seriesId ?: hit.series?.seriesId)
+                else -> null
+            }
+            val have = local.mapNotNullTo(HashSet(), ::key)
+            return local + roost.filter { have.add(key(it) ?: return@filter true) }
+        }
+
         /** [ranked], keeping only the first [MAX_PER_KIND] of each kind, in order. */
         fun capPerKind(ranked: List<SearchHit>): List<SearchHit> {
             val counts = HashMap<SearchHit.Kind, Int>()
@@ -372,6 +383,36 @@ class UniversalSearch @Inject constructor(
         // A Kids profile: nothing adult (title or category), whichever list it came from.
         val guard = com.iptvapp.data.profile.KidsGuard.forActive(db, prefs.kidsSafeMode.first())
         withContext(Dispatchers.Default) { capPerKind(rank(if (guard == null) all else all.filter(guard::allows), q, lcnMode)) }
+    }
+
+    /** What a Roost found beyond what is on this device. [failed]: it didn't answer, so some may be missing. */
+    class RoostResults(val hits: List<SearchHit>, val failed: Boolean)
+
+    suspend fun canAskRoost(): Boolean = repository.canFindOnRoost()
+
+    /** Movies and shows on a Roost server, by title, under the same settings as [search]. Empty without one. */
+    suspend fun onRoost(query: String): RoostResults {
+        val q = query.trim()
+        if (q.length < 2) return RoostResults(emptyList(), false)
+        val found = repository.findOnRoost(parseEpisodeAsk(q)?.seriesPart ?: q)
+        if (found.isEmpty) return RoostResults(emptyList(), found.failed)
+        val label = prefs.serverNickname.first().ifBlank { "Primary" }
+        val englishOnly = prefs.englishOnlyMovies.first()
+        val movieGroups = if (englishOnly) englishCategoryIds(repository.getVodCategories().first()) else null
+        val seriesGroups = if (englishOnly) englishCategoryIds(repository.getSeriesCategories().first()) else null
+        val hits = ArrayList<SearchHit>()
+        for ((server, ids) in found.movies) {
+            if (server == -1) db.vodDao().getVodByIds(ids).filter { movieGroups == null || it.categoryId in movieGroups }.mapTo(hits) { SearchHit.Movie(it, null, label) }
+            else ids.mapNotNull { repository.getMergedVodByIndexAndId(server, it) }
+                .filter { !it.isHidden && (!englishOnly || CategoryLanguage.isEnglish(it.categoryName)) }.mapTo(hits) { SearchHit.Movie(null, it, it.serverNickname) }
+        }
+        for ((server, ids) in found.series) {
+            if (server == -1) db.seriesDao().getSeriesByIds(ids).filter { !it.isHidden && (seriesGroups == null || it.categoryId in seriesGroups) }.mapTo(hits) { SearchHit.Series(it, null, label) }
+            else ids.mapNotNull { repository.getMergedSeriesByIndexAndId(server, it) }
+                .filter { !it.isHidden && (!englishOnly || CategoryLanguage.isEnglish(it.categoryName)) }.mapTo(hits) { SearchHit.Series(null, it, it.serverNickname) }
+        }
+        val guard = com.iptvapp.data.profile.KidsGuard.forActive(db, prefs.kidsSafeMode.first())
+        return RoostResults(if (guard == null) hits else hits.filter(guard::allows), found.failed)
     }
 
     /** Channel and programme hits with their copy's feed score, looked up once for the lot. */

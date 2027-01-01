@@ -34,7 +34,7 @@ object RoostReports {
         val login get() = "$base\n$username\n$password"
     }
 
-    private class Known(val events: Set<String>, val until: Long, val network: Int)
+    private class Known(val events: Set<String>, val library: Set<String>, val until: Long, val network: Int)
 
     private val known = ConcurrentHashMap<String, Known>()
     private val roosts = ConcurrentHashMap<String, Boolean>()
@@ -73,6 +73,13 @@ object RoostReports {
         scope.launch { quietly { learn(place) } }
     }
 
+    /** What this server can do with its movies and series: "search", "parts", "titles". Empty for an older Roost or any other provider. */
+    suspend fun library(serverUrl: String, username: String, password: String): Set<String> = withContext(Dispatchers.IO) {
+        val base = serverUrl.trimEnd('/')
+        if (username.isBlank() || password.isBlank() || base.toHttpUrlOrNull() == null) emptySet()
+        else quietly { learn(Place(base, username, password, 0, false)).library }.orEmpty()
+    }
+
     /** Whether the server of [url] wants to hear of a frozen picture. Goes by what is known: no waiting. */
     fun listens(url: String): Boolean = known.isNotEmpty() && placeOf(url)?.let { known[it.login] }?.events?.contains("frozen") == true
 
@@ -100,8 +107,8 @@ object RoostReports {
         val network = ServerRoutes.networkNow
         val roost = if (isRoost(place)) quietly { ask(place, null) } else null
         val offer = roost?.optJSONObject("roost")
-        val events = offer?.optJSONArray("report")?.let { list -> (0 until list.length()).map { list.optString(it) }.toSet() }.orEmpty()
-        val now = Known(events, clock() + if (roost != null) KNOWN_MS else FAILED_MS, network)
+        fun listed(key: String) = offer?.optJSONArray(key)?.let { list -> (0 until list.length()).map { list.optString(it) }.toSet() }.orEmpty()
+        val now = Known(listed("report"), listed("library"), clock() + if (roost != null) KNOWN_MS else FAILED_MS, network)
         known[place.login] = now
         if (offer?.optBoolean("device") == true) quietly {
             val (video, audio) = plays()

@@ -99,6 +99,12 @@ class RoostListsTest {
         val both = connector.test(home.address, away.address, "u", "p")
         assertTrue(both.allWell)
         assertTrue(both.home.full); assertFalse(both.away!!.full)
+        // Its newer service says "roost" as well, but still leaves some out.
+        away.full = true; away.offers = FakeRoost.OUTSIDE; home.offers = FakeRoost.LIBRARY
+        connector.test(home.address, away.address, "u", "p").let { assertTrue(it.home.full); assertFalse(it.away!!.full) }
+        away.offers = FakeRoost.LIBRARY
+        assertTrue("a VPN home", connector.test(home.address, away.address, "u", "p").away!!.full)
+        away.full = false
         assertEquals(RoostConnector.Saved(0, isNew = true, reloadMain = false), connector.save(both, "u", "p"))
         assertEquals(away.address, ServerRoutes.routeFor(home.address)?.away)
         assertEquals("the screen starts with it", away.address, connector.existing()?.away)
