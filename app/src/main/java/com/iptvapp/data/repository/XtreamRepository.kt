@@ -1602,6 +1602,8 @@ class XtreamRepository @Inject constructor(
                 if (!fresh && left > 0 && (prefs.groupTitles(server.login(), kind)[id] ?: 0) <= left) {
                     var problem: Exception? = null
                     openGroup(roost.index, kind, id) { problem = it }
+                    // Switched or removed while the group loaded: it may hold only a part of it.
+                    if (!stillThere(server)) return@withContext RoostLibraryLoad(loaded, finished = false)
                     if (problem == null || problem is com.iptvapp.data.api.CatalogTooBig) {
                         prefs.setRoostGroupLoadedAt(key(kind, id), now)
                         failedInARow = 0
