@@ -1261,35 +1261,6 @@ class HomeViewModel @Inject constructor(
         if (updates.isNotEmpty()) _mergedEpgText.value = _mergedEpgText.value + updates
     }
 
-    /** Live HEAD-check of every favorited merged channel, mirroring checkFavoritesHealth() —
-     * grey dot while checking, then green/red. Runs when the merged ★ Favorites view opens. */
-    fun checkMergedFavoritesHealth() {
-        viewModelScope.launch {
-            val favorites = repository.getMergedAllFavorites().first()
-            _mergedHealth.value = favorites.associate { "${it.serverIndex}:${it.streamId}" to null }
-            // Same rate-limit-avoidance pacing as checkFavoritesHealth — see its comment.
-            favorites.forEach { ch ->
-                launch {
-                    // A favorited channel whose provider is currently disabled (its
-                    // merged_channels row is deliberately kept around now — see the v5.41 fix for
-                    // why disabling no longer deletes favorites) has no live server to build a
-                    // stream URL from; getMergedLiveStreamUrl throws for exactly this case. That
-                    // used to be effectively impossible (disabling used to wipe the row first) —
-                    // now that it's reachable, treat it as "unhealthy" instead of letting an
-                    // uncaught exception here crash the whole app.
-                    val alive = try {
-                        val url = repository.getMergedLiveStreamUrl(ch.serverIndex, ch.streamId)
-                        repository.checkStreamHealth(url)
-                    } catch (_: Exception) {
-                        false
-                    }
-                    _mergedHealth.value = _mergedHealth.value + ("${ch.serverIndex}:${ch.streamId}" to alive)
-                }
-                kotlinx.coroutines.delay(150)
-            }
-        }
-    }
-
     private val _channelEpgText = MutableStateFlow<Map<Int, String>>(emptyMap())
     val channelEpgText: StateFlow<Map<Int, String>> = _channelEpgText
 
@@ -1378,10 +1349,9 @@ class HomeViewModel @Inject constructor(
     private val _channelHealth = MutableStateFlow<Map<Int, Boolean?>>(emptyMap())
     val channelHealth: StateFlow<Map<Int, Boolean?>> = _channelHealth
 
-    suspend fun recordChannelOutcome(streamId: Int, success: Boolean) {
-        repository.recordChannelOutcome(streamId, success)
-        repository.recordFeedStart(-1, streamId, success, 0L, log = false)
-    }
+    /** A start in Home's small player. serverIndex -1 is the main provider. */
+    suspend fun recordChannelOutcome(serverIndex: Int, streamId: Int, success: Boolean) =
+        repository.recordFeedStart(serverIndex, streamId, success, 0L, log = false)
 
     suspend fun getReliabilityLabel(streamId: Int): String? =
         repository.getReliabilityLabel(streamId)
@@ -1489,30 +1459,21 @@ class HomeViewModel @Inject constructor(
         }.awaitAll().filterNotNull()
     }
 
-    fun checkFavoritesHealth() {
-        viewModelScope.launch {
-            val favorites = repository.getFavoriteChannels().first()
-            // Reset to null (checking) for all favorites
-            _channelHealth.value = favorites.associate { it.streamId to null }
-            // Firing one check per favorite all at once used to blow through some providers'
-            // per-window rate limit (observed: a Cloudflare-fronted provider returning
-            // x-ratelimit-remaining: 0 after a burst of requests), after which further requests
-            // on that connection got dropped/reset — read by checkStreamHealth as "unhealthy",
-            // turning every dot red even though the channels themselves play fine. Same small
-            // pacing delay already used for merged-channel EPG fetches (loadEpgForMergedChannels)
-            // avoids tripping the limit in the first place.
-            favorites.forEach { channel ->
-                launch {
-                    val url = repository.getLiveStreamUrl(channel.streamId)
-                    val alive = repository.checkStreamHealth(url)
-                    _channelHealth.value = _channelHealth.value + (channel.streamId to alive)
-                    // Offline, a failed check is the connection's, not the channel's.
-                    if (alive || !com.iptvapp.util.ConnectionGate.excused(appContext)) {
-                        repository.recordChannelOutcome(channel.streamId, alive)
-                    }
-                }
-                kotlinx.coroutines.delay(150)
-            }
+    private var favoriteLightsJob: Job? = null
+
+    /**
+     * The dots on favorites, from what happened when they were watched. They follow new plays while
+     * Home is open; called again when Favorites opens, since old news fades. No stream is opened.
+     */
+    fun showFavoriteLights() {
+        favoriteLightsJob?.cancel()
+        favoriteLightsJob = viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(
+                repository.observeFeedLights(), repository.getFavoriteChannels(), repository.getMergedAllFavorites(),
+            ) { lights, primary, merged ->
+                primary.mapNotNull { c -> lights[-1 to c.streamId]?.let { c.streamId to it } }.toMap() to
+                    merged.mapNotNull { c -> lights[c.serverIndex to c.streamId]?.let { "${c.serverIndex}:${c.streamId}" to it } }.toMap()
+            }.collect { (primary, merged) -> _channelHealth.value = primary; _mergedHealth.value = merged }
         }
     }
 
@@ -2655,7 +2616,7 @@ class HomeViewModel @Inject constructor(
                 try {
                     coroutineScope {
                         // Paced (150ms between launches), matching loadEpgForMergedChannels/
-                        // checkFavoritesHealth elsewhere — an unpaced parallel burst here
+                        // other list fetches — an unpaced parallel burst here
                         // previously caused provider rate-limiting incidents (see HomeViewModel
                         // history), so both the primary and merged-provider fetch loops below
                         // deliberately space requests out instead of firing all at once.

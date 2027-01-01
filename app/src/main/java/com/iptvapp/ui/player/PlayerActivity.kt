@@ -4545,24 +4545,19 @@ class PlayerActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Sc
 
     // Ghost Channel Radar / Provider Health Weather Map — single shared recording point for both
     // real playback attempts (STATE_READY = success) and failures (onPlayerError / the 20s
-    // buffer-stall watchdog, both of which funnel into scheduleRetry). Live-channel only for the
-    // per-channel radar (ChannelReliabilityEntity is meaningless for VOD/one-off content), but the
-    // per-provider hourly weather map records for both, since a flaky provider is just as flaky
+    // buffer-stall watchdog, both of which funnel into scheduleRetry). Each channel's own record
+    // comes from reportFeed; the per-provider hourly weather map records live and VOD, since a flaky provider is just as flaky
     // serving a movie as a live channel. Fire-and-forget on lifecycleScope — must never block or
     // crash playback over a local DB write.
     private fun recordPlaybackOutcome(success: Boolean) {
         // Kept as they are now: a failure waits out its grace, and the viewer may zap meanwhile.
         val vod = isVod
-        val id = streamId
         val server = serverIndex
         val title = streamTitle
         lifecycleScope.launch {
             // Offline, a failure says nothing about the channel, the provider or the community feed.
             if (!success && com.iptvapp.util.ConnectionGate.excused(applicationContext)) return@launch
             try {
-                if (!vod && id != -1) {
-                    repository.recordChannelOutcome(id, success)
-                }
                 repository.recordProviderHourlyOutcome(server, success)
             } catch (_: Exception) {
                 // best-effort, matches BandwidthTracker.flush()'s swallow-and-continue

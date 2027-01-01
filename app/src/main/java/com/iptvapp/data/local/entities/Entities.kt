@@ -195,10 +195,8 @@ data class EpisodeWatchedEntity(
     val durationMs: Long = 0L
 )
 
-// Rolling reliability history per channel — outcomes is a string of '1'/'0' characters,
-// oldest first, capped to the last 10 (see ReliabilityDao.recordOutcome). Built from both
-// explicit "check favorites health" pings and real playback attempts (mini player ready/
-// error), so it reflects actual usage, not just a one-off ping.
+// No longer read or written (v8.83): it mixed real plays with the old favorites check, which marked
+// good channels as failed. feed_stats has what really happened. Kept so the database stays the same.
 @Entity(tableName = "channel_reliability")
 data class ChannelReliabilityEntity(
     @PrimaryKey val streamId: Int,

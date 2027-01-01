@@ -17,6 +17,25 @@ class FeedScoreTest {
         lastFailureAt: Long = 0L,
     ) = FeedStatsEntity(0, 1, outcomes, tuneMs, stallsPerHour, watchedMinutes, lastFailureAt, now)
 
+    /** v8.83: the dots on favorites. */
+    @Test
+    fun `a favorite's dot says what happened when it was watched`() {
+        val day = 24 * 60 * 60_000L
+        fun light(row: FeedStatsEntity?, at: Long = now) = FeedScore.light(row, at)
+        assertEquals("never watched", null, light(null))
+        assertEquals(null, light(row()))
+        assertEquals("it played", true, light(row("1")))
+        assertEquals(true, light(row("1111", stallsPerHour = 1f, watchedMinutes = 90f)))
+        assertEquals("the last starts failed", false, light(row("1100", lastFailureAt = now)))
+        assertEquals("one failure is not enough", null, light(row("1110", lastFailureAt = now)))
+        assertEquals("it failed first, and was watched after all", null, light(row("00", watchedMinutes = 20f, lastFailureAt = now - 60_000)))
+        assertEquals("it works again after failing", null, light(row("0001", lastFailureAt = now - day / 2)))
+        assertEquals("it starts but keeps stopping", null, light(row("1111", stallsPerHour = 20f, watchedMinutes = 90f)))
+        assertEquals("it went off a moment ago", null, light(row("1111", lastFailureAt = now - 60_000)))
+        assertEquals("old bad news is no news", null, light(row("00", lastFailureAt = now), now + 3 * day))
+        assertEquals("nor is old good news", null, light(row("1"), now + 7 * day))
+    }
+
     @Test
     fun `no history is the neutral score`() {
         assertEquals(FeedScore.UNKNOWN, FeedScore.score(null, now))

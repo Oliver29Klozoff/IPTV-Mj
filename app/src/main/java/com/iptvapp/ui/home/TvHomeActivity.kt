@@ -3698,8 +3698,7 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         activeFavoriteGenre = genre
         setContentAdapter(combinedFavoriteAdapter)
         viewModel.selectFavoriteFolderView(null)
-        viewModel.checkFavoritesHealth()
-        viewModel.checkMergedFavoritesHealth()
+        viewModel.showFavoriteLights()
         showChannelPanel(title)
         // showChannelPanel() just set pendingContentFocus true, expecting the shared
         // viewModel.combinedFavorites collector to focus position 0 on an unfiltered list —

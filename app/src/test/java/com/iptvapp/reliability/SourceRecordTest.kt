@@ -94,6 +94,22 @@ class SourceRecordTest {
         assertNull("it works again", repository.findMoreReliableCopy(1))
     }
 
+    /** v8.83: the old favorites check wrote failures of good channels into channel_reliability. */
+    @Test fun `dots and sorting go by real plays, never by the old favorites check`() = runBlocking {
+        db.openHelper.writableDatabase.execSQL("INSERT INTO channel_reliability (streamId, outcomes, lastUpdated) VALUES (1, '0000000000', ${System.currentTimeMillis()})")
+        assertNull(repository.getReliabilityLabel(1))
+        assertEquals(emptyMap<Int, Int>(), repository.getAllReliabilityPercents())
+        repeat(3) { repository.recordFeedStart(-1, 2, true, 1_500) }
+        assertNull("nothing real is known against it", repository.findMoreReliableCopy(1))
+        repeat(2) { repository.recordFeedStart(0, 50, false, 0) }
+        repository.recordFeedStart(-1, 3, false, 0)
+        assertEquals(mapOf((-1 to 2) to true, (0 to 50) to false), repository.observeFeedLights().first())
+        assertEquals("3/3 succeeded recently", repository.getReliabilityLabel(2))
+        assertEquals(mapOf(2 to 100, 3 to 0), repository.getAllReliabilityPercents())
+        watching("kids")
+        assertEquals("another profile has its own", emptyMap<Pair<Int, Int>, Boolean>(), repository.observeFeedLights().first())
+    }
+
     @Test fun `a dead source is left for another provider, a stalling one for the best`() = runBlocking {
         repeat(5) { repository.recordFeedStart(-1, 2, true, 1_500) }
         repository.recordFeedStart(0, 50, true, 4_000)

@@ -1,5 +1,11 @@
 # IPTV App - Changelog
 
+## v8.83
+
+- **Favorites no longer checks every channel each time you open it.** That check opened a stream for every favorite at once. Most providers allow only a few, so good channels turned red, and the channel you picked could have to wait.
+- **The dots now show what really happened when you watched.** Green: it has been playing well. Red: it failed the last few times you tried it. No dot: not enough recent history to say.
+- Failures the old check made up no longer affect the Most Reliable sort or which copy of a channel MKTV opens.
+
 ## v8.82
 
 - **Roost on your other devices without typing.** In Settings, Roost, tap Share Roost with another device. It shows a code with both of your Roost's addresses and your login.
