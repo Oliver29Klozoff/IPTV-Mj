@@ -1,7 +1,7 @@
 {
-  "versionCode": 717,
-  "versionName": "8.79",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.79/MKTV.apk",
-  "apkSha256": "a64fa545d20d3220c024af9b123cdf93c8a4fc13c4f54d75783909c7bbfee374",
-  "changelog": "Settings has a Roost tab with everything for a Roost server in one place: its addresses, a connection check, refresh, loading movies and series one group at a time, provider headings and moving favorites. Connect to Roost is now there instead of in Channels & Guide."
+  "versionCode": 718,
+  "versionName": "8.80",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.80/MKTV.apk",
+  "apkSha256": "2394d3be9dd417a2b6b782e99adad23ead317a2fe28cb8ed0dc8d43ec0f56131",
+  "changelog": "Search now finds every movie and show on your Roost server, not only those already on this device. Big Roost groups show their first titles at once, and groups say how many titles they hold. Needs a Roost newer than build 476."
 }
