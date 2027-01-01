@@ -135,7 +135,15 @@ class RoostTabTest {
             assertTrue("it is on the screen", bar.getGlobalVisibleRect(seen) && seen.height() == bar.height)
             shoot(a, "roost-refreshing-$name")
         } finally { gate.countDown() }
-        waitFor(a, "Movie and series groups refreshed")
+        // Saving thousands of channels takes this test database some seconds.
+        var filled = 0
+        for (i in 0 until 2_000) {
+            if ("Movie and series groups refreshed" in a.text(R.id.tvRoostResult)) break
+            if ("Saving channels" in a.text(R.id.tvRoostResult)) { assertFalse(bar.isIndeterminate); filled = maxOf(filled, bar.progress) }
+            settle(2)
+        }
+        assertTrue("the bar fills while they are saved: $filled", filled >= 33)
+        assertTrue(a.text(R.id.tvRoostResult), "Movie and series groups refreshed" in a.text(R.id.tvRoostResult))
         assertFalse("the bar goes away", bar.isShown)
         assertTrue(a.findViewById<View>(R.id.btnRoostRefresh).isEnabled)
         assertEquals(6_000, runBlocking { app.db.mergedChannelDao().getAll().first() }.size)
