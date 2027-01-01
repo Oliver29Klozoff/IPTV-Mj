@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.84
+
+- **See how a refresh is going.** Refresh channels and groups in the Roost tab now shows a bar and what it is doing: how many channels have come in so far, how many of them are saved, and then the movie and series groups.
+- Refresh Channels on each provider, and Refresh for Live channels, show the same counts.
+
 ## v8.83
 
 - **Favorites no longer checks every channel each time you open it.** That check opened a stream for every favorite at once. Most providers allow only a few, so good channels turned red, and the channel you picked could have to wait.

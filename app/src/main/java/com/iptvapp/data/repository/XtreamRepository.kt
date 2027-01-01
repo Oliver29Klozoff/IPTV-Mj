@@ -1,6 +1,7 @@
 package com.iptvapp.data.repository
 
 import android.util.Base64
+import androidx.room.withTransaction
 import com.iptvapp.data.api.*
 import com.iptvapp.data.local.IptvDatabase
 import com.iptvapp.data.local.PreferencesManager
@@ -867,11 +868,11 @@ class XtreamRepository @Inject constructor(
     // after it — matching every channel against saved user data, the USA Only filter, building tens
     // of thousands of entities, the stale-row sweep — ran on the caller's thread, which was Main
     // from the home screens. Room and DataStore calls inside dispatch themselves as before.
-    suspend fun fetchLiveStreams(): Resource<List<LiveStream>> = withContext(Dispatchers.Default) { primaryChannelsMutex.withLock {
+    suspend fun fetchLiveStreams(onSaved: (saved: Int, total: Int) -> Unit = { _, _ -> }): Resource<List<LiveStream>> = withContext(Dispatchers.Default) { primaryChannelsMutex.withLock {
         // Its own child job, so a switch stops only the download: the caller gets an ordinary
         // error back (and can put its buttons right) instead of being cancelled itself.
         kotlinx.coroutines.coroutineScope {
-            val fetch = async { fetchLiveStreamsLocked() }
+            val fetch = async { fetchLiveStreamsLocked(onSaved) }
             primaryChannelsFetch = fetch
             try {
                 fetch.await()
@@ -884,7 +885,7 @@ class XtreamRepository @Inject constructor(
         }
     } }
 
-    private suspend fun fetchLiveStreamsLocked(): Resource<List<LiveStream>> = run {
+    private suspend fun fetchLiveStreamsLocked(onSaved: (saved: Int, total: Int) -> Unit): Resource<List<LiveStream>> = run {
         val b = urlBuilder(); val c = creds()
         // Read once: the list is filtered and tagged with the same value even if it changes meanwhile.
         val usaOnly = prefs.usaOnlyChannels.first()
@@ -920,7 +921,7 @@ class XtreamRepository @Inject constructor(
             }
             // A refresh cancelled by now (its screen or job gone) writes nothing.
             checkActive()
-            db.channelDao().upsertChannels(list.map {
+            val rows = list.map {
                 val prev = userData[it.streamId]
                 ChannelEntity(
                     streamId = it.streamId,
@@ -941,7 +942,17 @@ class XtreamRepository @Inject constructor(
                     // Your own number survives the refresh (it used to be wiped by every one).
                     customNum = prev?.customNum
                 )
-            })
+            }
+            // In parts, so the one waiting can be told how far it is, but still one transaction: the
+            // lists on screen change once, and a refresh that fails half way leaves the old channels.
+            db.withTransaction {
+                var saved = 0
+                rows.chunked(SAVE_CHUNK).forEach { part ->
+                    db.channelDao().upsertChannels(part)
+                    saved += part.size
+                    onSaved(saved, rows.size)
+                }
+            }
             // Rows whose streamId the server no longer returns (channel removed upstream, or —
             // before clearPrimaryProviderData() was wired into every credential-change path — a
             // leftover from a DIFFERENT provider that used to be primary) never get touched by
@@ -966,6 +977,8 @@ class XtreamRepository @Inject constructor(
             list
         }
     }
+
+    private val SAVE_CHUNK = 2_000
 
     // A refresh cancelled by now writes nothing (the safeApiCall blocks aren't CoroutineScopes).
     private suspend fun checkActive() = kotlinx.coroutines.currentCoroutineContext().ensureActive()
@@ -3379,6 +3392,7 @@ class XtreamRepository @Inject constructor(
 
     suspend fun refreshMergedChannels(
         targetServerIndex: Int? = null,
+        onSaved: (saved: Int, total: Int) -> Unit = { _, _ -> },
         onProgress: (completedServers: Int, totalServers: Int, itemsSoFar: Int) -> Unit = { _, _, _ -> }
     ): Map<Int, String> = withContext(Dispatchers.Default) { mergedChannelsRefreshMutex.withLock {
         // m3u-type servers have no Xtream API to re-fetch from below — their channels were
@@ -3523,6 +3537,7 @@ class XtreamRepository @Inject constructor(
             results.chunked(2000).forEachIndexed { i, chunk ->
                 crashBreadcrumb("refreshMergedChannels: upsertAll chunk ${i + 1}/${(results.size + 1999) / 2000} (${chunk.size} rows)")
                 db.mergedChannelDao().upsertAll(chunk)
+                onSaved(minOf((i + 1) * 2000, results.size), results.size)
             }
             crashBreadcrumb("refreshMergedChannels: write phase complete, ${results.size} total rows across ${servers.size} servers")
             applyPendingMergedRestoreData(servers)

@@ -62,12 +62,16 @@ class CatalogConverterFactory(
         val reader = gson.newJsonReader(body.charStream())
         if (reader.peek() == JsonToken.NULL) return null
         val out = ArrayList<T>()
+        val channels = kind == "channels"
+        if (channels) channelsRead.value = 0
         reader.beginArray()
         while (reader.hasNext()) {
             if (out.size >= max || (out.size % CHECK_EVERY == CHECK_EVERY - 1 && memoryLow())) throw CatalogTooBig(kind, out.size)
             adapter.read(reader)?.let { out.add(it) }
             count[0] = out.size
+            if (channels && out.size % TELL_EVERY == 0) channelsRead.value = out.size
         }
+        if (channels) channelsRead.value = out.size
         reader.endArray()
         if (reader.peek() != JsonToken.END_DOCUMENT) throw JsonIOException("JSON document was not fully consumed.")
         return out
@@ -91,6 +95,10 @@ class CatalogConverterFactory(
     }
 
     companion object {
+        /** How many channels of the list being downloaded now have come in, for a refresh someone is watching. */
+        val channelsRead = kotlinx.coroutines.flow.MutableStateFlow(0)
+        private const val TELL_EVERY = 250
+
         /** Movies, or series, from one provider. Large single providers list about 200,000 movies, which works. */
         const val MAX_TITLES = 250_000
         /** Channels read before Show USA Channels Only picks from them. */
