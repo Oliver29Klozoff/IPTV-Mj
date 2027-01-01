@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.core.view.doOnPreDraw
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Environment
 import android.os.Handler
@@ -3597,7 +3598,9 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
                 buttons.forEach { it.isEnabled = true }
             }
             // It is above the buttons, which may have scrolled it off a small screen.
-            binding.tvRoostResult.apply { post { requestRectangleOnScreen(android.graphics.Rect(0, 0, width, height), false) } }
+            // Before drawing, so its new height is known.
+            binding.tvRoostResult.doOnPreDraw { it.requestRectangleOnScreen(android.graphics.Rect(0, 0, it.width, it.height), true) }
+            binding.tvRoostResult.invalidate()
             showRoost(again = true)
         }
     }

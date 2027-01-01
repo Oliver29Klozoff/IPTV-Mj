@@ -94,6 +94,7 @@ class RoostTabTest {
         a.findViewById<View>(R.id.btnRoostCheck).performClick()
         waitFor(a, "Away: works.")
         assertTrue(a.text(R.id.tvRoostResult).startsWith("At home: works."))
+        settle()
         val seen = android.graphics.Rect()
         assertTrue("how it went is on the screen", a.findViewById<View>(R.id.tvRoostResult).let { it.getGlobalVisibleRect(seen) && seen.height() == it.height })
         shoot(a, "roost-tab-$name")
