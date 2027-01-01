@@ -49,7 +49,7 @@ class RoostSetupTest {
 
     @After fun close() {
         RoostFinder.resetForTest()
-        real?.app?.let { app -> ServerRoutes.all().forEach { ServerRoutes.save(app, it.home, null, false) }; runBlocking { app.prefs.saveExtraServersWithNick(emptyList()) } }
+        real?.app?.let { app -> ServerRoutes.all().forEach { ServerRoutes.save(app, it.home, null, false) }; com.iptvapp.testing.offMain { app.prefs.saveExtraServersWithNick(emptyList()) } }
         ServerRoutes.resetForTest()
         home.stop(); away.stop(); real?.close()
     }
