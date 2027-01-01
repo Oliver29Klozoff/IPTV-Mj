@@ -1,7 +1,7 @@
 {
-  "versionCode": 720,
-  "versionName": "8.82",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.82/MKTV.apk",
-  "apkSha256": "1f45ee9a47a996295c2a146084446f98dba2169cf2707f86aa35de5ce3236f5a",
-  "changelog": "Set up Roost on your other devices without typing: Settings, Roost, Share Roost with another device gives a code with both addresses and your login. Find my Roost looks for it on your home network."
+  "versionCode": 721,
+  "versionName": "8.83",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.83/MKTV.apk",
+  "apkSha256": "7c427967644e760300043adefe16c0107454f341b2b47196c98c83c718cbe22e",
+  "changelog": "Opening Favorites no longer checks every channel at once, which turned good channels red and could slow down loading. The dots now show how each channel did when you watched it."
 }
