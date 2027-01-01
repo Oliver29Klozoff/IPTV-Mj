@@ -269,8 +269,9 @@ class MovieChannels @Inject constructor(
         set(value) { settings.edit().putBoolean(KEY_US_ONLY, value).apply() }
 
     /**
-     * The channels, numbered from 1: genre channels first (Christmas in the holiday season), then
-     * movie categories, then series categories. With [usOnly] on, only categories tagged US or EN.
+     * The channels, numbered from 1: genre channels first, then movie categories, then series
+     * categories, and last the Christmas channels (in the holiday season), so the others keep their
+     * numbers when those come and go. With [usOnly] on, only categories tagged US or EN.
      */
     suspend fun channels(nowMs: Long = System.currentTimeMillis()): List<Channel> = withContext(Dispatchers.IO) {
         val usOnly = usOnly
@@ -312,16 +313,16 @@ class MovieChannels @Inject constructor(
                 listOf(Channel("g:${genre.id}", 0, genre.name, Kind.GENRE, genre.id, named))
             }
         }.flatten()
+        val (christmas, regular) = genres.partition { it.categoryId == MovieGenres.CHRISTMAS }
         var n = 0
-        val builtIn = genres.map { it.copy(number = ++n) } +
+        val builtIn = regular.map { it.copy(number = ++n) } +
             movies.map { Channel("v:${it.categoryId}", ++n, it.categoryName.trim(), Kind.MOVIES, it.categoryId) } +
-            series.map { Channel("s:${it.categoryId}", ++n, it.categoryName.trim(), Kind.SERIES, it.categoryId) }
+            series.map { Channel("s:${it.categoryId}", ++n, it.categoryName.trim(), Kind.SERIES, it.categoryId) } +
+            christmas.map { it.copy(number = ++n) }
         val mine = customChannels(customDefinitions().filter { it.enabled }, builtIn.size)
-        // My Channels near the top: right after the holiday channels (first in the season), else
-        // first. They keep their own numbers (1001 on), so the built-in channels' numbers never move.
-        val holidays = builtIn.takeWhile { it.kind == Kind.GENRE && it.categoryId == MovieGenres.CHRISTMAS }.size
+        // My Channels come first. They keep their own numbers (1001 on), so the built-in channels' numbers never move.
         val decades = decadeChannels(movies, builtIn.size)
-        val listed = builtIn.take(holidays) + mine + decades + builtIn.drop(holidays)
+        val listed = mine + decades + builtIn
         val delays = delays()
         if (delays.isEmpty()) listed else listed.map { c -> delays[c.key]?.let { c.copy(delayMs = it) } ?: c }
     }
