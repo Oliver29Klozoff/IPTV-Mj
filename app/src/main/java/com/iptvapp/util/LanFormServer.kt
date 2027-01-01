@@ -93,7 +93,7 @@ abstract class LanFormServer<T : Any>(
      */
     fun start(context: Context, onExpired: (() -> Unit)? = null, onReceived: (T) -> Unit): String? {
         if (running) return null
-        val ip = findLanIpv4(context) ?: return null
+        val ip = lanIpv4(context) ?: return null
         val socket = bind() ?: return null
         serverSocket = socket
         startedAt = clock()
@@ -399,7 +399,7 @@ abstract class LanFormServer<T : Any>(
          * network's, never a VPN's tunnel address (which the default network is while one runs).
          */
         @Suppress("DEPRECATION")
-        private fun findLanIpv4(context: Context): String? = try {
+        internal fun lanIpv4(context: Context): String? = try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             fun ipv4(network: android.net.Network) = cm.getLinkProperties(network)?.linkAddresses
                 ?.map { it.address }

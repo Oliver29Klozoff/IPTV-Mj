@@ -17,7 +17,12 @@ import androidx.lifecycle.viewModelScope
 import com.iptvapp.data.roost.RoostConnector
 import com.iptvapp.data.roost.RoostConnector.Answer
 import com.iptvapp.databinding.ActivityConnectRoostBinding
+import com.iptvapp.util.CredentialParser
+import com.iptvapp.util.LoginShareCode
+import com.iptvapp.util.PhoneLoginServer
 import com.iptvapp.util.rethrowIfCancelled
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.NonCancellable
@@ -43,6 +48,8 @@ class ConnectRoostViewModel @Inject constructor(private val connector: RoostConn
         val saved: RoostConnector.Saved? = null,
         /** For the login screen: sign in at this address. */
         val signIn: String? = null,
+        /** Where Roost answers on this network, until the form has taken one. */
+        val found: List<String>? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -54,6 +61,17 @@ class ConnectRoostViewModel @Inject constructor(private val connector: RoostConn
     init { viewModelScope.launch { val e = try { connector.existing() } catch (e: Exception) { rethrowIfCancelled(e); null }; _state.update { it.copy(existing = e) } } }
 
     fun filled() = _state.update { it.copy(existing = null) }
+
+    fun find(context: Context) = work("Looking for Roost on your network…") {
+        when (val r = com.iptvapp.data.roost.RoostFinder.find(context.applicationContext)) {
+            com.iptvapp.data.roost.RoostFinder.Result.NoNetwork -> _state.update { it.copy(message = "Connect this device to your home Wi-Fi first, then try again.") }
+            is com.iptvapp.data.roost.RoostFinder.Result.Found -> _state.update {
+                if (r.addresses.isEmpty()) it.copy(message = "No Roost found on this network. Check that Roost is running on your computer, and that this device is on the same network, not guest Wi-Fi.")
+                else it.copy(found = r.addresses, message = if (r.addresses.size == 1) "Found Roost at ${r.addresses[0]}." else null)
+            }
+        }
+    }
+    fun took() = _state.update { it.copy(found = null) }
 
     fun connect(home: String, away: String, username: String, password: String, forLogin: Boolean) = work("Checking the addresses…") {
         this.forLogin = forLogin
@@ -116,6 +134,19 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
     private val vm: ConnectRoostViewModel by viewModels()
     private var dialog: AlertDialog? = null
     private val forLogin get() = intent.getBooleanExtra(FOR_LOGIN, false)
+    private var phoneServer: PhoneLoginServer? = null
+    private var phoneDialog: AlertDialog? = null
+    /** The code last pasted on the phone's page: the page itself only sends the home address back. */
+    @Volatile private var pasted: LoginShareCode.Login? = null
+
+    private val scanner = registerForActivityResult(ScanContract()) { result ->
+        val login = LoginShareCode.decode(result.contents ?: return@registerForActivityResult)
+        if (login == null) say("That isn't an MKTV code. On the other device: Settings, Roost, Share Roost with another device.")
+        else take(login)
+    }
+    private val camera = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) scan() else say("MKTV needs the camera to scan the code.")
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,6 +154,17 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
         setContentView(binding.root)
         binding.btnBack.setOnClickListener { finish() }
         binding.btnConnect.setOnClickListener { connect() }
+        binding.btnFind.setOnClickListener { hideKeyboard(); vm.find(this) }
+        // The login screen offers both itself.
+        binding.fromDevice.visibility = if (forLogin) View.GONE else View.VISIBLE
+        val hasCamera = packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
+        binding.btnScan.visibility = if (hasCamera) View.VISIBLE else View.GONE
+        if (!forLogin) binding.btnBack.nextFocusDownId = if (hasCamera) binding.btnScan.id else binding.btnUsePhone.id
+        binding.btnScan.setOnClickListener {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) scan() else camera.launch(android.Manifest.permission.CAMERA)
+        }
+        binding.btnUsePhone.setOnClickListener { usePhone() }
         binding.etPassword.setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_DONE) { hideKeyboard(); connect(); true } else false }
         binding.cbShow.setOnCheckedChangeListener { _, on ->
             binding.etPassword.transformationMethod = if (on) null else android.text.method.PasswordTransformationMethod.getInstance()
@@ -134,6 +176,7 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
     override fun onDestroy() {
         dialog?.setOnDismissListener(null)
         dialog?.dismiss()
+        phoneServer?.stop()
         super.onDestroy()
     }
 
@@ -145,6 +188,60 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
 
     private fun hideKeyboard() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(binding.root.windowToken, 0)
+    }
+
+    private fun scan() = scanner.launch(ScanOptions().apply {
+        setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+        setPrompt("Scan the code shown on your other MKTV device")
+        setBeepEnabled(false)
+        setOrientationLocked(true)
+    })
+
+    /** From another device: fills the form, and checks it at once. */
+    private fun take(login: LoginShareCode.Login) {
+        if (vm.state.value.busy != null) return
+        binding.etHome.setText(login.serverUrl); binding.etAway.setText(login.away)
+        binding.etUsername.setText(login.username); binding.etPassword.setText(login.password)
+        connect()
+    }
+
+    /** For a TV or car box: a page on this device's Wi-Fi address, where the copied login is pasted on the phone. */
+    private fun usePhone() {
+        if (phoneDialog != null || vm.state.value.busy != null) return
+        pasted = null
+        val tv = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        val server = PhoneLoginServer(isTv = tv, decodeShare = { raw ->
+            LoginShareCode.decode(raw)?.let { pasted = it; CredentialParser.ShareLogin(it.serverUrl, it.username, it.password) }
+        })
+        val url = server.start(this) { login ->
+            runOnUiThread {
+                // Closed while it was on its way: nothing is used.
+                if (isFinishing || isDestroyed || phoneServer !== server) return@runOnUiThread
+                val away = pasted?.takeIf { com.iptvapp.data.roost.ServerRoutes.sameServer(it.serverUrl, login.serverUrl) }?.away.orEmpty()
+                phoneDialog?.dismiss()
+                take(LoginShareCode.Login(login.serverUrl, login.username, login.password, away))
+            }
+        }
+        if (url == null) { say("Connect this device to Wi-Fi or Ethernet first, then try again."); return }
+        phoneServer = server
+        phoneDialog = com.iptvapp.ui.QrCodeDialog.show(
+            this,
+            title = "Use your phone",
+            qrText = url,
+            description = "QR code to send your Roost from your phone",
+            steps = listOf(
+                "On your phone open MKTV, Settings, Roost, Share Roost with another device, and tap Copy login",
+                "Open your phone's camera and point it at this code, then tap the link",
+                "Tap Paste it instead, paste, and tap Find my login details",
+                if (tv) "Tap Send to TV" else "Tap Send login",
+            ),
+            note = "Your phone must be on the same Wi-Fi as this device" + (if (tv) "" else ", or be the hotspot it uses") + ". The code works for 15 minutes, only while it's on screen.",
+            onClose = {
+                server.stop()
+                if (phoneServer === server) { phoneServer = null; phoneDialog = null }
+                if (!isFinishing) binding.btnUsePhone.requestFocus()
+            },
+        )
     }
 
     private fun connect() {
@@ -172,6 +269,15 @@ class ConnectRoostActivity : com.iptvapp.ui.MktvActivity() {
             vm.filled()
         }
         (s.busy ?: s.message)?.let(::say)
+        s.found?.let { all ->
+            vm.took()
+            fun use(address: String) {
+                binding.etHome.setText(address)
+                (if (binding.etUsername.text.isEmpty()) binding.etUsername else binding.btnConnect).requestFocus()
+            }
+            if (all.size == 1) use(all[0])
+            else AlertDialog.Builder(this).setTitle("Which one is yours?").setItems(all.toTypedArray()) { _, i -> use(all[i]) }.setNegativeButton("Cancel", null).show()
+        }
         binding.progress.visibility = if (s.busy != null) View.VISIBLE else View.INVISIBLE
         if (s.ask != null && dialog == null) {
             dialog = AlertDialog.Builder(this).setTitle("Save it anyway?")

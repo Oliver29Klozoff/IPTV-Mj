@@ -51,6 +51,46 @@
                 android:layout_height="wrap_content"
                 android:text="Your Roost server on this device. MKTV uses the home address when Roost answers there, and the away address everywhere else." />
 
+            <LinearLayout
+                android:id="@+id/fromDevice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Rack.Helper"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Already on another device of yours? There, open Settings, Roost, Share Roost with another device." />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnScan"
+                        style="@style/Rack.Button.Outline"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:nextFocusDown="@id/etHome"
+                        android:text="Scan a code" />
+
+                    <Button
+                        android:id="@+id/btnUsePhone"
+                        style="@style/Rack.Button.Outline"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_weight="1"
+                        android:nextFocusDown="@id/etHome"
+                        android:text="Use your phone" />
+                </LinearLayout>
+            </LinearLayout>
+
             <TextView
                 style="@style/Rack.Label"
                 android:layout_width="match_parent"
@@ -74,8 +114,17 @@
                 android:imeOptions="actionNext|flagNoExtractUi"
                 android:importantForAutofill="no"
                 android:inputType="textUri"
-                android:nextFocusDown="@id/etAway"
+                android:nextFocusDown="@id/btnFind"
                 android:singleLine="true" />
+
+            <Button
+                android:id="@+id/btnFind"
+                style="@style/Rack.Button.Outline"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:nextFocusDown="@id/etAway"
+                android:text="Find my Roost" />
 
             <TextView
                 style="@style/Rack.Label"

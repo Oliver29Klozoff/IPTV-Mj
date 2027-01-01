@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.iptvapp.data.local.PreferencesManager
 import com.iptvapp.data.repository.XtreamRepository
+import com.iptvapp.data.roost.ServerRoutes
 import com.iptvapp.util.Resource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,7 +29,7 @@ class LoginViewModel @Inject constructor(
 
     private val flow = LoginFlow(
         scope = viewModelScope,
-        authenticate = { url, u, p, onResponse -> repository.authenticate(url, u, p, onResponse) },
+        authenticate = { url, u, p, onResponse -> withRoute(url) { repository.authenticate(url, u, p, onResponse) } },
         loadChannels = { loadLiveChannels() },
         isOnline = { isOnline(appContext) },
     )
@@ -36,6 +37,22 @@ class LoginViewModel @Inject constructor(
     val state: StateFlow<LoginFlow.State> = flow.state
 
     val isBusy: Boolean get() = flow.isBusy
+
+    /** The away address that came with a shared Roost login, for the sign-in under way. */
+    @Volatile private var route: ServerRoutes.Route? = null
+
+    /** Away from home the sign-in itself needs [route]; it only stays when that sign-in works. */
+    private suspend fun <T> withRoute(url: String, signIn: suspend () -> Resource<T>): Resource<T> {
+        val new = route?.takeIf { ServerRoutes.sameServer(it.home, url) } ?: return signIn()
+        val before = ServerRoutes.routeFor(new.home)
+        ServerRoutes.save(appContext, new.home, new.away, new.full)
+        var worked = false
+        try {
+            return signIn().also { worked = it is Resource.Success<*> }
+        } finally {
+            if (!worked) ServerRoutes.save(appContext, new.home, before?.away, before?.full == true)
+        }
+    }
 
     /**
      * A backup chosen on the login screen, restored by the next sign-in that works for the backup's
@@ -56,7 +73,9 @@ class LoginViewModel @Inject constructor(
         password: String,
         nickname: String = "",
         epgUrl: String = "",
+        route: ServerRoutes.Route? = null,
     ): Boolean {
+        if (!isBusy) this.route = route
         val backup = pendingBackup?.takeIf { it.isFor(server, username) }
         return flow.start(server, username, password) { afterSignIn(nickname, epgUrl, backup) }
     }
