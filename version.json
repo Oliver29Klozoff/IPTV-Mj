@@ -1,7 +1,7 @@
 {
-  "versionCode": 723,
-  "versionName": "8.85",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.85/MKTV.apk",
-  "apkSha256": "abdc7e310adc6942cd8088f626b32d85b6fafc286b6f92a7dd00ccd2cf27ba4f",
-  "changelog": "Movie Channels: the Christmas channels and their tab are now at the bottom of the list. The other channels keep the same numbers all year."
+  "versionCode": 724,
+  "versionName": "8.86",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.86/MKTV.apk",
+  "apkSha256": "a1f8a289c80a2c2e0837d3c261a1c07eeb7466a58847c3ce1ddb4b6e10dae0f9",
+  "changelog": "Movie Channels now play from your whole Roost library, also when Roost isn't your main provider. It loads by itself after you open Movie Channels. You can turn this off in Settings, Roost."
 }
