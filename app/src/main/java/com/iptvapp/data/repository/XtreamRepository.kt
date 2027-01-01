@@ -553,7 +553,8 @@ class XtreamRepository @Inject constructor(
             // An empty answer while titles are stored is a hiccup, as in a whole refresh.
             if (keep.isNotEmpty() && whole && !short && !keepInGroup(server, movies, categoryId, keep)) return@withContext null
             if (keep.isNotEmpty()) titlesCame(server, movies)
-            groupsLoaded[key] = now
+            // Only a complete one needn't be asked for again soon.
+            if (whole && !short) groupsLoaded[key] = now
             null
         } catch (e: Exception) {
             com.iptvapp.util.rethrowIfCancelled(e)

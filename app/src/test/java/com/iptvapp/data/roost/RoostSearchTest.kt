@@ -164,10 +164,15 @@ class RoostSearchTest {
             main()
             ServerRoutes.save(context, home.address, away.address, full = false)
             repository.findOnRoost("beta")
-            home.front = null; home.stop(); ServerRoutes.networkChanged()
+            home.front = null; ServerRoutes.networkChanged()
             assertNull(repository.openGroup(-1, "vod", "10"))
             assertEquals(listOf("Alpha", "Beta", "Epsilon"), stored())
             assertEquals("found from outside too", listOf("Epsilon"), search.onRoost("epsi").hits.map { it.title })
+            // Back home soon after: the whole group is asked for.
+            home.front = FakeRoost.FRONT; ServerRoutes.networkChanged()
+            home.movies = mapOf("10" to listOf(FakeRoost.movie(1, "Alpha", "10"), FakeRoost.movie(2, "Beta", "10"), FakeRoost.movie(6, "Zeta", "10")))
+            repository.openGroup(-1, "vod", "10")
+            assertEquals(listOf("Alpha", "Beta", "Zeta"), stored())
         } finally { away.stop() }
     }
 
