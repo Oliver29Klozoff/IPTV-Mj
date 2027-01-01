@@ -443,13 +443,15 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         }
         clearFieldErrors()
         binding.tvFormError.visibility = View.GONE
-        if (!viewModel.isBusy) saveSharedRoute()
+        val route = routeForForm()
+        if (route != null && binding.etNickname.text.isNullOrBlank()) binding.etNickname.setText("Roost")
         val started = viewModel.login(
             server = binding.etServerUrl.text.toString(),
             username = binding.etUsername.text.toString(),
             password = binding.etPassword.text.toString(),
             nickname = binding.etNickname.text.toString(),
             epgUrl = binding.etEpgUrl.text.toString(),
+            route = route,
         )
         // The same mistakes twice give an equal Failed state, which the state flow doesn't send
         // again, so the messages cleared above would stay cleared. Show them from here.
@@ -659,12 +661,11 @@ class LoginActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.screensaver.Scr
         sharedRoute = if (login.away.isEmpty()) null else arrayOf(login.serverUrl, login.away, if (login.awayFull) "1" else "")
     }
 
-    /** Before signing in, which away from home only works there. Not when another server was typed since. */
-    private fun saveSharedRoute() {
-        val (home, away, full) = sharedRoute ?: return
-        if (!com.iptvapp.data.roost.ServerRoutes.sameServer(home, com.iptvapp.util.ServerAddress.clean(binding.etServerUrl.text.toString()))) return
-        com.iptvapp.data.roost.ServerRoutes.save(this, home, away, full == "1")
-        if (binding.etNickname.text.isNullOrBlank()) binding.etNickname.setText("Roost")
+    /** What to sign in with besides the form; not when another server was typed since. */
+    private fun routeForForm(): com.iptvapp.data.roost.ServerRoutes.Route? {
+        val (home, away, full) = sharedRoute ?: return null
+        if (!com.iptvapp.data.roost.ServerRoutes.sameServer(home, com.iptvapp.util.ServerAddress.clean(binding.etServerUrl.text.toString()))) return null
+        return com.iptvapp.data.roost.ServerRoutes.Route(home, away, full == "1")
     }
 
     /** Fills the form from an MKTV login code or link; false when it isn't one. */

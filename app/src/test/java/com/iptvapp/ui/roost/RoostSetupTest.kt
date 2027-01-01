@@ -110,9 +110,16 @@ class RoostSetupTest {
         val server = ConnectRoostActivity::class.java.getDeclaredField("phoneServer").apply { isAccessible = true }.get(a) as PhoneLoginServer
         fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
         val code = LoginShareCode.encode(home.address, "someone", "secret-word", away.address)
-        val found = String(server.respond("POST", server.path, "a=parse&js=1&t=" + enc(code)).body, Charsets.UTF_8)
+        val socket = com.iptvapp.util.LanFormServer::class.java.getDeclaredField("serverSocket").apply { isAccessible = true }.get(server) as java.net.ServerSocket
+        // As a phone does it: the login is only handed on once the phone has its answer.
+        fun send(body: String) = (java.net.URL("http://127.0.0.1:${socket.localPort}${server.path}").openConnection() as java.net.HttpURLConnection).run {
+            requestMethod = "POST"; doOutput = true; connectTimeout = 5_000; readTimeout = 5_000
+            outputStream.use { it.write(body.toByteArray()) }
+            inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        }
+        val found = send("a=parse&js=1&t=" + enc(code))
         assertTrue(found, "\"found\":true" in found)
-        server.respond("POST", server.path, "s=${enc(home.address)}&u=someone&p=secret-word")
+        send("js=1&s=${enc(home.address)}&u=someone&p=secret-word")
         r.until("closed by itself") { !dialog.isShowing }
         r.until("saved") { a.isFinishing }
         assertEquals(away.address, ServerRoutes.routeFor(home.address)?.away)
@@ -148,6 +155,24 @@ class RoostSetupTest {
         r.until("asked at the away address") { away.asked.any { "username=someone" in it } }
         assertEquals(away.address, ServerRoutes.routeFor(home.address)?.away)
         assertTrue("home got no login", home.asked.none { "username=" in it })
+    }
+
+    @Test fun aSignInThatFailsLeavesNoAwayAddressBehind() {
+        home.front = null; away.auth = 0
+        val (r, a) = loginScreen(LoginShareCode.encode("http://other.tv", "x", "y"))
+        (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", LoginShareCode.encode(home.address, "someone", "secret-word", away.address)))
+        LoginActivity::class.java.getDeclaredMethod("pasteFromClipboard").apply { isAccessible = true }.invoke(a)
+        a.findViewById<EditText>(R.id.etPassword).setText("")
+        a.findViewById<View>(R.id.btnLogin).performClick(); r.settle()
+        assertNull("an empty field", ServerRoutes.routeFor(home.address))
+        a.findViewById<EditText>(R.id.etPassword).setText("wrong")
+        a.findViewById<View>(R.id.btnLogin).performClick()
+        r.until("refused") { away.asked.any { "username=someone" in it } && ServerRoutes.routeFor(home.address) == null }
+        away.auth = 1; away.asked.clear()
+        a.findViewById<View>(R.id.btnLogin).performClick()
+        r.until("trying again still knows it") { away.asked.any { "username=someone" in it } }
+        r.settle()
+        assertEquals(away.address, ServerRoutes.routeFor(home.address)?.away)
     }
 
     @Test fun aLinkFromOutsideBringsNoHiddenAddress() {
