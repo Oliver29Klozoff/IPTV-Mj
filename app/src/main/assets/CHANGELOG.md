@@ -1,5 +1,10 @@
 # IPTV App - Changelog
 
+## v8.85
+
+- **Christmas channels are last in Movie Channels.** Christmas Classics and Christmas now come after every other channel, and the Christmas tab is the last tab. They still go away after January 6 and come back on November 1.
+- The other built-in channels keep the same numbers all year, whether the Christmas channels are there or not.
+
 ## v8.84
 
 - **See how a refresh is going.** Refresh channels and groups in the Roost tab now shows a bar and what it is doing: how many channels have come in so far, how many of them are saved, and then the movie and series groups.

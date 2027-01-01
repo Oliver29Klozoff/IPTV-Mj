@@ -206,11 +206,15 @@ class MovieChannelsTest {
         db.vodDao().upsertVod(listOf(movie(44, "40").copy(name = "The Christmas Chronicles [4K]", added = "9999999999")))
         val mc = channels()
         assertTrue(mc.channels(july).none { it.key == "g:christmas" })
-        // Elf is a classic, so Christmas Classics comes first and plays only it.
-        val (classics, christmas) = mc.channels(december).take(2)
+        // Elf is a classic, so Christmas Classics has it; the Christmas channels are last in the list.
+        val all = mc.channels(december)
+        val (classics, christmas) = all.takeLast(2)
         assertEquals(MovieGenres.CHRISTMAS_CLASSICS_KEY, classics.key)
         assertEquals("g:christmas", christmas.key)
-        assertEquals(listOf(1, 2), listOf(classics.number, christmas.number))
+        assertEquals(listOf(all.size - 1, all.size), listOf(classics.number, christmas.number))
+        // The others keep the numbers they have out of the season.
+        assertEquals(mc.channels(july).map { it.key to it.number }, all.dropLast(2).map { it.key to it.number })
+        assertEquals(MovieGenres.CHRISTMAS, MovieChannels.tabs(all).last().id)
         val ids = mc.lineup(christmas, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet()
         assertEquals(setOf(41, 42), ids)
         assertEquals(setOf(42), mc.lineup(classics, System.currentTimeMillis()).map { it.item.vodStreamId }.toSet())
@@ -234,7 +238,9 @@ class MovieChannelsTest {
             movie(62, "50").copy(name = "National Lampoon's Christmas Vacation"),
         ))
         val mc = channels()
-        val list = mc.channels(december)
+        val all = mc.channels(december)
+        // The Christmas channels are the last nine.
+        val list = all.takeLast(9)
         val now = System.currentTimeMillis()
         suspend fun films(n: Int) = mc.lineup(list[n], now).map { it.item.vodStreamId }.toSet()
         // The owner's layout: 1-4 Home Alone/Elf/Santa Clause/Vacation, 5-6 Gremlins/Die Hard/
@@ -242,7 +248,7 @@ class MovieChannelsTest {
         val k = MovieGenres.CHRISTMAS_CLASSICS_KEY
         assertEquals(listOf(k) + (2..8).map { "$k-$it" } + "g:christmas", list.take(9).map { it.key })
         assertEquals(listOf("Christmas Classics", "Christmas Classics 4", "Christmas Classics 8"), listOf(0, 3, 7).map { list[it].name })
-        assertEquals((1..9).toList(), list.take(9).map { it.number })
+        assertEquals((all.size - 8..all.size).toList(), list.map { it.number })
         (0..3).forEach { assertEquals(setOf(51, 52, 53, 61, 62), films(it)) }
         assertEquals(setOf(54, 57), films(4))
         assertEquals(setOf(54, 57), films(5))
