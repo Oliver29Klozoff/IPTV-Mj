@@ -127,7 +127,10 @@ class RoostTabTest {
         try {
             a.findViewById<View>(R.id.btnRoostRefresh).performClick()
             waitFor(a, "so far")
-            val read = Regex("([\\d,]+) so far").find(a.text(R.id.tvRoostResult))!!.groupValues[1].replace(",", "").toInt()
+            // The count climbs until the list stops half way; on a busy PC it is first seen earlier.
+            fun count() = Regex("([\\d,]+) so far").find(a.text(R.id.tvRoostResult))!!.groupValues[1].replace(",", "").toInt()
+            for (i in 0 until 500) { if (count() >= 2_000) break; settle(2) }
+            val read = count()
             assertTrue("about half has come in: $read", read in 2_000..4_000)
             assertTrue("nobody knows how many will come", bar.isShown && bar.isIndeterminate)
             assertFalse(a.findViewById<View>(R.id.btnRoostRefresh).isEnabled)
