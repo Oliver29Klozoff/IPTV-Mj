@@ -1,7 +1,7 @@
 {
-  "versionCode": 722,
-  "versionName": "8.84",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.84/MKTV.apk",
-  "apkSha256": "145ae9d92299554102dc9236491e02bcdfcccf0680e1fab60486e76cd55f2120",
-  "changelog": "Refresh channels and groups now shows how far it is: how many channels have come in, how many are saved, then the movie and series groups."
+  "versionCode": 723,
+  "versionName": "8.85",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.85/MKTV.apk",
+  "apkSha256": "abdc7e310adc6942cd8088f626b32d85b6fafc286b6f92a7dd00ccd2cf27ba4f",
+  "changelog": "Movie Channels: the Christmas channels and their tab are now at the bottom of the list. The other channels keep the same numbers all year."
 }
