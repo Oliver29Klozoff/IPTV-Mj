@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.86
+
+- **Movie Channels from Roost.** Movie Channels now play from all of Roost's movies and series, not only the groups you have opened. The groups load by themselves, one after another, once you open Movie Channels, and a line on the screen shows how far it is. After that they are brought up to date once a day.
+- It also works when Roost isn't your main provider. Your main provider's channels stay until Roost's are ready. To go back, turn off Movie Channels from Roost in Settings, Roost.
+- US ONLY still applies: only groups tagged US or English load while it is on.
+- A very large library is loaded up to 60,000 movies and 15,000 series. Genre groups come first.
+
 ## v8.85
 
 - **Christmas channels are last in Movie Channels.** Christmas Classics and Christmas now come after every other channel, and the Christmas tab is the last tab. They still go away after January 6 and come back on November 1.

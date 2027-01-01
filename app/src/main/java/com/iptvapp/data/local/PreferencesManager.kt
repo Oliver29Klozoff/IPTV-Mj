@@ -1271,9 +1271,25 @@ class PreferencesManager @Inject constructor(
             context.getSharedPreferences("roost_library", 0).edit().putBoolean("by_group", value).apply()
             groupOrderChanged.value++
         }
+    /** Settings, Roost: Movie Channels play from Roost when it is an extra provider. This device's own choice. */
+    var movieChannelsFromRoost: Boolean
+        get() = context.getSharedPreferences("roost_library", 0).getBoolean("movie_channels", true)
+        set(value) { context.getSharedPreferences("roost_library", 0).edit().putBoolean("movie_channels", value).apply() }
+
+    /** When Movie Channels last loaded each Roost group, by a key that holds no login. */
+    private val roostGroupTimes get() = context.getSharedPreferences("roost_library_groups", 0)
+    fun roostGroupLoadedAt(key: String): Long = roostGroupTimes.getLong(key, 0L)
+    fun setRoostGroupLoadedAt(key: String, at: Long) { roostGroupTimes.edit().putLong(key, at).apply() }
+    /** Forgets groups and logins that are gone. */
+    fun dropRoostGroupsBefore(at: Long, keep: Set<String>) {
+        val old = roostGroupTimes.all.filter { (k, v) -> k !in keep && (v as? Long ?: 0L) < at }.keys
+        if (old.isNotEmpty()) roostGroupTimes.edit().apply { old.forEach { remove(it) } }.apply()
+    }
+
     /** Whether this login's movies and series load one group at a time: the switch is on, and it is a Roost server. */
-    fun loadsByGroup(credentials: ServerCredentials): Boolean {
-        if (credentials.serverUrl.isBlank() || !roostByGroup) return false
+    fun loadsByGroup(credentials: ServerCredentials): Boolean = roostByGroup && isRoost(credentials)
+    fun isRoost(credentials: ServerCredentials): Boolean {
+        if (credentials.serverUrl.isBlank()) return false
         if (com.iptvapp.data.roost.ServerRoutes.routeFor(credentials.serverUrl) != null) return true
         val stored = context.getSharedPreferences("group_order", 0)
         return listOf("live", "vod", "series").any { stored.contains(launcherMissingKey(credentials, it) + ":from") }

@@ -85,6 +85,8 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
         binding.btnMovieChannelsUsOnly.setOnClickListener {
             movieChannels.usOnly = !movieChannels.usOnly
             showUsOnly()
+            // Roost's other groups load once they are wanted.
+            movieChannels.refreshExtrasIfNeeded()
             // Focus stays on the switch, so it can be flipped back straight away.
             load(focusRow = false)
         }
@@ -110,6 +112,12 @@ class MovieChannelsActivity : com.iptvapp.ui.MktvActivity() {
                 launch {
                     movieChannels.refreshed.collect { message ->
                         Toast.makeText(this@MovieChannelsActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+                launch {
+                    movieChannels.roostProgress.collect { at ->
+                        binding.tvMovieChannelsRoost.visibility = if (at == null) View.GONE else View.VISIBLE
+                        if (at != null) binding.tvMovieChannelsRoost.text = "Loading your Roost library: group ${minOf(at.first + 1, at.second)} of ${at.second}"
                     }
                 }
                 // A refresh finished (here or while the player was up): list the channels again.

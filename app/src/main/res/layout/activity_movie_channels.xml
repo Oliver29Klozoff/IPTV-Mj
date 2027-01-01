@@ -115,6 +115,18 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
+    <!-- While Roost's movie and series groups load in the background. -->
+    <TextView
+        android:id="@+id/tvMovieChannelsRoost"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/barlow"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="8dp"
+        android:textColor="@color/rack_text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"

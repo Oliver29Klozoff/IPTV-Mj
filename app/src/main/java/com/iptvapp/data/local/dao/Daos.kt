@@ -1148,6 +1148,10 @@ data class MergedChannelUserData(val serverIndex: Int, val streamId: Int, val is
 // refresh, favorites/folders reusing FavoriteFolderEntity), see MergedVodEntity kdoc.
 @Dao
 interface MergedVodDao {
+    // Movie Channels: an extra provider's holiday films and films of a decade.
+    @RawQuery
+    suspend fun getRaw(query: androidx.sqlite.db.SupportSQLiteQuery): List<MergedVodEntity>
+
     @Query("SELECT * FROM merged_vod WHERE isHidden = 0 ORDER BY serverIndex ASC, name ASC")
     fun getAllRaw(): Flow<List<MergedVodEntity>>
     fun getAll(): Flow<List<MergedVodEntity>> = getAllRaw().retryOnTornRead()
