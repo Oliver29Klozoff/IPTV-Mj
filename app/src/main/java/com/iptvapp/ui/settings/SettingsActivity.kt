@@ -226,6 +226,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             + "One group at a time: Roost can list over a million titles. On, a group's titles load when you "
             + "open it, and search asks Roost for the rest if it's new enough. Off, everything is "
             + "downloaded.\n\n"
+            + "Movie Channels from Roost: when Roost isn't your main provider, Movie Channels can still play "
+            + "from its whole library. Turn it off to go back to your main provider.\n\n"
             + "Headings: turn on provider names in Roost to see them here instead of Provider 1, Provider 2. "
             + "After a change in Roost, refresh.\n\n"
             + "Move favorites: moves your favorite channels to Roost with their folders and order. You can "
@@ -319,6 +321,7 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
             e("Verified-group backup (Smart Channels)", R.id.rowSmartBackup, "Automatic Backup"),
             // Roost
             e("Load Roost movies and series one group at a time", R.id.cbRoostByGroup, "Whole library"),
+            e("Movie Channels from Roost", R.id.cbRoostMovieChannels, "Roost Movie Channels", "Roost library"),
             e("Headings for Roost's providers", R.id.cbRoostHeadings),
             e("Share Roost with another device", R.id.rowRoostShare, "Roost QR code", "Copy Roost login", "Set up Roost on another device"),
             e("Check Roost connection", R.id.btnRoostCheck),
@@ -3576,6 +3579,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.rowRoostMoveFavorites.setOnClickListener { startActivity(com.iptvapp.ui.favorites.MoveFavoritesActivity.intent(this)) }
         binding.cbRoostByGroup.isChecked = prefs.roostByGroup
         binding.cbRoostByGroup.setOnCheckedChangeListener { _, on -> prefs.roostByGroup = on }
+        binding.cbRoostMovieChannels.isChecked = prefs.movieChannelsFromRoost
+        binding.cbRoostMovieChannels.setOnCheckedChangeListener { _, on -> prefs.movieChannelsFromRoost = on }
         hideWhileEmpty(binding.tvRoostResult)
         hideWhileEmpty(binding.tvRoostNow)
         binding.rowRoostFeatures.setOnClickListener {
@@ -3695,6 +3700,8 @@ class SettingsActivity : com.iptvapp.ui.MktvActivity() {
         binding.tvRoostAway.text = if (roost?.away.isNullOrBlank()) "Away: no second address saved" else "Away: ${roost?.away}"
         val here = if (roost == null) View.GONE else View.VISIBLE
         listOf(binding.tvRoostAway, binding.btnRoostCheck, binding.btnRoostRefresh, binding.rowRoostShare, binding.rowRoostMoveFavorites.parent.parent as View).forEach { it.visibility = here }
+        // As the main provider it is what they play from already.
+        binding.rowRoostMovieChannels.visibility = if (roost != null && roost.index >= 0) View.VISIBLE else View.GONE
         binding.btnConnectRoost.text = if (roost == null) "Connect to Roost" else "Change addresses or login"
     }
 

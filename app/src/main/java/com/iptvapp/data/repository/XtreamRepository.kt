@@ -513,7 +513,7 @@ class XtreamRepository @Inject constructor(
      * any other. What is stored is shown meanwhile, and stays when the server doesn't answer. Returns what to
      * tell the viewer when the group couldn't be loaded and nothing of it is stored; null otherwise.
      */
-    suspend fun openGroup(serverIndex: Int, kind: String, categoryId: String): String? = withContext(Dispatchers.Default) {
+    suspend fun openGroup(serverIndex: Int, kind: String, categoryId: String, failed: (Exception) -> Unit = {}): String? = withContext(Dispatchers.Default) {
         val server = allConfiguredServers().firstOrNull { it.serverIndex == serverIndex } ?: return@withContext null
         if (server.type == "m3u" || !prefs.loadsByGroup(server.login())) return@withContext null
         val movies = kind == "vod"
@@ -561,6 +561,7 @@ class XtreamRepository @Inject constructor(
             com.iptvapp.util.rethrowIfCancelled(e)
             // Never the address: it holds the login.
             android.util.Log.w("RoostGroup", "$kind group didn't load: ${e.javaClass.simpleName}")
+            failed(e)
             when {
                 stored > 0 -> null
                 added > 0 -> { titlesCame(server, movies); "Only part of this group loaded. Open it again for the rest." }
@@ -1485,12 +1486,14 @@ class XtreamRepository @Inject constructor(
     }
 
     // Movie Channels: one category's movies or series as a channel plays them (Kids-safe applies).
-    suspend fun movieChannelMovies(categoryId: String): List<VodEntity> =
-        db.vodDao().getVodByCategory(categoryId).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
+    suspend fun movieChannelMovies(categoryId: String, server: Int = -1): List<VodEntity> =
+        if (server >= 0) movieChannelMergedMovies(server, categoryId).map(::asMainRow)
+        else db.vodDao().getVodByCategory(categoryId).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
 
     /** Movies in [categoryIds] that may be holiday films (the Christmas channel narrows them further). */
-    suspend fun movieChannelHolidayCandidates(categoryIds: List<String>): List<VodEntity> {
+    suspend fun movieChannelHolidayCandidates(categoryIds: List<String>, server: Int = -1): List<VodEntity> {
         val words = com.iptvapp.data.moviechannels.MovieGenres.HOLIDAY_SEARCH_WORDS
+        if (server >= 0) return mergedMovieRows(server, categoryIds, "(" + words.joinToString(" OR ") { "name LIKE ?" } + ") ORDER BY added DESC, name ASC", words.map { "%$it%" })
         val rows = categoryIds.chunked(500).flatMap { ids ->
             val sql = "SELECT * FROM vod_streams WHERE categoryId IN (" + ids.joinToString(",") { "?" } + ") AND (" +
                 words.joinToString(" OR ") { "name LIKE ?" } + ") ORDER BY added DESC, name ASC"
@@ -1500,8 +1503,122 @@ class XtreamRepository @Inject constructor(
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
     }
 
-    suspend fun movieChannelSeries(categoryId: String): List<SeriesEntity> =
-        db.seriesDao().getSeriesByCategory(categoryId).kidsSafeIn("series", { it.name }, { it.categoryId }).first()
+    suspend fun movieChannelSeries(categoryId: String, server: Int = -1): List<SeriesEntity> =
+        if (server >= 0) {
+            if (server !in enabledExtraIndexes()) emptyList()
+            else db.mergedSeriesDao().getByServerAndCategory(server, categoryId).kidsSafe({ it.name }, { it.categoryName }).first().map {
+                SeriesEntity(seriesId = it.seriesId, name = it.name, cover = it.cover, plot = it.plot, genre = it.genre, rating = it.rating, categoryId = it.categoryId)
+            }
+        } else db.seriesDao().getSeriesByCategory(categoryId).kidsSafeIn("series", { it.name }, { it.categoryId }).first()
+
+    // ── Movie Channels from Roost ──
+
+    /** An extra provider's movie as the row Movie Channels works with. Its id is that provider's own. */
+    private fun asMainRow(m: MergedVodEntity) = VodEntity(
+        streamId = m.streamId, name = m.name, streamIcon = m.streamIcon, categoryId = m.categoryId, rating = m.rating,
+        containerExtension = m.containerExtension, added = m.added,
+    )
+
+    /** One extra provider's movies in [categoryIds] that meet [where] (which may end in an order and a limit). */
+    private suspend fun mergedMovieRows(server: Int, categoryIds: Collection<String>, where: String, args: List<Any>): List<VodEntity> {
+        if (categoryIds.isEmpty() || server !in enabledExtraIndexes()) return emptyList()
+        val sql = "SELECT * FROM merged_vod WHERE serverIndex = ? AND isHidden = 0 AND instr(?, char(31) || categoryId || char(31)) > 0 AND " + where
+        val rows = db.mergedVodDao().getRaw(androidx.sqlite.db.SimpleSQLiteQuery(sql, (listOf<Any>(server, sqlSet(categoryIds)) + args).toTypedArray()))
+        return kotlinx.coroutines.flow.flowOf(rows).kidsSafe({ it.name }, { it.categoryName }).first().map(::asMainRow)
+    }
+
+    /** The Roost Movie Channels can play from: [index] -1 when it is the main provider. [key]: a hash of its login. [on]: not switched off in Settings. */
+    data class MovieChannelRoost(val index: Int, val key: String, val byGroup: Boolean, val on: Boolean)
+
+    suspend fun movieChannelRoost(): MovieChannelRoost? = withContext(Dispatchers.IO) { roostForMovieChannels()?.let { (_, r) -> r } }
+
+    private suspend fun roostForMovieChannels(): Pair<ConfiguredServer, MovieChannelRoost>? =
+        allConfiguredServers().filter { it.type != "m3u" && prefs.isRoost(it.login()) }.minByOrNull { it.serverIndex }?.let {
+            it to MovieChannelRoost(it.serverIndex, com.iptvapp.data.moviechannels.CustomChannelStore.hash("${it.serverUrl}\u0000${it.username}"), prefs.loadsByGroup(it.login()),
+                on = it.serverIndex < 0 || prefs.movieChannelsFromRoost)
+        }
+
+    /** An extra provider's movie ("vod") or series groups with anything stored, in its own order. Kids-safe hides adult ones. */
+    suspend fun movieChannelGroups(server: Int, kind: String): List<CategoryEntity> = withContext(Dispatchers.IO) {
+        val login = allConfiguredServers().firstOrNull { it.serverIndex == server && server >= 0 }?.login() ?: return@withContext emptyList()
+        val stored = if (kind == "vod") db.mergedVodDao().getCategorySummaries(server).first().map { it.categoryId to it.categoryName }
+            else db.mergedSeriesDao().getCategorySummaries(server).first().map { it.categoryId to it.categoryName }
+        val names = prefs.groupNames(login, kind)
+        val order = names.keys.withIndex().associate { (i, id) -> id to i }
+        val kids = prefs.kidsSafeMode.first()
+        stored.mapNotNull { (id, name) -> id?.let { CategoryEntity(it, names[it]?.ifBlank { null } ?: name?.ifBlank { null } ?: "Category $it", 0, kind) } }
+            .distinctBy { it.categoryId }
+            // A group Roost no longer lists has nothing that plays.
+            .filter { names.isEmpty() || it.categoryId in names }
+            .filterNot { kids && com.iptvapp.util.KidsFilter.isAdult(it.categoryName) }
+            .sortedBy { order[it.categoryId] ?: Int.MAX_VALUE }
+    }
+
+    /** What loading Roost's groups did. [finished]: every group was asked for, as far as this device has room. */
+    data class RoostLibraryLoad(val loaded: Int, val finished: Boolean)
+
+    private val roostLibraryMutex = Mutex()
+
+    /**
+     * Loads the groups Movie Channels are made of from a Roost that loads by group, one after another: those
+     * never loaded, a day old, or all of them ([force]). [englishOnly]: only groups tagged US or English. Genre groups
+     * come first. Stops when Roost doesn't answer, or when this device holds as much as it should; what was loaded stays.
+     * Null when there is nothing to do here (no such Roost, or away from home, where its lists are short).
+     */
+    suspend fun loadRoostLibrary(englishOnly: Boolean, force: Boolean = false, progress: suspend (done: Int, of: Int) -> Unit = { _, _ -> }): RoostLibraryLoad? = roostLibraryMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val (server, roost) = roostForMovieChannels() ?: return@withContext null
+            if (!roost.byGroup || com.iptvapp.data.roost.ServerRoutes.listsAreShort(server.serverUrl)) return@withContext null
+            val kids = prefs.kidsSafeMode.first()
+            suspend fun groups(kind: String): List<Pair<String, String>> {
+                val names = if (roost.index >= 0) prefs.groupNames(server.login(), kind).toList()
+                    else db.categoryDao().getCategoriesByType(kind).first().map { it.categoryId to it.categoryName }
+                val titles = prefs.groupTitles(server.login(), kind)
+                return names.filter { (id, name) ->
+                    titles[id] != 0 && (!englishOnly || com.iptvapp.util.CategoryLanguage.isEnglish(name)) && !(kids && com.iptvapp.util.KidsFilter.isAdult(name))
+                }.sortedBy { (_, name) ->
+                    val g = com.iptvapp.data.moviechannels.MovieGenres
+                    (if (g.ALL.any { it.category.containsMatchIn(name) }) 0 else 2) + (if (g.is4k(name)) 1 else 0)
+                }
+            }
+            val all = groups("vod").map { Triple("vod", it.first, it.second) } + groups("series").map { Triple("series", it.first, it.second) }
+            if (all.isEmpty()) return@withContext RoostLibraryLoad(0, finished = false)
+            fun key(kind: String, id: String) = "${roost.key}|$kind|$id"
+            val room = hashMapOf("vod" to ROOST_MOVIES_KEPT, "series" to ROOST_SERIES_KEPT)
+            var loaded = 0; var missed = 0; var failedInARow = 0
+            for ((i, group) in all.withIndex()) {
+                val (kind, id) = group
+                if (!stillThere(server)) return@withContext RoostLibraryLoad(loaded, finished = false)
+                suspend fun stored() = when {
+                    roost.index < 0 -> if (kind == "vod") db.vodDao().countInCategory(id) else db.seriesDao().countInCategory(id)
+                    kind == "vod" -> db.mergedVodDao().countInCategory(roost.index, id)
+                    else -> db.mergedSeriesDao().countInCategory(roost.index, id)
+                }
+                progress(i, all.size)
+                val left = room.getValue(kind)
+                val now = System.currentTimeMillis()
+                val fresh = !force && now - prefs.roostGroupLoadedAt(key(kind, id)) in 0 until ROOST_GROUP_DAY_MS && stored() > 0
+                // One known to be more than there is room for is left to be opened by hand.
+                if (!fresh && left > 0 && (prefs.groupTitles(server.login(), kind)[id] ?: 0) <= left) {
+                    var problem: Exception? = null
+                    openGroup(roost.index, kind, id) { problem = it }
+                    if (problem == null || problem is com.iptvapp.data.api.CatalogTooBig) {
+                        prefs.setRoostGroupLoadedAt(key(kind, id), now)
+                        failedInARow = 0
+                        if (problem == null) loaded++
+                    } else {
+                        missed++
+                        if (++failedInARow >= 3) return@withContext RoostLibraryLoad(loaded, finished = false)
+                    }
+                }
+                room[kind] = left - stored()
+            }
+            prefs.dropRoostGroupsBefore(System.currentTimeMillis() - 30 * ROOST_GROUP_DAY_MS, all.mapTo(HashSet()) { key(it.first, it.second) })
+            progress(all.size, all.size)
+            // One group that never answers doesn't hold the others back.
+            RoostLibraryLoad(loaded, finished = missed * 10 <= all.size)
+        }
+    }
 
     /** Movie and series categories that have anything in them. */
     suspend fun movieChannelFilledCategories(): Pair<Set<String>, Set<String>> =
@@ -1571,12 +1688,14 @@ class XtreamRepository @Inject constructor(
     }
 
     /** Movies in [categoryIds] whose title states a year of [decade] ("Heat (1995)"), at most [limit]. */
-    suspend fun movieChannelMoviesOfDecade(decade: Int, categoryIds: Collection<String>, limit: Int): List<VodEntity> {
+    suspend fun movieChannelMoviesOfDecade(decade: Int, categoryIds: Collection<String>, limit: Int, server: Int = -1): List<VodEntity> {
         if (categoryIds.isEmpty()) return emptyList()
         val p = (decade / 10).toString()
         // Any title holding a year of the decade: brackets with spaces, any dash, "- 1995 4K". The
         // title's year is then read properly (MovieFacts.yearFromTitle), so a stray number is dropped.
         val any = "%${p}_%"
+        // Kept in the same fixed, scattered order as the main provider's, so a cap doesn't favor A to M.
+        if (server >= 0) return mergedMovieRows(server, categoryIds, "name LIKE ? ORDER BY (streamId * 1103515245 + 12345) % 2147483648 LIMIT ?", listOf(any, limit))
         val rows = db.vodDao().getVodNamedWithYear(any, any, any, sqlSet(categoryIds), limit)
         return kotlinx.coroutines.flow.flowOf(rows).kidsSafeIn("vod", { it.name }, { it.categoryId }).first()
     }
@@ -4698,6 +4817,10 @@ class XtreamRepository @Inject constructor(
         private const val FIND_LIMIT = 50
         private const val PART = 500
         private const val GROUP_FRESH_MS = 30 * 60 * 1000L
+        /** How much of a Roost library Movie Channels load by themselves: a TV box keeps and reads it. */
+        private const val ROOST_MOVIES_KEPT = 60_000
+        private const val ROOST_SERIES_KEPT = 15_000
+        private const val ROOST_GROUP_DAY_MS = 24 * 3600_000L
 
         /** Whether the extra providers' movies and series should download now. */
         fun extraCatalogDue(now: Long, lastSuccess: Long, lastAttempt: Long, missing: Boolean): Boolean {
