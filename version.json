@@ -1,7 +1,7 @@
 {
-  "versionCode": 724,
-  "versionName": "8.86",
-  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.86/MKTV.apk",
-  "apkSha256": "a1f8a289c80a2c2e0837d3c261a1c07eeb7466a58847c3ce1ddb4b6e10dae0f9",
-  "changelog": "Movie Channels now play from your whole Roost library, also when Roost isn't your main provider. It loads by itself after you open Movie Channels. You can turn this off in Settings, Roost."
+  "versionCode": 725,
+  "versionName": "8.87",
+  "apkUrl": "https://github.com/Oliver29Klozoff/IPTV-Mj/releases/download/v8.87/MKTV.apk",
+  "apkSha256": "033b3fa8cb534083e5f7bfd5664e2471904a967cf74d8fe5b3b899262c43ad9e",
+  "changelog": "Roost: groups tagged [EN] now count as English, and the same group from two providers loads once, so more different movies fit. Movies and Series now say that only loaded groups are listed, with Choose a group beside it."
 }
