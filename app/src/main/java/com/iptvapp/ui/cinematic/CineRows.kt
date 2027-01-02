@@ -85,8 +85,8 @@ class CineRows(
         submitList(listOf<Item>(Item.Top(home.hero)) + home.rows.map { Item.Line(it) }) { done() }
 
     /** Movies or Series on a phone: the title on top, ways in, then its rows. */
-    fun submitLibrary(hero: CineHomeModel.Hero, chips: List<Chip>, rows: List<HomeRow>, done: () -> Unit = {}) =
-        submitList(listOf<Item>(Item.Top(hero), Item.Chips(chips)) + rows.map { Item.Line(CineHomeModel.Row(it)) }) { done() }
+    fun submitLibrary(hero: CineHomeModel.Hero, chips: List<Chip>, rows: List<HomeRow>, note: String? = null, done: () -> Unit = {}) =
+        submitList(listOf<Item>(Item.Top(hero), Item.Chips(chips)) + listOfNotNull(note?.let { Item.Note(it) }) + rows.map { Item.Line(CineHomeModel.Row(it)) }) { done() }
 
     /** New colours, sizes or screen width: every card is made again. */
     fun redraw() {
@@ -109,12 +109,14 @@ class CineRows(
     sealed class Item {
         data class Top(val hero: CineHomeModel.Hero) : Item()
         data class Chips(val chips: List<Chip>) : Item()
+        /** Why there isn't more here; a tap opens the list of categories. */
+        data class Note(val text: String) : Item()
         data class Line(val row: CineHomeModel.Row) : Item()
     }
 
     private object ItemDiff : DiffUtil.ItemCallback<Item>() {
         override fun areItemsTheSame(a: Item, b: Item) =
-            if (a is Item.Line && b is Item.Line) a.row.row.id == b.row.row.id else a is Item.Top && b is Item.Top || a is Item.Chips && b is Item.Chips
+            if (a is Item.Line && b is Item.Line) a.row.row.id == b.row.row.id else a is Item.Top && b is Item.Top || a is Item.Chips && b is Item.Chips || a is Item.Note && b is Item.Note
         override fun areContentsTheSame(a: Item, b: Item) = a == b
     }
 
@@ -124,6 +126,7 @@ class CineRows(
     }
 
     private class HeroHolder(val h: ItemCineHeroBinding) : RecyclerView.ViewHolder(h.root)
+    private class NoteHolder(val text: android.widget.TextView) : RecyclerView.ViewHolder(text)
     private class ChipsHolder(val scroll: android.widget.HorizontalScrollView, val line: android.widget.LinearLayout) : RecyclerView.ViewHolder(scroll)
 
     private inner class RowHolder(val r: ItemCineRowBinding) : RecyclerView.ViewHolder(r.root) {
@@ -137,7 +140,7 @@ class CineRows(
         }
     }
 
-    override fun getItemViewType(position: Int) = when (getItem(position)) { is Item.Top -> TOP; is Item.Chips -> CHIPS; else -> LINE }
+    override fun getItemViewType(position: Int) = when (getItem(position)) { is Item.Top -> TOP; is Item.Chips -> CHIPS; is Item.Note -> NOTE; else -> LINE }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
@@ -152,6 +155,18 @@ class CineRows(
                     addView(line)
                 }, line)
             }
+            NOTE -> NoteHolder(android.widget.TextView(parent.context).apply {
+                val side = ctx.resources.getDimensionPixelSize(R.dimen.cine_home_side)
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setPadding(side, side / 2, side, side / 2)
+                textSize = 14f
+                minHeight = (48 * ctx.resources.displayMetrics.density).toInt()
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                typeface = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.barlow_medium)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { host.chip(CinePhoneLibrary.ALL) }
+            })
             else -> RowHolder(ItemCineRowBinding.inflate(inflater, parent, false))
         }
     }
@@ -161,6 +176,7 @@ class CineRows(
         when (val item = getItem(position)) {
             is Item.Top -> bindHero(s, (holder as HeroHolder).h, item.hero)
             is Item.Chips -> bindChips(s, (holder as ChipsHolder).line, item.chips)
+            is Item.Note -> (holder as NoteHolder).text.apply { text = item.text; setTextColor(s.textSoft) }
             is Item.Line -> bindRow(s, holder as RowHolder, item.row)
         }
     }
@@ -437,5 +453,5 @@ class CineRows(
         }
     }
 
-    private companion object { const val TOP = 0; const val LINE = 1; const val CHIPS = 2 }
+    private companion object { const val TOP = 0; const val LINE = 1; const val CHIPS = 2; const val NOTE = 3 }
 }

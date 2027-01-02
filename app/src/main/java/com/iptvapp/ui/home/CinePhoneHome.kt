@@ -124,7 +124,7 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         override fun cardMenu(card: HomeCard) = host.cardMenu(card)
         override fun showing(kind: CinePhoneLibrary.Kind, title: String?) { titles(); layTop() }
         override fun empty(kind: CinePhoneLibrary.Kind, none: Boolean) = say(
-            if (!none) null else if (library.isOpen) R.string.cp_empty_category else if (kind == CinePhoneLibrary.Kind.MOVIES) R.string.cp_empty_movies else R.string.cp_empty_series)
+            if (!none) null else if (library.isOpen) R.string.cp_empty_category else if (library.byGroup(kind)) R.string.cp_empty_groups else if (kind == CinePhoneLibrary.Kind.MOVIES) R.string.cp_empty_movies else R.string.cp_empty_series)
     }).also { it.state = state.library }
 
     // ── Places ──
@@ -573,6 +573,8 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         val v = b.tvCineEmpty!!
         v.visibility = if (text == null) View.GONE else View.VISIBLE
         if (text != null) v.setText(text)
+        // Nothing of a server that loads by group yet: here one is chosen.
+        if (text == R.string.cp_empty_groups) v.setOnClickListener { chipPicked(CinePhoneLibrary.ALL) } else { v.setOnClickListener(null); v.isClickable = false }
     }
 
     // Last: everything above has to be there first.
