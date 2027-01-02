@@ -1574,12 +1574,13 @@ class XtreamRepository @Inject constructor(
                 val names = if (roost.index >= 0) prefs.groupNames(server.login(), kind).toList()
                     else db.categoryDao().getCategoriesByType(kind).first().map { it.categoryId to it.categoryName }
                 val titles = prefs.groupTitles(server.login(), kind)
-                return names.filter { (id, name) ->
+                val wanted = names.filter { (id, name) ->
                     titles[id] != 0 && (!englishOnly || com.iptvapp.util.CategoryLanguage.isEnglish(name)) && !(kids && com.iptvapp.util.KidsFilter.isAdult(name))
                 }.sortedBy { (_, name) ->
                     val g = com.iptvapp.data.moviechannels.MovieGenres
                     (if (g.ALL.any { it.category.containsMatchIn(name) }) 0 else 2) + (if (g.is4k(name)) 1 else 0)
                 }
+                return withoutCopies(wanted, prefs.groupProviders(server.login(), kind).mapValues { it.value.source }, titles)
             }
             val all = groups("vod").map { Triple("vod", it.first, it.second) } + groups("series").map { Triple("series", it.first, it.second) }
             if (all.isEmpty()) return@withContext RoostLibraryLoad(0, finished = false)
@@ -4823,6 +4824,23 @@ class XtreamRepository @Inject constructor(
         private const val ROOST_MOVIES_KEPT = 60_000
         private const val ROOST_SERIES_KEPT = 15_000
         private const val ROOST_GROUP_DAY_MS = 24 * 3600_000L
+
+        /**
+         * [groups] (id to name) without those another of Roost's providers already has earlier in the list: the same name
+         * and, within a twentieth, as many titles. Two logins at one company list the same films twice.
+         * A group whose provider or count Roost doesn't tell stays.
+         */
+        internal fun withoutCopies(groups: List<Pair<String, String>>, source: Map<String, String>, titles: Map<String, Int>): List<Pair<String, String>> {
+            val kept = HashMap<String, MutableList<String>>()
+            return groups.filter { (id, name) ->
+                val from = source[id]?.ifEmpty { null }; val count = titles[id]
+                if (from == null || count == null) return@filter true
+                val same = kept.getOrPut(name.trim().uppercase().replace(Regex("\\s+"), " ")) { ArrayList() }
+                val copy = same.any { other -> source[other] != from && kotlin.math.abs(titles.getValue(other) - count) * 20 <= maxOf(titles.getValue(other), count) }
+                if (!copy) same += id
+                !copy
+            }
+        }
 
         /** Whether the extra providers' movies and series should download now. */
         fun extraCatalogDue(now: Long, lastSuccess: Long, lastAttempt: Long, missing: Boolean): Boolean {

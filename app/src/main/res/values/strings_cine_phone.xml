@@ -72,6 +72,7 @@
     <string name="cp_empty_series">No series yet.\n\nIf your provider has them, refresh your channels in More.</string>
     <string name="cp_empty_guide">No guide yet. Tap refresh to download it.</string>
     <string name="cp_empty_providers">Nothing from another provider yet.\n\nAdd one in Settings, under Channels &amp; Guide.</string>
+    <string name="cp_empty_groups">Nothing loaded yet.\n\nThese load one group at a time. Tap here to choose a group.</string>
     <string name="cp_empty_category">Nothing in this one.</string>
     <string name="cp_loading">Loading…</string>
     <string name="cp_provider_line">%1$s  ·  %2$s channels  ·  Guide updated %3$s</string>

@@ -2,7 +2,7 @@ package com.iptvapp.util
 
 /** The "English Movies & Series Only" setting's test of a provider category name. */
 object CategoryLanguage {
-    private val separators = Regex("[|\\-\\s:]+")
+    private val separators = Regex("[|\\-\\s:\\[\\](){}]+")
 
     fun isEnglish(name: String?): Boolean {
         if (name.isNullOrBlank()) return false

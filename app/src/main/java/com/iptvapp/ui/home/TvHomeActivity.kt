@@ -4590,7 +4590,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
         container.addView(allChip)
         if (noSpecialFilter) activeChip = allChip
+        binding.tvMoviesGroupsNote.visibility = if (byGroup && noSpecialFilter) View.VISIBLE else View.GONE
         if (byGroup) {
+            binding.tvMoviesGroupsNote.text = LibraryGroups.note(movies = true)
             // Roost's movies load by group: here one is chosen.
             val open = LibraryGroups.idOf(activeMoviesFsGenre) != null
             val groupsChip = buildTvGenreChip(LibraryGroups.chipLabel(activeMoviesFsGenre, cats), open) {
@@ -4818,7 +4820,9 @@ class TvHomeActivity : com.iptvapp.ui.MktvActivity(), com.iptvapp.remote.RemoteC
         }
         container.addView(allChip)
         if (noSpecialFilter) activeChip = allChip
+        binding.tvSeriesGroupsNote.visibility = if (groups.isNotEmpty() && noSpecialFilter) View.VISIBLE else View.GONE
         if (groups.isNotEmpty()) {
+            binding.tvSeriesGroupsNote.text = LibraryGroups.note(movies = false)
             val open = LibraryGroups.idOf(activeSeriesFsGenre) != null
             val groupsChip = buildTvGenreChip(LibraryGroups.chipLabel(activeSeriesFsGenre, groups), open) {
                 LibraryGroups.pick(this, prefs, "series", groups, viewModel.groupHeadings.value, activeSeriesFsGenre, viewModel.groupTitles.value["series"].orEmpty()) { genre ->

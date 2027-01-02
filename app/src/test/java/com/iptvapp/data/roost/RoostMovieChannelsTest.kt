@@ -102,6 +102,22 @@ class RoostMovieChannelsTest {
         assertEquals("switched off in Settings", listOf("g:comedy", "v:10"), mc.channels(july).map { it.key })
     }
 
+    @Test fun englishInBracketsCounts() {
+        fun en(s: String) = com.iptvapp.util.CategoryLanguage.isEnglish(s)
+        listOf("[EN] DOCUMENTARY", "VOD - NEW ADDED [EN]", "Action (US)", "US| ACTION", "EN - Drama").forEach { assertTrue(it, en(it)) }
+        listOf("VOD - COMEDIE [FR]", "[MULTI-LANG] TOP 2026 MOVIES", "MUSIC", "Entertainment").forEach { assertFalse(it, en(it)) }
+    }
+
+    @Test fun anotherProvidersCopyOfAGroupIsLeftOut() {
+        val from = mapOf("1" to "a", "2" to "b", "3" to "b", "4" to "a", "5" to "c", "6" to "")
+        fun left(titles: Map<String, Int>, vararg g: Pair<String, String>) = XtreamRepository.withoutCopies(g.toList(), from, titles).map { it.first }
+        val n = mapOf("1" to 1000, "2" to 1040, "3" to 2000, "4" to 1000, "6" to 1000)
+        assertEquals("the same name and nearly as many", listOf("1", "3"), left(n, "1" to "US| ACTION", "2" to "US|  Action ", "3" to "US| ACTION"))
+        assertEquals("one provider's two groups of a name both stay", listOf("1", "4"), left(n, "1" to "US| ACTION", "4" to "US| ACTION"))
+        assertEquals("an unnamed provider's stay", listOf("1", "6"), left(n, "1" to "US| ACTION", "6" to "US| ACTION"))
+        assertEquals("unknown counts stay", listOf("1", "5"), left(n, "1" to "US| ACTION", "5" to "US| ACTION"))
+    }
+
     @Test fun aGroupIsLoadedOnceADayUnlessAsked() = runBlocking {
         beside()
         assertEquals(3, repository.loadRoostLibrary(englishOnly = true)!!.loaded)

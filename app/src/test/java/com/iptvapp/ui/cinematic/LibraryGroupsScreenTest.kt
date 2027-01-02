@@ -74,11 +74,15 @@ class LibraryGroupsScreenTest {
             listOf(R.id.btnTvSeries, R.id.tvGenreChipContainerFsSeries, "Series", "series"))) {
             a.findViewById<View>(button as Int).performClick(); settle(40)
             val chips = a.findViewById<ViewGroup>(row as Int)
-            chip(chips, "Groups")!!.apply { requestFocus(); performClick() }
+            val note = a.findViewById<TextView>(if (new == "vod") R.id.tvMoviesGroupsNote else R.id.tvSeriesGroupsNote)
+            assertTrue("says why there isn't more", note.isShown && "Choose a group" in note.text)
+            shoot(a, "groups-note-$new")
+            chip(chips, "Choose a group")!!.apply { requestFocus(); performClick() }
             settle(20)
             shootDialog("groups-$new")
             assertTrue("the remote is on the list", generateSequence(sheet().findFocus()) { it.parent as? View }.any { it is RecyclerView })
             pick(group as String); settle(40)
+            assertTrue("not over one group", !note.isShown)
             assertNotNull("the chip says which is open", chip(chips, group))
             assertTrue(chip(chips, group)!!.isSelected)
             shoot(a, "group-open-$new")
@@ -92,17 +96,42 @@ class LibraryGroupsScreenTest {
     @Test fun anotherProviderHasNoGroupsChip() = on(InterfaceMode.CLASSIC, roost = false) {
         val a = open(TvHomeActivity::class.java); settle(40)
         a.findViewById<View>(R.id.btnTvMovies).performClick(); settle(40)
-        assertNull(chip(a.findViewById(R.id.tvGenreChipContainerFs), "Groups"))
+        assertNull(chip(a.findViewById(R.id.tvGenreChipContainerFs), "Choose a group"))
+        assertTrue(!a.findViewById<View>(R.id.tvMoviesGroupsNote).isShown)
     }
 
     @Test @Config(qualifiers = "w411dp-h914dp-port-xxhdpi") fun onAPhoneSeriesOpenAGroup() = phoneSeries("phone")
     @Test @Config(qualifiers = "w914dp-h411dp-land-xxhdpi") fun onAPhoneOnItsSideToo() = phoneSeries("phone-land")
 
+    @Test @Config(qualifiers = "w411dp-h914dp-port-xxhdpi") fun aCinematicPhoneSaysWhyThereIsNotMore() = on(InterfaceMode.CINEMATIC, touch = true) {
+        val a = open(HomeActivity::class.java); settle(50)
+        a.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabLayout).getTabAt(HomeActivity.TAB_MOVIES)?.select(); settle(50)
+        val list = a.findViewById<RecyclerView>(R.id.rvChannels)
+        list.scrollToPosition(2); settle(20)
+        val note = texts(list).first { it.text.startsWith("Only movies from groups") }
+        shoot(a, "groups-note-phone")
+        note.performClick(); settle(20)
+        pick("US| Comedy"); settle(40)
+        assertTrue(asked.any { it.startsWith("get_vod_streams") && "category_id=v2" in it })
+
+        // Nothing loaded at all: the way in is still there.
+        a.onBackPressedDispatcher.onBackPressed(); settle(20)
+        runBlocking { app.db.openHelper.writableDatabase.execSQL("DELETE FROM vod_streams"); app.db.invalidationTracker.refreshVersionsAsync() }; settle(50)
+        val empty = a.findViewById<TextView>(R.id.tvCineEmpty)
+        assertTrue(empty.isShown && "choose a group" in empty.text)
+        fun y(v: View) = IntArray(2).also(v::getLocationOnScreen)[1]
+        assertTrue("clear of the titles", y(empty) + empty.paddingTop >= a.findViewById<View>(R.id.topBar).let { y(it) + it.height })
+        shoot(a, "groups-none-phone")
+        empty.performClick(); settle(20)
+        pick("US| Comedy"); settle(40)
+        assertTrue(!empty.isShown)
+    }
+
     private fun phoneSeries(name: String) = on(InterfaceMode.CLASSIC, touch = true) {
         asked.clear()
         val a = open(HomeActivity::class.java); settle(40)
         a.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabLayout).getTabAt(HomeActivity.TAB_SERIES)?.select(); settle(40)
-        texts(a.window.decorView).first { it.text.toString() == "Groups" && it.isShown }.performClick(); settle(20)
+        texts(a.window.decorView).first { it.text.toString() == "Choose a group" && it.isShown }.performClick(); settle(20)
         shootDialog("groups-$name")
         pick("Series"); settle(40)
         shoot(a, "group-open-$name")

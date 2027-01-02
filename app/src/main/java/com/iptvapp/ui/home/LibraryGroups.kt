@@ -25,9 +25,12 @@ object LibraryGroups {
     /** " (12)" after a name; nothing for a group or provider none of whose titles are loaded yet. */
     fun count(n: Int) = if (n == 0) "" else " ($n)"
 
-    /** What the chip says: the open group's name, or "Groups". */
+    /** What the chip says: the open group's name, or that one can be chosen. */
     fun chipLabel(genre: String?, groups: List<CategoryEntity>): String =
-        idOf(genre)?.let { id -> groups.firstOrNull { it.categoryId == id }?.categoryName?.trim() }?.ifEmpty { null } ?: "Groups"
+        idOf(genre)?.let { id -> groups.firstOrNull { it.categoryId == id }?.categoryName?.trim() }?.ifEmpty { null } ?: "Choose a group"
+
+    /** Said where everything is listed ("All"): of a server whose titles load by group, that is only what was loaded. */
+    fun note(movies: Boolean) = "Only ${if (movies) "movies" else "shows"} from groups already loaded on this device are listed here. Choose a group to load more."
 
     fun pick(activity: Activity, prefs: PreferencesManager, kind: String, groups: List<CategoryEntity>, headings: GroupHeadings, genre: String?, titles: Map<String, Int> = emptyMap(), onPick: (genre: String) -> Unit) {
         val now = idOf(genre)

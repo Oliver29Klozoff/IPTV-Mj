@@ -85,6 +85,9 @@ class CinePhoneLibrary(
     private var rowsOf: Kind? = null
     private val wall = CinePosterAdapter(ctx, { host.open(it) }, { host.cardMenu(it) }) { list.width }
 
+    /** Whether [which] loads one group at a time (Roost), so what is listed is only what was opened or loaded. */
+    fun byGroup(which: Kind) = vm.loadsByGroup.value && (if (which == Kind.MOVIES) vm.vodCategories.value else vm.seriesGroups.value).isNotEmpty()
+
     val isOpen: Boolean get() = kind?.let { it in state.open } == true
 
     fun show(which: Kind) {
@@ -147,7 +150,7 @@ class CinePhoneLibrary(
             if (which == Kind.MOVIES) {
                 combine(vm.vodCategories, vm.continueWatching, vm.watchHistoryVod, repository.getRecentlyAddedVod(), repository.favoriteMovies()) { cats, going, seen, new, fav ->
                     Movies(cats.map { it.categoryId to it.categoryName }, going, seen.isNotEmpty(), new, fav.take(ROW * 2))
-                }.collectLatest { m ->
+                }.combine(vm.loadsByGroup) { m, _ -> m }.collectLatest { m ->
                     // A catalog download writes in bursts: once it pauses, not on every one.
                     delay(SETTLE_MS)
                     val top = listOfNotNull(
@@ -168,7 +171,8 @@ class CinePhoneLibrary(
                 }
             } else {
                 vm.ensureSeriesCatalog()
-                combine(vm.series, vm.inProgressSeries, vm.watchHistoryEpisodes) { all, going, seen -> Triple(all, going, seen.isNotEmpty()) }.collectLatest { (all, going, seen) ->
+                combine(vm.series, vm.inProgressSeries, vm.watchHistoryEpisodes) { all, going, seen -> Triple(all, going, seen.isNotEmpty()) }
+                    .combine(combine(vm.loadsByGroup, vm.seriesGroups) { on, groups -> on && groups.isNotEmpty() }.distinctUntilChanged()) { s, _ -> s }.collectLatest { (all, going, seen) ->
                     delay(SETTLE_MS)
                     val (made, chips) = withContext(Dispatchers.Default) {
                         val byGenre = LinkedHashMap<String, MutableList<SeriesEntity>>()
@@ -198,7 +202,7 @@ class CinePhoneLibrary(
             // What the top already offers isn't repeated under it.
             if (r.id == HomeLayout.Builtin.CONTINUE.id && hero.kind == CineHomeModel.HeroKind.RESUME) r.copy(cards = r.cards.filter { it !== hero.card }).takeIf { it.cards.isNotEmpty() } else r
         }
-        rows.submitLibrary(hero, chips, shown)
+        rows.submitLibrary(hero, chips, shown, if (byGroup(which)) com.iptvapp.ui.home.LibraryGroups.note(which == Kind.MOVIES) else null)
     }
 
     private fun seenChips(seen: Boolean) = if (!seen) emptyList() else listOf(CineRows.Chip(BECAUSE, ctx.getString(R.string.cp_because)), CineRows.Chip(WATCHED, ctx.getString(R.string.cp_watched)))
