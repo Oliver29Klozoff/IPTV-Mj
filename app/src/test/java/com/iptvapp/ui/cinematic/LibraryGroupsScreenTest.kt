@@ -119,6 +119,8 @@ class LibraryGroupsScreenTest {
         runBlocking { app.db.openHelper.writableDatabase.execSQL("DELETE FROM vod_streams"); app.db.invalidationTracker.refreshVersionsAsync() }; settle(50)
         val empty = a.findViewById<TextView>(R.id.tvCineEmpty)
         assertTrue(empty.isShown && "choose a group" in empty.text)
+        fun y(v: View) = IntArray(2).also(v::getLocationOnScreen)[1]
+        assertTrue("clear of the titles", y(empty) + empty.paddingTop >= a.findViewById<View>(R.id.topBar).let { y(it) + it.height })
         shoot(a, "groups-none-phone")
         empty.performClick(); settle(20)
         pick("US| Comedy"); settle(40)

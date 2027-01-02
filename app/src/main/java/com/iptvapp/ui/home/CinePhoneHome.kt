@@ -573,6 +573,9 @@ class CinePhoneHome(private val a: HomeActivity, private val b: ActivityHomeBind
         val v = b.tvCineEmpty!!
         v.visibility = if (text == null) View.GONE else View.VISIBLE
         if (text != null) v.setText(text)
+        // Movies and Series start behind the title bar: words with no picture over them start under it.
+        val under = (tab == TAB_MOVIES || tab == TAB_SERIES) && !library.isOpen
+        v.setPadding(dp(32), dp(32) + (if (under) a.resources.getDimensionPixelSize(R.dimen.cp_bar) else 0), dp(32), dp(32))
         // Nothing of a server that loads by group yet: here one is chosen.
         if (text == R.string.cp_empty_groups) v.setOnClickListener { chipPicked(CinePhoneLibrary.ALL) } else { v.setOnClickListener(null); v.isClickable = false }
     }

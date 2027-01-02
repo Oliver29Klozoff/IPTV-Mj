@@ -4833,7 +4833,7 @@ class XtreamRepository @Inject constructor(
         internal fun withoutCopies(groups: List<Pair<String, String>>, source: Map<String, String>, titles: Map<String, Int>): List<Pair<String, String>> {
             val kept = HashMap<String, MutableList<String>>()
             return groups.filter { (id, name) ->
-                val from = source[id]; val count = titles[id]
+                val from = source[id]?.ifEmpty { null }; val count = titles[id]
                 if (from == null || count == null) return@filter true
                 val same = kept.getOrPut(name.trim().uppercase().replace(Regex("\\s+"), " ")) { ArrayList() }
                 val copy = same.any { other -> source[other] != from && kotlin.math.abs(titles.getValue(other) - count) * 20 <= maxOf(titles.getValue(other), count) }

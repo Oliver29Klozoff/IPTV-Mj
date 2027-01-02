@@ -1,5 +1,12 @@
 # IPTV App - Changelog
 
+## v8.87
+
+- **Groups tagged [EN] count as English.** With US ONLY on, or English movies and series only, groups such as "[EN] DOCUMENTARY" were hidden. They now show, and load for Movie Channels.
+- **The same group loads once.** When two of Roost's providers have the same group, Movie Channels loads one of them, which leaves room for different movies. The other can still be opened by hand.
+- **Movies and Series say what they list.** With Roost, All only holds movies and shows from groups already loaded on the device. A line now says so, and the Groups button is called Choose a group.
+- On a phone in Cinematic, an empty Movies or Series screen with Roost now lets you choose a group.
+
 ## v8.86
 
 - **Movie Channels from Roost.** Movie Channels now play from all of Roost's movies and series, not only the groups you have opened. The groups load by themselves, one after another, once you open Movie Channels, and a line on the screen shows how far it is. After that they are brought up to date once a day.
